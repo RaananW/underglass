@@ -82,6 +82,27 @@ export function selectStepIndex(from: number, direction: 1 | -1, disabled: reado
 export const optionLabel = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
+ * Whether `text` (the markup between two `<option>`s) is only whitespace, `<optgroup>` tags and complete comments. It walks the text
+ * once rather than stripping matches and checking the rest, so a comment can never be left behind by a partial strip.
+ */
+function onlyGroupMarkup(text: string): boolean {
+  const group = /<\/?optgroup\b[^>]*>/iy;
+  for (let index = 0; index < text.length;) {
+    if (/\s/.test(text[index]!)) { index++; continue; }
+    if (text.startsWith("<!--", index)) {
+      const close = text.indexOf("-->", index + 4);
+      if (close < 0) return false;
+      index = close + 3;
+      continue;
+    }
+    group.lastIndex = index;
+    if (!group.test(text)) return false;
+    index = group.lastIndex;
+  }
+  return true;
+}
+
+/**
  * The options of a server-rendered `<option>` run (an Astro slot): each `<option>`'s value (its attribute, or its text), label and disabled
  * state, and the value of the first one marked `selected`; `grouped` when an `<optgroup>` is among them. Anything that is not plain `<option>` text makes the options unreadable (undefined).
  */
@@ -92,8 +113,7 @@ export function parseOptionsHtml(html: string): { options: SelectOption[]; group
   const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ({ amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'", nbsp: " " })[name]!);
   let last = 0, selected: string | undefined;
   for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
-    const between = html.slice(last, match.index).replace(/<\/?optgroup\b[^>]*>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
-    if (between.trim()) return undefined;
+    if (!onlyGroupMarkup(html.slice(last, match.index))) return undefined;
     last = pattern.lastIndex;
     const [, attributes = "", inner = ""] = match;
     if (/</.test(inner)) return undefined;
@@ -101,6 +121,5 @@ export function parseOptionsHtml(html: string): { options: SelectOption[]; group
     options.push({ value: value ? unescape(value[1] ?? value[2] ?? value[3] ?? "") : label, label, ...(/\bdisabled\b/i.test(attributes) ? { disabled: true } : {}) });
     if (selected === undefined && /\bselected\b/i.test(attributes)) selected = options[options.length - 1]!.value;
   }
-  const rest = html.slice(last).replace(/<\/?optgroup\b[^>]*>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
-  return rest.trim() ? undefined : { options, grouped, ...(selected !== undefined ? { selected } : {}) };
+  return onlyGroupMarkup(html.slice(last)) ? { options, grouped, ...(selected !== undefined ? { selected } : {}) } : undefined;
 }

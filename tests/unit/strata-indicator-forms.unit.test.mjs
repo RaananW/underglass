@@ -131,7 +131,7 @@ test("the stylesheet: every rule of the indicator forms names a class or a form 
     else prelude += character;
   }
   assert.ok(selectors.length > 40, `${selectors.length} rules`);
-  const own = /[data-strata-form="(lamps|led|meter|ring)"]|.ug-(rating__lens|badge__lens|spinner__lens|spinner__ring|progress__segment|progress__segments|progress__object|progress__window|progress-bar)/;
+  const own = /\[data-strata-form="(lamps|led|meter|ring)"\]|\.ug-(rating__lens|badge__lens|spinner__lens|spinner__ring|progress__segment|progress__segments|progress__object|progress__window|progress-bar)\b/;
   // Each comma part of a selector list (the members of a leading :where() or :is() included) hangs off one of them.
   const parts = selector => { const out = []; let depth = 0, current = ""; for (const character of selector) { if (character === "(") depth++; if (character === ")") depth--; if (character === "," && (depth === 0 || (depth === 1 && selector.startsWith(":where(")))) { out.push(current); current = ""; } else current += character; } out.push(current); return out; };
   const outside = selectors.flatMap(parts).filter(part => !own.test(part)).map(part => part.trim());
