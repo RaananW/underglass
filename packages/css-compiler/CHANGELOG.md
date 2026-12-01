@@ -1,5 +1,12 @@
 # @underglass/css-compiler
 
+## 0.6.2
+
+### Patch Changes
+
+- 77e4886: Update dependencies: `postcss` 8.5.34 in the CSS compiler.
+- @underglass/core@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes
