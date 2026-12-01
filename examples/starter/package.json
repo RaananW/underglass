@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@underglass/react": "^0.6.0",
+    "@underglass/react": "^0.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
