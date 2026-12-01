@@ -91,6 +91,10 @@ test("the options of a server-rendered run: values, labels, disabled and selecte
   assert.equal(parseOptionsHtml('<option value="a"><b>One</b></option>'), undefined, "markup in an option is not plain text");
   assert.equal(parseOptionsHtml('<option value="a">One</option><span>x</span>'), undefined, "anything else among them is not readable");
   assert.deepEqual(parseOptionsHtml(""), { options: [], grouped: false });
+  // Astro's island comments and whitespace may sit among them; a comment must close, and an overlapping one leaves a comment behind.
+  assert.deepEqual(parseOptionsHtml('<!--[-->\n<optgroup label="G"><!-- a --><option value="a">One</option><!---->\n</optgroup><!--]-->').options.map(option => option.value), ["a"]);
+  for (const html of ['<option value="a">One</option><!-- open', '<!<!---->--><option value="a">One</option>', '<option value="a">One</option><!-- a --> b -->'])
+    assert.equal(parseOptionsHtml(html), undefined, html);
   assert.equal(optionLabel("  a \n b  "), "a b");
 });
 

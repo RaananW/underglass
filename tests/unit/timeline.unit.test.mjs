@@ -36,8 +36,12 @@ test("whole timeline rejects dependent, incompatible, additive-like and unbounde
     "translateX(10px)", "skew(1deg)", "perspective(100px)", "matrix(1,0,0,1,0,0)", "translate(0px, 0px) rotate(0deg) scale(0)"]) {
     assert.throws(() => parseTransform(transform));
   }
-  for (const easing of ["steps(2)", "spring(1,2,3,4)", "cubic-bezier(-0.1,0,1,1)", "cubic-bezier(0,Infinity,1,1)"])
-    assert.throws(() => compileTimeline(frames, { duration: 1000, easing }));
+  for (const easing of ["steps(2)", "spring(1,2,3,4)", "cubic-bezier(-0.1,0,1,1)", "cubic-bezier(0,Infinity,1,1)", "cubic-bezier(0,0,1)",
+    "cubic-bezier(0,0,1,1,1)", "cubic-bezier(0,0,,1)", "cubic-bezier(0,0,1,1) ", "cubic-bezier()", `cubic-bezier(${" ".repeat(50000)}`])
+    assert.throws(() => compileTimeline(frames, { duration: 1000, easing }), undefined, easing.slice(0, 40));
+  // Spaces around the arguments are CSS; the parse takes them in linear time.
+  assert.equal(compileTimeline(frames, { duration: 1000, easing: "cubic-bezier( 0.42 , 0 ,0.58, 1 )" }).sample(500).x,
+    compileTimeline(frames, { duration: 1000, easing: "ease-in-out" }).sample(500).x);
   assert.throws(() => compileTimeline(frames, { duration: 1000, iterations: 1.5 }));
   assert.throws(() => compileTimeline([{ ...frames[0], offset: 0.1 }, frames[1]], { duration: 1000 }));
   assert.throws(() => compileTimeline([frames[0], { ...frames[1], opacity: NaN }], { duration: 1000 }));

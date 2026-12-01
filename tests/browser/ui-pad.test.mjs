@@ -314,7 +314,7 @@ for (const width of [320, 390]) test(`at ${width} px the pads reflow with no hor
       expect(pad, `${pad.id}: the cap and the glow nest in the box`).toMatchObject({ capInBox: true, glowInBox: true });
     }
     console.log(`${width} px ${query || "rack"}: scrollWidth ${layout.scrollWidth}, ${layout.pads.length} pads, smallest box ${Math.min(...layout.pads.map(pad => Math.min(pad.width, pad.height))).toFixed(1)} px`);
-    await page.screenshot({ path: `${evidence}/reflow-${width}${query.replace("&", "-")}.png`, fullPage: true });
+    await page.screenshot({ path: `${evidence}/reflow-${width}${query.replaceAll("&", "-")}.png`, fullPage: true });
   }
   await context.close();
 });

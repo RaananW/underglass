@@ -60,9 +60,11 @@ function easing(value: string) {
   const named: Record<string, string> = { ease: "cubic-bezier(0.25,0.1,0.25,1)", "ease-in": "cubic-bezier(0.42,0,1,1)",
     "ease-out": "cubic-bezier(0,0,0.58,1)", "ease-in-out": "cubic-bezier(0.42,0,0.58,1)" };
   if (value === "linear") return { at: (t: number) => t, min: 0, max: 1 };
-  const match = (named[value] ?? value).match(/^cubic-bezier\(\s*([^,]+),\s*([^,]+),\s*([^,]+),\s*([^)]+)\)$/);
-  const values = match?.slice(1).map(Number);
-  if (!values || match!.slice(1).some(n => !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(n.trim()))
+  // Split rather than match the four arguments: a regex with `\s*` before a run that also takes spaces backtracks polynomially.
+  const text = named[value] ?? value;
+  const parts = text.startsWith("cubic-bezier(") && text.endsWith(")") ? text.slice("cubic-bezier(".length, -1).split(",") : [];
+  const values = parts.length === 4 ? parts.map(Number) : undefined;
+  if (!values || parts.some(n =>!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(n.trim()))
     || values.some(n => !Number.isFinite(n) || Math.abs(n) > 1e6) || values[0]! < 0 || values[0]! > 1 || values[2]! < 0 || values[2]! > 1) throw new Error(`Unsupported or numerically unbounded easing: ${value}`);
   const [x1, y1, x2, y2] = values as [number, number, number, number];
   // Cubic bezier coordinate with endpoints 0 and 1 and control values a and b.
