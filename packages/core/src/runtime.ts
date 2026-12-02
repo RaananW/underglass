@@ -6,7 +6,7 @@
  * listeners and RAF clocks for reconciliation, viewport geometry, visibility, reduced motion, controller
  * motion, declarative transitions, animation ownership and decorative effects.
  */
-import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Transform, type TransformOrigin } from "./affine.js";
+import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Projective, type Transform, type TransformOrigin } from "./affine.js";
 import { createSurfaceRenderer, type SurfaceRendererOptions } from "./renderer.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
@@ -125,6 +125,20 @@ interface RunningTransition {
  * React `Surface`, `useSurfaceRef` and `GPUHost`) call after each commit. After `dispose()` the mutating
  * methods throw `Runtime is disposed`.
  */
+/** What one draw measured (see `CanvasRuntime.drawGeometry`). */
+interface DrawGeometry {
+  size?: { width: number; height: number; dpr: number };
+  matrices: Map<LayerDefinition, { transform: Transform; origin: TransformOrigin | undefined; value: Affine | Projective; dom?: DOMMatrix }>;
+  clips: Map<LayerDefinition, Array<{ matrix: DOMMatrixReadOnly; value?: ViewportRect; error?: unknown; failed: boolean }>>;
+}
+const MATRIX_ENTRIES = ["m11", "m12", "m13", "m14", "m21", "m22", "m23", "m24", "m31", "m32", "m33", "m34", "m41", "m42", "m43", "m44"] as const;
+/** Whether two matrices hold the same 16 entries. */
+function sameMatrix(a: DOMMatrixReadOnly, b: DOMMatrixReadOnly) {
+  if (a === b) return true;
+  for (const entry of MATRIX_ENTRIES) if (a[entry] !== b[entry]) return false;
+  return true;
+}
+
 export class CanvasRuntime {
   /** The shared renderer; undefined only while its creation runs the synchronous mount callback. */
   private core: ReturnType<typeof createSurfaceRenderer> | undefined;
@@ -303,7 +317,7 @@ export class CanvasRuntime {
         },
         layers: () => this.ordered().map(layer => ({
           id: layer.id, element: layer.element,
-          matrix: () => new DOMMatrix(Array.from(this.matrix(layer))),
+          matrix: () => this.domMatrix(layer),
           clip: matrix => this.viewportClip(layer, matrix),
           opacity: () => layer.transform.opacity ?? 1,
           effects: () => this.effects.get(layer.id)?.values ?? [],
@@ -317,6 +331,7 @@ export class CanvasRuntime {
           },
         })),
         size: () => this.size(),
+        snapshot: work => this.withDrawGeometry(work),
         nativeOrigin: () => this.ownerContentOrigin,
         policy: boundary => this.rendererPolicy(boundary),
         // A draw withheld while a transient observation waits for the frame boundary (the frame that decides draws),
@@ -491,10 +506,33 @@ export class CanvasRuntime {
   }
   /** Throws `Runtime is disposed` once disposal finished or the renderer reached its disposed phase. */
   private assertLive() { if (this.stopped || this.core?.phase() === "disposed") throw new Error("Runtime is disposed"); }
-  /** Output frame size in CSS pixels plus the current DPR; the frame is the hosts' shared parent. */
+  /**
+   * One draw's geometry (#333): the frame size and each layer's matrix and clips, measured once per draw rather than
+   * by every step of it (the policy, the native geometry, the uniforms, the lights, the instrument frame). It exists
+   * only while the renderer runs one draw or one paint's publication (`withDrawGeometry`), and anything that can
+   * change what it holds clears it (`forgetDrawGeometry`): a policy invalidation (mutation, resize, scroll, membership,
+   * presentation), a viewport refresh or a reconcile. A transform write replaces `layer.transform`, which each
+   * entry is checked against.
+   */
+  private drawGeometry: DrawGeometry | undefined;
+  /** Runs `work` (one draw or one paint's publication) with a draw geometry snapshot; a nested call shares it. */
+  private withDrawGeometry<T>(work: () => T): T {
+    if (this.drawGeometry) return work();
+    this.drawGeometry = { matrices: new Map(), clips: new Map() };
+    try { return work(); } finally { this.drawGeometry = undefined; }
+  }
+  /** Drops what the current draw measured so far; the rest of the draw measures again. */
+  private forgetDrawGeometry() {
+    if (this.drawGeometry) this.drawGeometry = { matrices: new Map(), clips: new Map() };
+  }
+  /** Output frame size in CSS pixels plus the current DPR; the frame is the hosts' shared parent. Read once per draw. */
   private size() {
+    const kept = this.drawGeometry?.size;
+    if (kept) return kept;
     const frame = this.options.ordinaryHost.parentElement!;
-    return { width: frame.clientWidth, height: frame.clientHeight, dpr: window.devicePixelRatio };
+    const size = { width: frame.clientWidth, height: frame.clientHeight, dpr: window.devicePixelRatio };
+    if (this.drawGeometry) this.drawGeometry.size = size;
+    return size;
   }
   /**
    * Everything that requires a full renderer reconcile (new capture extents or passes) rather than a redraw:
@@ -515,8 +553,21 @@ export class CanvasRuntime {
    * position, giving the CSS `transform` used by ordinary DOM presentation.
    */
   private matrix(layer: LayerDefinition, transform: Transform = layer.transform, placed = true) {
+    // Within a draw, the layer's own placed matrix is measured once (see `drawGeometry`).
+    const snapshot = placed && transform === layer.transform ? this.drawGeometry : undefined;
+    const kept = snapshot?.matrices.get(layer);
+    if (kept && kept.transform === transform && kept.origin === layer.origin) return kept.value;
     const around = pivot(layer.origin, { width: layer.element.offsetWidth, height: layer.element.offsetHeight });
-    return canonical(transform, placed ? this.origin(layer) : undefined, around);
+    const value = canonical(transform, placed ? this.origin(layer) : undefined, around);
+    snapshot?.matrices.set(layer, { transform, origin: layer.origin, value });
+    return value;
+  }
+  /** The layer's placed matrix as a `DOMMatrix`, built once per draw. Its users never change it in place. */
+  private domMatrix(layer: LayerDefinition): DOMMatrix {
+    const value = this.matrix(layer);
+    const kept = this.drawGeometry?.matrices.get(layer);
+    if (kept?.value === value) return kept.dom ??= new DOMMatrix(Array.from(value));
+    return new DOMMatrix(Array.from(value));
   }
   /**
    * The layer's laid-out position in root (canvas content) coordinates, net of ancestor scroll offsets;
@@ -555,6 +606,7 @@ export class CanvasRuntime {
    * not throw for unsupported ancestor chains; it records them as errors that `viewportClip` throws later.
    */
   private refreshViewportGeometry() {
+    this.forgetDrawGeometry();
     const ancestors = new Set<HTMLElement>();
     const external = new Set<HTMLElement>();
     const owner = this.options.outputCanvas;
@@ -631,12 +683,32 @@ export class CanvasRuntime {
    * turns into a recovery, and for rotated layers whose clipped content overflows.
    */
   private viewportClip(layer: LayerDefinition, matrix?: DOMMatrixReadOnly): ViewportRect | undefined {
+    const snapshot = this.drawGeometry;
+    if (!snapshot) return this.measureClip(layer, matrix);
+    // Within a draw, one clip per layer and matrix: the policy asks with the layer's matrix, the native geometry, the
+    // uniforms and the lights with it shifted to the native origin. A throw is kept and thrown again.
+    const applied = matrix ?? this.domMatrix(layer);
+    let entries = snapshot.clips.get(layer);
+    if (!entries) snapshot.clips.set(layer, entries = []);
+    const kept = entries.find(entry => sameMatrix(entry.matrix, applied));
+    if (kept) { if (kept.failed) throw kept.error; return kept.value; }
+    try {
+      const value = this.measureClip(layer, applied);
+      entries.push({ matrix: applied, value, failed: false });
+      return value;
+    } catch (error) {
+      entries.push({ matrix: applied, error, failed: true });
+      throw error;
+    }
+  }
+  /** `viewportClip` measured now. */
+  private measureClip(layer: LayerDefinition, matrix?: DOMMatrixReadOnly): ViewportRect | undefined {
     const geometry = this.viewportGeometry.get(layer.element);
     if (geometry?.error) throw new Error(geometry.error);
     let clip = geometry?.clip;
     const { width, height } = this.size();
     const frame = { x: 0, y: 0, width, height };
-    const applied = matrix ?? new DOMMatrix(Array.from(this.matrix(layer)));
+    const applied = matrix ?? this.domMatrix(layer);
     if (!clip && !geometry?.own && geometry && viewportContains(applied, geometry.extent, frame)) return;
     // A rotated/skewed layer has no axis-aligned local frame clip. With no clipping
     // ancestor, the output canvas content box already bounds its GPU pixels and,
@@ -751,7 +823,8 @@ export class CanvasRuntime {
       let viewport: ViewportRect | undefined;
       try { viewport = this.viewportClip(layer); }
       catch (error) { return String(error); }
-      const corners = [[0, 0], [layer.element.offsetWidth, 0], [0, layer.element.offsetHeight], [layer.element.offsetWidth, layer.element.offsetHeight]];
+      const { offsetWidth: w, offsetHeight: h } = layer.element;
+      const corners = [[0, 0], [w, 0], [0, h], [w, h]];
       let outside: boolean;
       try {
         outside = corners.some(([x, y]) => { const p = project(matrix, { x: x!, y: y! }); return p.x < 0 || p.y < 0 || p.x > width || p.y > height; });
@@ -796,10 +869,21 @@ export class CanvasRuntime {
     this.policyVerified = true;
     try { this.renderer().draw(); } finally { this.policyVerified = false; }
   }
+  /**
+   * A frame's policy pass and, when it finds no violation, the draw that takes its verdict (`drawVerified`), as part
+   * of the rendering update. Both read one draw geometry (#333): nothing runs between them. Returns the violation.
+   */
+  private policyThenDraw(applied?: ReadonlySet<string>): string | undefined {
+    return this.inRendering(() => this.withDrawGeometry(() => {
+      const reason = this.policy(true, applied);
+      if (!reason) this.drawVerified();
+      return reason;
+    }));
+  }
   /** Cached result of `structuralViolation()` for one renderer phase; cleared by `invalidatePolicy()`. */
   private structuralPolicy: { phase: string | undefined; reason: string | undefined; transient: ReadonlyMap<string, string> } | undefined;
   /** Drops the cached structural policy so the next `policy()` call re-reads DOM and style. */
-  private invalidatePolicy() { this.structuralPolicy = undefined; }
+  private invalidatePolicy() { this.structuralPolicy = undefined; this.forgetDrawGeometry(); }
   /**
    * Style- and DOM-derived checks on every layer. Two kinds:
    * - **Capability and contract** checks (editable/top-layer content, effects on non-decorative content, competing
@@ -1322,6 +1406,8 @@ export class CanvasRuntime {
       this.core.reconcile();
     }
     catch (error) { console.error("Underglass reconciliation failed", error); this.recover(`Native/GPU reconciliation failed: ${String(error)}`); }
+    // A reconcile can move and resize what the draw that ran it measured.
+    finally { this.forgetDrawGeometry(); }
   }
   /**
    * After a layer joins or leaves the GPU registry, updates geometry at once and defers the full `reconcile()`
@@ -1419,9 +1505,8 @@ export class CanvasRuntime {
         canonical(next);
         layer.transform = next;
         // This continuation runs in the frame callback's microtasks, inside the rendering update.
-        const policy = this.inRendering(() => this.policy());
+        const policy = this.policyThenDraw();
         if (policy) { await this.renderer().recover(policy); throw new Error(policy); }
-        this.inRendering(() => this.drawVerified());
         ticked();
         if (progress >= 1) break;
       }
@@ -1962,8 +2047,8 @@ export class CanvasRuntime {
         const applied = new Set<string>();
         for (const [id, owner] of this.ownership) { owner.check?.(); if (owner.lease.tick(delta)) applied.add(id); }
         this.tickRipples(delta);
-        const policy = this.policy(true, applied);
-        if (policy) this.recover(policy); else this.drawVerified();
+        const policy = this.policyThenDraw(applied);
+        if (policy) this.recover(policy);
       } catch (error) { this.recover(`Animation ownership failure: ${String(error)}`); }
       this.startClock();
     }));
@@ -2149,9 +2234,8 @@ export class CanvasRuntime {
         for (const [id, owner] of this.ownership) { owner.check?.(); if (owner.lease.tick(milliseconds, true)) applied.add(id); }
         this.tickRipples(milliseconds, true);
         // This continuation runs in the frame callback's microtasks, inside the rendering update.
-        const policy = this.inRendering(() => this.policy(true, applied));
+        const policy = this.policyThenDraw(applied);
         if (policy) { await this.disable(); throw new Error(policy); }
-        this.inRendering(() => this.drawVerified());
         ticked();
       }
     } finally { this.moving = false; this.startClock(); }

@@ -106,6 +106,11 @@ export interface SurfaceRendererOptions extends MountBoundaryOptions {
   /** Frame size in CSS pixels and the device pixel ratio; the output bitmap is `width * dpr` by `height * dpr`. */
   size(): { width: number; height: number; dpr: number };
   /**
+   * Runs one draw or one paint's publication. The runtime measures the frame size and each layer's matrix and clip
+   * once inside it, rather than at every step that asks (#333).
+   */
+  snapshot?<T>(work: () => T): T;
+  /**
    * Offset in CSS pixels from the output canvas border box to its content box (border plus padding). Added to
    * native geometry only; GPU composition stays content-box local.
    */
@@ -1119,6 +1124,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function draw() {
     if (!engine || !registered || mode !== "gpu" && mode !== "admitting" || lostInfo || options.isPaused?.()) return;
+    if (options.snapshot) options.snapshot(drawNow); else drawNow();
+  }
+  /** `draw` once it has decided to run. */
+  function drawNow() {
+    if (!engine) return;
     const started = performance.now();
     const policy = options.policy?.();
     if (policy) {
@@ -2031,8 +2041,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (!elements || elements.some(element => element === layer.element || layer.element.contains(element) || element.contains(layer.element))) dirty.add(layer.id);
     }
   }
-  // Native paint from the browser: records which layers changed, enforces `policy`, then uploads and draws.
-  listen(host, "paint", event => {
+  // Native paint from the browser: records which layers changed, enforces `policy`, then uploads and draws, measuring the
+  // geometry once for all of it (`snapshot`).
+  listen(host, "paint", event => { if (options.snapshot) options.snapshot(() => paint(event)); else paint(event); });
+  function paint(event: Event) {
     const attributed = attributedRequest && !unattributedRequest;
     attributedRequest = unattributedRequest = false;
     if (!active && !pending) return;
@@ -2047,7 +2059,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       console.error("Underglass synchronous native publication failed", error);
       void recover(`Native publication failed: ${String(error)}`).catch(reportFailure);
     }
-  });
+  }
   /**
    * An `input` event queues a capture, because a native control's value is not a DOM mutation (a range thumb moves with
    * it). A control whose presenter draws the value itself and hides its native paint opts out with `GPU_VALUE_ATTRIBUTE`
