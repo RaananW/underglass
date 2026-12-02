@@ -750,6 +750,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let submittedGeneration = -1;
   // A native paint has been requested and not yet delivered; guarded by a 1500 ms watchdog in `requestPaint`.
   let paintRequested = false;
+  // What core asked the next paint for (#349): `attributedRequest` when it asked for layers it marked dirty itself
+  // (`queueCapture` with an element, event or layer id), `unattributedRequest` when it asked for any other reason. A
+  // paint that names no changed element after attributed requests only captures the dirty layers (see `markChanged`).
+  let attributedRequest = false, unattributedRequest = false;
   // Native paints that completed a capture and draw. `settle` uses it to tell a paint it was waiting for from a
   // newer one requested by content that keeps changing.
   let completedPaints = 0;
@@ -841,6 +845,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     captureAbort?.abort(new DOMException("Native paint cancelled by lifecycle transition", "AbortError"));
     clearTimeout(paintTimer);
     paintRequested = false;
+    attributedRequest = unattributedRequest = false;
     resources.paintWaits = 0;
     if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
     if (motionFrame) {
@@ -1154,13 +1159,17 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     requestPaint();
     await settle();
   }
-  /** Requests a paint when GPU is presented and some layer is dirty. */
-  function scheduleCapture() {
-    if (mode === "gpu" && dirty.size) requestPaint();
+  /**
+   * Requests a paint when GPU is presented and some layer is dirty. `attributed`: the request is for the dirty layers
+   * only (see `requestPaint`).
+   */
+  function scheduleCapture(attributed = false) {
+    if (mode === "gpu" && dirty.size) requestPaint(attributed);
   }
   /**
    * Marks layers dirty and schedules a paint. `target` is an event, element or layer id; layers containing or
-   * contained by the element are marked, and no target marks every layer.
+   * contained by the element are marked, and no target marks every layer. A request with a target is attributed: its
+   * paint captures the layers marked here even when the browser names no changed element, and no others.
    */
   function queueCapture(target?: Event | Element | string) {
     const node = target instanceof Event ? target.target : target;
@@ -1168,7 +1177,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (!node || typeof node === "string" && layer.id === node
         || node instanceof Element && (layer.element.contains(node) || node.contains(layer.element))) dirty.add(layer.id);
     }
-    scheduleCapture();
+    scheduleCapture(!!node);
   }
   /**
    * Counts a mutation record the observer ignored because it changed nothing (see `changedMutations`), attributed as
@@ -1216,9 +1225,16 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     return candidate.length === current.length && candidate.every((layer, index) =>
       layer.id === current[index]!.id && completeCoverage(layer.coverage, required(current[index]!)));
   }
-  /** Asks the browser for a native paint; if none arrives within 1500 ms the renderer falls back to DOM. */
-  function requestPaint() {
-    if (paintRequested || lostInfo || options.isPaused?.() || mode !== "gpu" && mode !== "admitting") return;
+  /**
+   * Asks the browser for a native paint; if none arrives within 1500 ms the renderer falls back to DOM. `attributed`:
+   * core asks only for the layers it already marked dirty. Requests coalesce into one paint, and that paint counts as
+   * attributed only when every request since the last paint was.
+   */
+  function requestPaint(attributed = false) {
+    if (lostInfo || options.isPaused?.() || mode !== "gpu" && mode !== "admitting") return;
+    if (attributed) attributedRequest = true;
+    else unattributedRequest = true;
+    if (paintRequested) return;
     paintRequested = true;
     resources.paintWaits = 1;
     paintTimer = setTimeout(() => {
@@ -1994,12 +2010,17 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     });
   }
   /**
-   * Accumulates layers touched by a paint's changedElements. A missing or empty
-   * list is unknown attribution (e.g. an external requestPaint), so every layer
-   * is refreshed rather than risking stale pixels.
+   * Accumulates layers touched by a paint's changedElements. A missing or empty list is unknown attribution (e.g. an
+   * external requestPaint), so every layer is refreshed rather than risking stale pixels, unless `attributed`: core
+   * asked for this paint only to capture layers it already marked dirty, and those are captured and no others (#349).
+   * That rests on the browser naming every element whose rendering changed, also in a paint that `requestPaint()`
+   * raised: measured on Chrome Canary 160.0.8195.8 with no core (text, a 2D canvas, an OffscreenCanvas commit, inline
+   * style and stylesheet rules, two layers in one task, headless and headful), the list was empty exactly when nothing
+   * in the subtree had changed.
    */
-  function markChanged(changed: unknown) {
+  function markChanged(changed: unknown, attributed = false) {
     const listed = Array.isArray(changed) ? changed.filter((element): element is Element => element instanceof Element) : [];
+    if (!listed.length && attributed) return;
     const elements = listed.length ? listed : undefined;
     for (const layer of current) {
       if (!elements || elements.some(element => element === layer.element || layer.element.contains(element) || element.contains(layer.element))) dirty.add(layer.id);
@@ -2007,9 +2028,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   // Native paint from the browser: records which layers changed, enforces `policy`, then uploads and draws.
   listen(host, "paint", event => {
+    const attributed = attributedRequest && !unattributedRequest;
+    attributedRequest = unattributedRequest = false;
     if (!active && !pending) return;
     const changed: unknown = Reflect.get(event, "changedElements");
-    markChanged(changed);
+    markChanged(changed, attributed);
     const policy = options.policy?.(true);
     if (policy) { void recover(policy).catch(reportFailure); return; }
     metrics.paintNotifications++;
@@ -2096,7 +2119,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       for (const layer of current) dirty.add(layer.id);
       if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
       captureAbort?.abort(new DOMException("Native paint paused while hidden", "AbortError"));
-      clearTimeout(paintTimer); paintRequested = false; resources.paintWaits = 0;
+      clearTimeout(paintTimer); paintRequested = false; attributedRequest = unattributedRequest = false; resources.paintWaits = 0;
     },
     recover,
   };

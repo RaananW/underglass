@@ -675,8 +675,8 @@ So core does it for you, with nothing to opt into:
   Chromium main #1748781 on (crbug 576333010; the first Canary with it is 160.0.8172.0): each commit raises a `paint` event, as a redraw of
   every other kind does, and core recaptures the layer with fresh pixels. **On builds before it** the commits raise no `paint` and its
   pixels stay stale until `controller.invalidate(layerId)` is called: if you support those builds, call it after drawing. On a fixed build
-  the call is harmless (same pixels, GPU stays on), but it is not free: its paint can carry no `changedElements`, and core then recaptures
-  every layer, not only that one. Core cannot detect such a canvas without a destructive probe (`getContext` or `toDataURL` on a canvas it
+  the call is harmless (same pixels, GPU stays on) and costs one capture of that layer: its paint can carry no `changedElements`, and core
+  then recaptures the layers it was asked for and no others (#349). Core cannot detect such a canvas without a destructive probe (`getContext` or `toDataURL` on a canvas it
   does not own), so it does not call `invalidate` for you.
 - **Cost of an `OffscreenCanvas` that commits every frame** (an animation loop): one capture of its layer per frame, where before the fix
   it cost none and showed a stale frame. It is the same cost as a 2D canvas drawn every frame. Measured on Canary 160.0.8172.0 (RTX 3080,
