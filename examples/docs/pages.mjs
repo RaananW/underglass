@@ -26,6 +26,7 @@ export const summary = "Underglass is a GPU-first React framework: it draws your
 /** The sidebar: each group lists `docs/`-relative sources and the route each one gets. */
 export const sidebar = [
   { label: "Guide", pages: [
+    ["guide/html-in-canvas.md", "guide/html-in-canvas"],
     ["guide/getting-started.md", "guide/getting-started"],
     ["guide/concepts.md", "guide/concepts"],
     ["guide/motion.md", "guide/motion"],

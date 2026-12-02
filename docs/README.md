@@ -7,15 +7,16 @@ Strata, its 3D design language.
 
 Start here if you are using Underglass or writing components for it.
 
-1. [Getting started](guide/getting-started.md): requirements, install, your first layer, enabling GPU.
-2. [Concepts](guide/concepts.md): the two modes, layers, admission, what the GPU adds over CSS.
-3. [Motion](guide/motion.md): transitions, groups, `Presence`, animation ownership.
-4. [Effects](guide/effects.md): built-in effects and your own WGSL.
-5. [Building components](guide/components.md): the standard for components that work in Underglass.
-6. [Troubleshooting](guide/troubleshooting.md): every fallback reason and its fix.
-7. [Browsers without HTML-in-Canvas](guide/polyfill.md): GPU mode through the opt-in polyfill, and what it costs.
-8. [Other frameworks and plain DOM](guide/frameworks.md): the core runtime without React, and writing an adapter.
-9. [Prerendering and hydration](guide/server-rendering.md): HTML rendered ahead of time, hydrated in place.
+1. [What is HTML-in-Canvas?](guide/html-in-canvas.md): the browser API Underglass builds on, with 2D and WebGPU examples.
+2. [Getting started](guide/getting-started.md): requirements, install, your first layer, enabling GPU.
+3. [Concepts](guide/concepts.md): the two modes, layers, admission, what the GPU adds over CSS.
+4. [Motion](guide/motion.md): transitions, groups, `Presence`, animation ownership.
+5. [Effects](guide/effects.md): built-in effects and your own WGSL.
+6. [Building components](guide/components.md): the standard for components that work in Underglass.
+7. [Troubleshooting](guide/troubleshooting.md): every fallback reason and its fix.
+8. [Browsers without HTML-in-Canvas](guide/polyfill.md): GPU mode through the opt-in polyfill, and what it costs.
+9. [Other frameworks and plain DOM](guide/frameworks.md): the core runtime without React, and writing an adapter.
+10. [Prerendering and hydration](guide/server-rendering.md): HTML rendered ahead of time, hydrated in place.
 
 ## Reference
 
