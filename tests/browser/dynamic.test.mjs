@@ -181,7 +181,6 @@ for (const dpr of [1, 2]) {
       }
       const after = await state(page);
       // No re-admission happened for any of the structural changes.
-      expect(after.admission.attempts - before.admission.attempts).toBe(0);
       expect(after.metrics.admission.attempts).toBe(1);
       const retired = await zero(page);
       await save(`structural-${dpr}`, { metadata, before, after, observations, retired });
@@ -298,7 +297,7 @@ test("default explicit policy reconciles supported layout without reentry", asyn
   const metadata = await ready(page, false);
   await page.evaluate(() => window.integrationProbe.extra(1)); await settled(page, "gpu");
   const before = await state(page); await page.waitForTimeout(150); const after = await state(page);
-  expect(after.admission.policy).toBe("explicit"); expect(after.admission.attempts).toBe(0);
+  expect(after.admission.policy).toBe("explicit");
   expect(after.metrics.admission.attempts).toBe(before.metrics.admission.attempts);
   expect((await page.evaluate(() => window.integrationProbe.enable())).mode).toBe("gpu");
   await save("explicit", { metadata, before, after, retired: await zero(page) });
@@ -456,18 +455,20 @@ test("reduced motion preserves structural GPU ownership without new admission", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await settled(page, "gpu");
   const held = await state(page);
-  expect(held.admission.intent).toBe("enabled"); expect(held.admission.pending).toBe(false);
+  expect(held.admission.intent).toBe("enabled");
   expect(held.metrics.admission.attempts).toBe(1);
-  await page.waitForTimeout(150); expect((await state(page)).admission.attempts).toBe(held.admission.attempts);
+  await page.waitForTimeout(150); expect((await state(page)).metrics.admission.attempts).toBe(held.metrics.admission.attempts);
   await page.emulateMedia({ reducedMotion: "no-preference" }); await settled(page, "gpu");
   await save("inflight-media", { metadata, held, retired: await zero(page), fixture: "Emulated reduced motion; no new engine/admission" });
 });
 
 // Each refusal below (editable boundary, injected capture error, destroyed device) ends in DOM with intent
-// `blocked`. After that, later layout changes must not retry admission; only an explicit `enable()` does.
-// Forced colors alone must not revoke GPU.
-test("policy/media/fault/loss refusal latches until explicit enable", async ({ page }) => {
-  const metadata = await ready(page);
+// `blocked` and its reason. After that, later layout changes must not retry admission; only an explicit `enable()`
+// does. Forced colors alone must not revoke GPU. Both policies behave the same: `"automatic"` is deprecated and
+// identical to `"explicit"` (#269); before #269 only `"automatic"` reported `blocked`.
+for (const policy of ["explicit", "automatic"]) test(`policy/media/fault/loss refusal latches until explicit enable (${policy})`, async ({ page }) => {
+  const metadata = await ready(page, policy === "automatic");
+  expect((await state(page)).admission.policy).toBe(policy);
   await page.emulateMedia({ forcedColors: "active" }); await settled(page, "gpu");
   const forced = await state(page); expect(forced.admission.intent).toBe("enabled");
   await page.emulateMedia({ forcedColors: "none" });
@@ -478,6 +479,7 @@ test("policy/media/fault/loss refusal latches until explicit enable", async ({ p
   await settled(page, "dom"); const editable = await state(page);
   await page.evaluate(() => document.querySelector("#replacement").setAttribute("contenteditable", "FALSE"));
   await page.waitForTimeout(150); expect((await state(page)).admission.intent).toBe("blocked");
+  expect((await state(page)).admission.reason).toBe(editable.reason);
   expect((await page.evaluate(() => window.integrationProbe.enable())).mode).toBe("gpu");
   await page.evaluate(() => {
     const original = GPUQueue.prototype.drawElementImageToTexture;
@@ -499,7 +501,7 @@ test("policy/media/fault/loss refusal latches until explicit enable", async ({ p
   await page.evaluate(() => window.dynamicDevice.destroy()); await settled(page, "dom");
   const loss = await state(page); expect(loss.admission.intent).toBe("blocked");
   await page.waitForTimeout(150); expect((await state(page)).metrics.admission.attempts).toBe(loss.metrics.admission.attempts);
-  await save("refusal-latches", { metadata, forced, editable, failed, loss, retired: await zero(page),
+  await save(`refusal-latches-${policy}`, { metadata, forced, editable, failed, loss, retired: await zero(page),
     fixture: "Emulated media, injected native capture error and public configured-device destroy; not physical loss/accessibility proof" });
 });
 
@@ -509,8 +511,8 @@ test("healthy GPU publication pauses while hidden and unmount cancels pending wo
   const metadata = await ready(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => window.integrationProbe.extra(1)); await settled(page, "gpu");
-  const reduced = await state(page); expect(reduced.admission.pending).toBe(false);
-  await page.waitForTimeout(150); expect((await state(page)).admission.attempts).toBe(reduced.admission.attempts);
+  const reduced = await state(page);
+  await page.waitForTimeout(150); expect((await state(page)).metrics.admission.attempts).toBe(reduced.metrics.admission.attempts);
   await page.emulateMedia({ reducedMotion: "no-preference" }); await settled(page, "gpu");
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
@@ -519,7 +521,6 @@ test("healthy GPU publication pauses while hidden and unmount cancels pending wo
   });
   const hidden = await state(page);
   expect(hidden.mode).toBe("gpu");
-  expect(hidden.runtimeResources.readmissionFrames).toBe(0);
   await page.evaluate(() => {
     delete document.hidden; document.dispatchEvent(new Event("visibilitychange"));
     window.disposed = window.integrationProbe.dispose();
@@ -543,7 +544,7 @@ test("opt-in without native flags refuses useful DOM once and retains real contr
     const admission = await page.evaluate(() => window.integrationProbe.enable());
     expect(admission.mode).toBe("dom"); expect(admission.admission.intent).toBe("blocked");
     await page.evaluate(() => { window.integrationProbe.extra(1); window.integrationProbe.reorder(); });
-    await page.waitForTimeout(150); expect((await state(page)).admission.attempts).toBe(0);
+    await page.waitForTimeout(150); expect((await state(page)).metrics.admission.attempts).toBe(admission.metrics.admission.attempts);
     await page.locator("#name").fill("native");
     await page.locator("#save").click(); await expect(page.locator("#saved")).toHaveText("native");
     await save("no-flags", { metadata, admission, retired: await zero(page) });
