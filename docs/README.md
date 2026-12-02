@@ -1,5 +1,8 @@
 # Underglass documentation
 
+Guides, API reference and articles for Underglass, the GPU-first React framework built on HTML-in-Canvas, and
+Strata, its 3D design language.
+
 ## Guide
 
 Start here if you are using Underglass or writing components for it.

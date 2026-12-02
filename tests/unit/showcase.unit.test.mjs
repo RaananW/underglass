@@ -62,7 +62,9 @@ test("every page has its own title, description, canonical URL and structured da
   assert.equal(titles.size, pages.length);
   for (const id of pages) {
     const { title, description } = pageMeta(id), url = `${site.origin}/${id === "home" ? "" : id ? `examples/${id}` : "examples"}`;
-    assert.ok(title.length <= 70 && description.length <= 200, `${id}: title or description too long`);
+    assert.ok(title.length <= 70, `${id}: title too long`);
+    // Bing Webmaster Tools reports descriptions under about 120 characters as too short and over 160 as too long.
+    assert.ok(description.length >= 120 && description.length <= 160, `${id}: description has ${description.length} characters`);
     const head = headTags(id, defaultImage);
     assert.equal((head.match(/<title>/g) ?? []).length, 1);
     assert.match(head, new RegExp(`<link rel="canonical" href="${url}">`));

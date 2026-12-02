@@ -15,7 +15,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   integrations: [starlight({
     title: "Underglass",
-    description: "Documentation for Underglass, the GPU-first React framework: real DOM controls presented through one shared WebGPU compositor.",
+    description: "Documentation for Underglass, the GPU-first React framework: real DOM controls drawn by HTML-in-Canvas into one shared WebGPU compositor.",
     logo: { src: "./public/favicon.svg" },
     social: [{ icon: "github", label: "GitHub", href: repository }],
     editLink: { baseUrl: `${repository}/edit/main/docs/` },
