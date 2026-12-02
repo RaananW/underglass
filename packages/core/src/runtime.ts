@@ -6,7 +6,7 @@
  * listeners and RAF clocks for reconciliation, viewport geometry, visibility, reduced motion, controller
  * motion, declarative transitions, animation ownership and decorative effects.
  */
-import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, type Transform, type TransformOrigin } from "./affine.js";
+import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Transform, type TransformOrigin } from "./affine.js";
 import { createSurfaceRenderer, type SurfaceRendererOptions } from "./renderer.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
@@ -234,6 +234,8 @@ export class CanvasRuntime {
   private readonly deferredTransforms = new Map<string, Transform>();
   /** Set while a `requestReconcile` microtask is pending. */
   private reconcileQueued = false;
+  /** Set by `update` until the `requestReconcile` microtask has checked the policy and presented them. */
+  private updatesQueued = false;
   /** Environment inputs mirrored from listeners; reported as `state().environment`. */
   private readonly environment = { visible: !document.hidden, reducedMotion: this.reduced.matches, forcedColors: this.forced.matches };
   /** Ledger of runtime-owned observers, listeners, frames and owners; reported as `state().runtimeResources`. */
@@ -1140,6 +1142,10 @@ export class CanvasRuntime {
    * React-driven layout/transform update. While declarative motion or animation
    * ownership drives the transform, the React value becomes the resting
    * transform applied when that motion ends, instead of throwing inside a commit.
+   *
+   * The transform is validated and recorded at once; the reconcile, the policy check and the ordinary DOM
+   * presentation are shared by every update of the commit, in the `requestReconcile` microtask (#270), which
+   * still runs before the browser renders or dispatches the next input event.
    */
   update(id: string, layout: Layout, transform: Transform) {
     this.assertLive();
@@ -1147,19 +1153,18 @@ export class CanvasRuntime {
     if (!layer) throw new Error(`Unknown Surface: ${id}`);
     this.matrix(layer, transform);
     const owner = this.ownership.get(id);
-    const supplied = JSON.stringify(transform) !== JSON.stringify(this.reactTransforms.get(id) ?? {});
+    const supplied = !transformEquals(transform, this.reactTransforms.get(id));
     this.reactTransforms.set(id, { ...transform });
     if (this.transitions.has(id)) { if (supplied) this.deferredTransforms.set(id, { ...transform }); }
     else if (owner) { if (supplied) owner.base = { ...transform }; }
     else {
-      if (JSON.stringify(layer.transform) !== JSON.stringify(transform)) this.relinquishedDeclarations.delete(id);
+      if (!transformEquals(layer.transform, transform)) this.relinquishedDeclarations.delete(id);
       layer.transform = { ...transform };
     }
     layer.layout = layout;
     this.invalidatePolicy();
-    this.reconcile(true);
-    this.checkPolicy();
-    if (this.core?.phase() !== "gpu" && this.core?.phase() !== "admitting") this.presentation("dom");
+    this.updatesQueued = true;
+    this.requestReconcile();
     this.core?.invalidate(layer.element);
     this.requestDraw();
   }
@@ -1278,6 +1283,11 @@ export class CanvasRuntime {
     queueMicrotask(() => {
       this.reconcileQueued = false;
       this.reconcile(true);
+      // After `update` calls: one policy check and, outside the GPU, one ordinary DOM presentation for all of them.
+      if (!this.updatesQueued || this.stopped) return;
+      this.updatesQueued = false;
+      this.checkPolicy();
+      if (this.core?.phase() !== "gpu" && this.core?.phase() !== "admitting") this.presentation("dom");
     });
   }
   /**

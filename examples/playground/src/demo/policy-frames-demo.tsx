@@ -3,7 +3,7 @@
  * policy passes and owned-animation source checks per frame (`state().metrics.policyPasses`, `ownershipChecks`).
  * `?owned=N` (0..3, default 3) red layers `owned-0..` on the top row carry a typed motion each (x 0 -> 60 px, 1000 ms,
  * alternating), owned before admission and paused until a test plays it; four blue layers `free-0..3` on the bottom row
- * are free for `transition`/`transitionGroup` (`?clip` makes them clip their overflow). Every layer holds a native button that counts its clicks. Layer `i` of a
+ * are free for `transition`/`transitionGroup` (`?clip` makes them clip their overflow) and take a React-driven `x` shift (`policyProbe.shift`, one commit for all four). Every layer holds a native button that counts its clicks. Layer `i` of a
  * row starts at x = 20 + 200 i (y 20 or 220) and is 110 x 110. `window.policyProbe` drives the page.
  */
 import { useState } from "react";
@@ -17,17 +17,21 @@ if (![0, 1, 2, 3].includes(owned)) throw new Error("Invalid owned layer count");
 const clip = params.has("clip");
 
 // One layer: a solid square with a click counter in its top-left corner.
-function Layer({ id, x, y, background }: { id: string; x: number; y: number; background: string }) {
+function Layer({ id, x, y, background, shift = 0 }: { id: string; x: number; y: number; background: string; shift?: number }) {
   const [clicks, setClicks] = useState(0);
   return <Surface id={id} layout={{ x, y, width: 110, height: 110, padding: 8, ...(clip && id.startsWith("free-") ? { overflow: "hidden" as const } : {}) }}
-    appearance={{ background, color: "black", fontSize: 12 }}>
+    transform={shift ? { x: shift } : {}} appearance={{ background, color: "black", fontSize: 12 }}>
     <button id={`${id}-button`} onClick={() => setClicks(value => value + 1)}>{id} {clicks}</button>
   </Surface>;
 }
+// Set by `App`: commits a new `x` shift of the four free layers in one React commit.
+let setShift: (value: number) => void = () => {};
 function App() {
+  const [shift, set] = useState(0);
+  setShift = set;
   return <>
     {Array.from({ length: owned }, (_, index) => <Layer key={`owned-${index}`} id={`owned-${index}`} x={20 + index * 200} y={20} background="rgb(240,30,60)" />)}
-    {Array.from({ length: 4 }, (_, index) => <Layer key={`free-${index}`} id={`free-${index}`} x={20 + index * 200} y={220} background="rgb(30,100,220)" />)}
+    {Array.from({ length: 4 }, (_, index) => <Layer key={`free-${index}`} id={`free-${index}`} x={20 + index * 200} y={220} background="rgb(30,100,220)" shift={shift} />)}
   </>;
 }
 const controller = mountCanvasApp({
@@ -49,8 +53,11 @@ for (let index = 0; index < owned; index++) {
 const admitted = await controller.enable();
 if (admitted.mode !== "gpu") throw new Error(`Admission failed: ${admitted.reason}`);
 await controller.settle();
-window.policyProbe = { controller, motions, state: () => controller.state(), settle: () => controller.settle(), dispose: () => controller.dispose() };
+window.policyProbe = { controller, motions, state: () => controller.state(), settle: () => controller.settle(), dispose: () => controller.dispose(),
+  shift: (value: number) => flushSync(() => setShift(value)) };
 declare global { interface Window { policyProbe: {
   controller: typeof controller; motions: MotionHandle[];
   state(): ReturnType<typeof controller.state>; settle(): Promise<void>; dispose(): ReturnType<typeof controller.dispose>;
+  /** Commits a React `x` shift (CSS px) of the four free layers in one synchronous commit. */
+  shift(value: number): void;
 } } }

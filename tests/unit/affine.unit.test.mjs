@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { affine, inverse, pivot, point, cssMatrix } from "../../packages/core/src/affine.ts";
+import { affine, inverse, pivot, point, cssMatrix, transformEquals } from "../../packages/core/src/affine.ts";
 
 // Round trip: mapping a point forward and back through the inverse must return it within floating point error.
 test("canonical affine transform and inverse agree for rotation/scale/translation", () => {
@@ -62,4 +62,17 @@ test("transform origin pivots rotation and scale like CSS transform-origin", () 
   expected.forEach((value, index) => assert.ok(Math.abs(value - matrix[index]) < 1e-9));
   assert.deepEqual(affine(transform, layer, { x: 0, y: 0 }), affine(transform, layer));
   assert.throws(() => affine({}, layer, { x: NaN, y: 0 }), /finite invertible/);
+});
+
+// #270: transform equality is by value, an omitted channel standing for its identity value, independent of key order.
+test("transformEquals compares channel values, not key order or omitted identities", () => {
+  assert.equal(transformEquals({}, {}), true);
+  assert.equal(transformEquals(undefined, {}), true);
+  assert.equal(transformEquals({ x: 3, y: 4 }, { y: 4, x: 3 }), true);
+  assert.equal(transformEquals({}, { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, tiltX: 0, tiltY: 0, perspective: 1600 }), true);
+  assert.equal(transformEquals({ opacity: undefined }, {}), true);
+  for (const changed of [{ x: 1 }, { y: -1 }, { scaleX: 2 }, { scaleY: 0.5 }, { rotation: 10 }, { opacity: 0.5 }, { tiltX: 5 }, { tiltY: -5 }, { perspective: 800 }]) {
+    assert.equal(transformEquals({}, changed), false, JSON.stringify(changed));
+    assert.equal(transformEquals(changed, {}), false, JSON.stringify(changed));
+  }
 });

@@ -40,6 +40,17 @@ export function tilted(transform: Transform = {}): boolean {
   return (transform.tiltX ?? 0) !== 0 || (transform.tiltY ?? 0) !== 0;
 }
 /**
+ * Whether two transforms are the same value channel by channel, an omitted channel standing for its identity value
+ * (so `{}` equals `{ x: 0, opacity: 1 }`), whatever the order of their keys. No allocation.
+ */
+export function transformEquals(a: Transform = {}, b: Transform = {}): boolean {
+  return (a.x ?? 0) === (b.x ?? 0) && (a.y ?? 0) === (b.y ?? 0)
+    && (a.scaleX ?? 1) === (b.scaleX ?? 1) && (a.scaleY ?? 1) === (b.scaleY ?? 1)
+    && (a.rotation ?? 0) === (b.rotation ?? 0) && (a.opacity ?? 1) === (b.opacity ?? 1)
+    && (a.tiltX ?? 0) === (b.tiltX ?? 0) && (a.tiltY ?? 0) === (b.tiltY ?? 0)
+    && (a.perspective ?? DEFAULT_PERSPECTIVE) === (b.perspective ?? DEFAULT_PERSPECTIVE);
+}
+/**
  * Static pivot for a layer's rotation and scale, like CSS `transform-origin`.
  * `{ x, y }` are fractions of the layer's layout size: `{ x: .5, y: .5 }` is
  * `"center"`. The default is `"top-left"`.
