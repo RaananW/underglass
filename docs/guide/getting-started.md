@@ -7,7 +7,8 @@ shader effects on, while every click, keystroke and focus change still goes to t
 original elements.
 
 In a browser without HTML-in-Canvas the same app runs as plain DOM, with no code
-changes.
+changes. New to the API itself? [What is HTML-in-Canvas?](html-in-canvas.md) explains it
+with a few lines of plain 2D and WebGPU code.
 
 ## Requirements
 
