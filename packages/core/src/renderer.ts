@@ -1059,10 +1059,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * Applies each current layer's matrix and clip to its native element, so browser hit-testing matches the
    * drawn pixels, and clears geometry of removed layers (of those still in the canvas: one the page removed first holds
    * no hit region, and the browser refuses to clear it). Calls `updateElementGeometry` only when a matrix, clip or
-   * the order changed (the applied transform is read back and validated every time). Throws if a required drawable is unavailable or a matrix is invalid.
+   * the order changed (the applied transform is read back and validated every time). Returns whether it applied or cleared any
+   * geometry. Throws if a required drawable is unavailable or a matrix is invalid.
    */
   function geometry() {
     const ordered = current;
+    let applied = false;
     const orderChanged = ordered.length !== nativeOrder.length || ordered.some((layer, index) => layer.element !== nativeOrder[index]?.element);
     clearedGeometry = [];
     for (const layer of nativeOrder) if (!ordered.some(next => next.element === layer.element)) {
@@ -1071,6 +1073,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       nativeClips.delete(layer.element);
       clearedGeometry.push({ id: layer.element.id, identity: inHost(layer.element) && layer.element.hasAttribute("drawable")
         ? nativeHost().getElementTransform(layer.element).isIdentity : null });
+      applied = true;
     }
     for (const layer of ordered) {
       if (!layer.element.isConnected || !layer.element.hasAttribute("drawable") || layer.element.closest("canvas") !== host) {
@@ -1095,11 +1098,13 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         nativeMatrices.set(layer.element, nativeMatrix);
         nativeClips.set(layer.element, clipKey);
         metrics.geometryUpdates++;
+        applied = true;
       }
       // Read the geometry back from the browser to confirm it was accepted as sent.
       validateAppliedGeometry(nativeHost(), layer.element, nativeMatrix);
     }
     nativeOrder = [...ordered];
+    return applied;
   }
   /**
    * Draws one frame if GPU is presented: re-applies geometry, skips (and requests a paint) while the composition
@@ -2066,9 +2071,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     },
     /**
      * Applies the layers' native geometry now, without drawing: a transform the application wrote moves the layer's
-     * hits at once, and its pixels follow in the frame the runtime asks for. Skipped wherever `draw` would be.
+     * hits at once, and its pixels follow in the frame the runtime asks for. Skipped wherever `draw` would be. Returns
+     * whether any geometry was applied or cleared, so a commit that moved nothing asks for no draw (#334).
      */
-    place: () => { if (engine && registered && mode === "gpu" && !lostInfo && !options.isPaused?.()) geometry(); },
+    place: () => engine && registered && mode === "gpu" && !lostInfo && !options.isPaused?.() ? geometry() : false,
     reconcile: () => reconcile(),
     // The layer set or layout moved: refresh native geometry now and skip drawing until `reconcile` runs.
     reconcileGeometry: () => {

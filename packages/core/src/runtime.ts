@@ -1193,7 +1193,8 @@ export class CanvasRuntime {
     const phase = this.core?.phase();
     if (phase === "admitting") return;
     if (phase !== "gpu") this.presentation("dom");
-    else this.reconcile(true);
+    // The draw is asked for here, not left to the reconcile: an opacity-only change moves no geometry (#334).
+    else { this.reconcile(true); this.requestDraw(); }
   }
   /**
    * Changes the layer's static rotation/scale pivot. Applies immediately, also to a
@@ -1286,7 +1287,8 @@ export class CanvasRuntime {
    *
    * The draw is made at once for a change the browser made (a resize, a scroll, a new device pixel ratio): it is
    * in the frame that shows the change. For a write of the application's (`written`: a transform, an origin, a
-   * commit) the native geometry is applied at once and the draw is the frame's (`requestDraw`).
+   * commit) the native geometry is applied at once and the draw is the frame's (`requestDraw`), asked for only when some
+   * geometry changed.
    */
   reconcile(written = false) {
     if (this.stopped || !this.core || this.core.phase() !== "gpu" && this.core.phase() !== "admitting") return;
@@ -1301,7 +1303,9 @@ export class CanvasRuntime {
       if (this.membershipCommitPending) { this.core.reconcileGeometry(); return; }
       const signature = this.sizeSignature();
       if (signature === this.admittedSize) {
-        if (written) { this.core.place(); this.requestDraw(); } else this.core.draw();
+        // A write that moved no geometry asks for no draw (#334): a content-only commit's pixels are drawn by the paint that
+        // uploads them, and a writer of anything else a draw shows (an effect, a material, an opacity) asks for its own draw.
+        if (written) { if (this.core.place()) this.requestDraw(); } else this.core.draw();
         return;
       }
       this.admittedSize = signature;
