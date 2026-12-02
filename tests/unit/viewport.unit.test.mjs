@@ -4,12 +4,28 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisAligned, intersectViewport, localViewport, scrollOrigin, canvasContentOrigin, viewportContains } from "../../packages/core/src/viewport.ts";
+import { axisAligned, intersectViewport, localViewport, scrollOrigin, canvasContentOrigin, canvasPixelScale, viewportContains } from "../../packages/core/src/viewport.ts";
 
 test("owner native border-box origin is separate from GPU bitmap content coordinates", () => {
   assert.deepEqual(canvasContentOrigin({ clientLeft: 8, clientTop: 5 }, { paddingLeft: "4px", paddingTop: "6px" }),
     { x: 12, y: 11 });
   assert.deepEqual(canvasContentOrigin({ clientLeft: 0, clientTop: 0 }, { paddingLeft: "0px", paddingTop: "0px" }), { x: 0, y: 0 });
+});
+test("canvas pixel scale is the bitmap over the CSS content box, above the DPR where the bitmap rounded up", () => {
+  const none = { borderLeftWidth: "0px", borderRightWidth: "0px", borderTopWidth: "0px", borderBottomWidth: "0px",
+    paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", paddingBottom: "0px" };
+  // DPR 1.5 at 1281 x 721 CSS px: Math.round gives a 1922 x 1082 bitmap, so a 32 px probe is 48.01 x 48.02 device px.
+  const scale = canvasPixelScale({ width: 1922, height: 1082 }, { width: 1281, height: 721 }, none, 1.5);
+  assert.ok(scale.x > 1.5 && scale.y > 1.5);
+  assert.equal(Math.ceil(32 * scale.x), 49);
+  assert.equal(Math.ceil(32 * scale.y), 49);
+  assert.deepEqual(canvasPixelScale({ width: 2560, height: 1440 }, { width: 1280, height: 720 }, none, 2), { x: 2, y: 2 });
+  // A fractional frame width: the border box, not the rounded clientWidth, decides the ratio.
+  assert.equal(canvasPixelScale({ width: 1921, height: 10 }, { width: 1280.59375, height: 10 }, none, 1.5).x, 1921 / 1280.59375);
+  // Border and padding are outside the content box the bitmap maps to.
+  const boxed = { ...none, borderLeftWidth: "2px", borderRightWidth: "2px", paddingTop: "5px", paddingBottom: "5px" };
+  assert.deepEqual(canvasPixelScale({ width: 200, height: 100 }, { width: 104, height: 60 }, boxed, 1), { x: 2, y: 2 });
+  assert.deepEqual(canvasPixelScale({ width: 200, height: 100 }, { width: 0, height: 0 }, none, 1.75), { x: 1.75, y: 1.75 });
 });
 test("a fully contained rotated layer needs no owner clip or axis-only restriction", () => {
   const frame = { x: 0, y: 0, width: 640, height: 420 }, extent = { width: 100, height: 50 };
