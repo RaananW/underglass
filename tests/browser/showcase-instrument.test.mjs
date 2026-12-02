@@ -77,7 +77,7 @@ const select = async (page, tab, level) => {
 const stateOf = page => page.evaluate(() => {
   const state = window.showcase.state(), strata = window.instrumentGallery;
   return { mode: state.mode, reason: state.reason, instrument: state.instrument && { layers: state.instrument.layers.map(layer => ({ id: layer.id, status: layer.status, parts: layer.parts, drawn: layer.drawnParts,
-    steppedDown: layer.steppedDown, objects: layer.objects, emitters: strata.scene(document.getElementById(layer.id))?.emitters?.length ?? 0, materials: Object.keys(strata.scene(document.getElementById(layer.id))?.materials ?? {}).length })), budgets: state.instrument.budgets } };
+    steppedDown: layer.steppedDown, warnings: layer.warnings, layoutHeld: layer.layoutHeld, objects: layer.objects, emitters: strata.scene(document.getElementById(layer.id))?.emitters?.length ?? 0, materials: Object.keys(strata.scene(document.getElementById(layer.id))?.materials ?? {}).length })), budgets: state.instrument.budgets } };
 });
 const contentPanels = page => page.evaluate(() => [...document.querySelectorAll(".ig-content")].map(panel => panel.id));
 
@@ -310,7 +310,7 @@ test("the dialog plate and the drawer tray open from the everyday forms with GPU
     expect(state.mode, `${panel} open: ${state.reason}`).toBe("gpu");
     const layer = state.instrument.layers.find(candidate => candidate.id === panel.slice(1));
     expect(layer, `${panel} is an Instrument layer`).toBeTruthy();
-    expect(layer.steppedDown, `${panel}: nothing stepped down`).toEqual([]);
+    expect(layer.steppedDown, `${panel}: nothing stepped down (${JSON.stringify({ status: layer.status, steppedDown: layer.steppedDown, warnings: layer.warnings, layoutHeld: layer.layoutHeld })})`).toEqual([]);
     expect(layer.materials).toBeLessThanOrEqual(16);
     for (const candidate of state.instrument.layers) expect(candidate.status, `${panel} open: ${candidate.id}`).toBe("ready");
     await page.keyboard.press("Escape");
