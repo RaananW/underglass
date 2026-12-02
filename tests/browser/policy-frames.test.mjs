@@ -237,3 +237,38 @@ test("keyframes changed under an owned animation are caught by a draw later in t
   expect(report.later.reason).toMatch(/^CSS ownership validation failed: .*modified while GPU-owned/);
   expect(report.later.frames, "no GPU frame after the write").toBe(report.before.frames);
 });
+
+test("one React commit that moves four Surfaces runs one policy pass for all of them, not one per Surface; GPU on, pixels and native hits moved (#270)", async ({ page }) => {
+  await ready(page, 0);
+  const report = await page.evaluate(async () => {
+    const probe = window.policyProbe;
+    const passes = () => probe.state().metrics.policyPasses;
+    for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    const before = passes();
+    // One synchronous commit: each of the four Surfaces calls `update` from its layout effect.
+    probe.shift(60);
+    const commit = passes() - before;
+    // What follows the commit, up to the next task: the shared reconcile's policy check, the draw the write asks for, and (when the
+    // browser renders first) the paint that recaptures the updated layers, which checks at its boundary and draws.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const microtasks = passes() - before;
+    await probe.settle();
+    const state = probe.state();
+    return { commit, microtasks, mode: state.mode, reason: state.reason, geometryUpdates: state.metrics.geometryUpdates };
+  });
+  await save("update-commit", report);
+  expect(report.mode, report.reason).toBe("gpu");
+  expect(report.commit, "no policy pass inside the commit itself").toBe(0);
+  // Before #270 each `update` ran its own pass inside the commit: 4 there and 8 in all for this commit. None of the passes below is
+  // per Surface: one for the commit's updates, one for the write's draw, and the paint's boundary check and draw.
+  expect(report.microtasks, "one pass for the updates, one for the draw, two for the paint").toBeLessThanOrEqual(4);
+  const pixel = await snap(page, "update-commit");
+  for (let index = 0; index < 4; index++) {
+    const x = 20 + index * 200;
+    expect(pixel(x + 5, 320), `free-${index}: its old place is empty`).toEqual(white);
+    expect(pixel(x + 60 + 105, 320), `free-${index}: drawn at its new place`).toEqual(blue);
+  }
+  await clickMoved(page, "free-1", 220, 220);
+  await clickMoved(page, "free-3", 620, 220);
+  expect((await page.evaluate(() => window.policyProbe.state())).mode).toBe("gpu");
+});
