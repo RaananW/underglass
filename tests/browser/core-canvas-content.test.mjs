@@ -461,8 +461,9 @@ for (const dpr of [1, 2]) {
           // commit too. With invalidate every frame gets a paint, also while it settles after the loop (measured: 121 or 122 for 120 commits).
           expect(row.probeCaptures, `${label}: at most one capture per frame (${frameCount} frames)`).toBeLessThanOrEqual(frameCount);
           if (!invalidate) expect(row.probeCaptures, "commits only: at most one capture per commit").toBeLessThanOrEqual(count);
-          // A commit's paint names the canvas's layer in changedElements; an invalidate's paint can name none, and core then refreshes every layer.
-          if (!invalidate) expect(row.plainCaptures, "commits only: no capture of the other layer").toBe(0);
+          // A commit's paint names the canvas's layer in changedElements. An invalidate's paint can name none; core asked for the probe layer
+          // only, so it captures that layer and not the other (#349).
+          expect(row.plainCaptures, `${label}: no capture of the other layer`).toBe(0);
         }
         await evidence(`offscreen-loop-dpr${dpr}`, rows);
         expect(errors).toEqual([]);
