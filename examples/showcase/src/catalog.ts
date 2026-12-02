@@ -18,7 +18,7 @@ export interface GPUReason { headline: string; points: readonly string[]; css: s
  */
 export const examples = [
   { id: "layers", number: "01", title: "Postcard studio", category: "Native controls",
-    summary: "Design a postcard with real inputs, radio swatches and stamps. One native React form edits the GPU-presented card.",
+    summary: "Design a postcard with real inputs, radio swatches and stamps. One native React form edits the GPU-presented card, with a riso print effect.",
     detail: "Type, pick a palette and a stamp, then save. Five surfaces share one compositor; the form, the card and the outbox are the original React controls in both DOM and GPU.",
     gpu: {
       headline: "A print effect on live artwork, while the form stays native.",
@@ -53,7 +53,7 @@ export const examples = [
       css: "CSS filters are a fixed menu (blur, brightness, hue-rotate…) applied to a whole element. You can't run your own per-pixel code on rendered HTML, and ripple, chromatic split and noise dissolve don't exist as CSS filters.",
     } },
   { id: "presence", number: "04", title: "Notification stack", category: "Presence",
-    summary: "Send notifications that slide in and out with Presence while their Dismiss buttons remain ordinary React buttons.",
+    summary: "Send notifications that slide in and out with Presence while their Dismiss buttons remain ordinary React buttons, and each arrival ripples the phone.",
     detail: "Each slot is a stable surface whose React subtree is retained through its exit motion, then removed. Completion results land in the log. Nothing is cloned to fake an exit.",
     gpu: {
       headline: "Each arrival sends a pulse through the phone screen.",
@@ -64,7 +64,7 @@ export const examples = [
       css: "Sliding toasts in and out is easy in CSS. Presence's job here is keeping a React subtree mounted through its exit without clones. The GPU part is the pulse, which CSS can't do to rendered content.",
     } },
   { id: "tasks", number: "05", title: "Small tasks, real controls", category: "Applications",
-    summary: "Try the maintained task app: create, search and edit local tasks with native inputs and a detail view.",
+    summary: "Try the maintained task app: create, search and edit local tasks with native inputs and a detail view, while the poster beside it ripples on each change.",
     detail: "This is the existing task component, not a duplicate. Tasks live in memory only; switching examples resets their local state.",
     gpu: {
       headline: "The app is unchanged; its artwork reacts to every task.",
@@ -88,7 +88,7 @@ export const examples = [
       css: "CSS can show a mirrored, semi-transparent video. It can't refract it: there is no way to displace the rendered pixels of video, text and animated elements together in a wave, or to light them with caustics. backdrop-filter offers blur and colour, not distortion.",
     } },
   { id: "fluent", number: "07", title: "Fluent release board", category: "Applications",
-    summary: "Stock Fluent UI v9 components that burn away, materialise and take a hit on the GPU, and still work as real controls. Throw cards between lanes on spring physics.",
+    summary: "Stock Fluent UI v9 components that burn away, materialise and take a hit on the GPU, and still work as real controls. Throw cards between lanes on springs.",
     detail: "Every control is an unmodified Fluent UI v9 component. Archive a card and the live card burns away; add one and it materialises; open one and its editor, a full Fluent form, grows out of it. During each effect the layer's content is inert, so no click lands on displaced pixels; afterwards it is the same interactive component. Fluent's menus, dropdowns and dialog render in the adapter's overlay host.",
     gpu: {
       headline: "Per-pixel transitions on live components, not on pictures of them.",
@@ -125,7 +125,7 @@ export const examples = [
       css: "Strata's CSS presentation is the honest baseline, and close to Relief: gradients, inset and drop shadows from the same light tokens. It is what you see without Underglass, with forced colours or with GPU off. CSS can't shade a face per pixel, draw a key that travels into a bezel with a contact shadow, or light controls from an environment.",
     } },
   { id: "instrument", number: "10", title: "Instrument gallery", category: "Design system",
-    summary: "Every Instrument component as hardware: knobs, faders, switches, lamps, meters, a jog wheel and a patch bay, plus a synthesiser voice that is wired like the real thing.",
+    summary: "Every Instrument component as hardware: knobs, faders, switches, lamps, meters, a jog wheel and a patch bay, plus a synthesiser voice wired like the real thing.",
     detail: "Pick a presentation level, a theme and a character, carry the pointer as a light, and browse the catalogue by group. The Synthesiser tab is a whole panel of real controls wired to each other: the knobs and faders set the meter, a patch jack opens the filter and lights its LED, the wheel loads a patch. The controls are native inputs, selects, meters and buttons.",
     gpu: {
       headline: "Machined parts, lit by one key light and by the lamps themselves.",

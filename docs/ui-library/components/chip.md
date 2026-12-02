@@ -5,7 +5,8 @@ Tier B. Follows the [anatomy template](../design-language.md#17-component-anatom
 
 ## 1. Purpose and native element
 
-A compact label for a category, a filter or an entered value. One component in three forms:
+A compact label for a category, a filter or an entered value. One component in three forms, a tag, a filter chip and
+a removable chip:
 
 - **Tag:** a static label (`<span>`), for a category or a status that is not a count ([Badge](badge.md) is for
   counts and short statuses on another element).

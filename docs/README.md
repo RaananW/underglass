@@ -1,5 +1,8 @@
 # Underglass documentation
 
+Guides, API reference and articles for Underglass, the GPU-first React framework, and the spec of Strata, its 3D
+design language and components.
+
 ## Guide
 
 Start here if you are using Underglass or writing components for it.

@@ -106,26 +106,39 @@ export function rewriteLinks(markdown, source, map, origin = "") {
 /** Plain text of a Markdown paragraph: links keep their text, emphasis and code marks go. */
 const plain = text => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 
-/** The first paragraph after the title, as a meta description of at most 160 characters. */
+/**
+ * The first paragraph after the title, as a meta description of at most 160 characters. A paragraph that
+ * introduces a list or table with a colon ends with a full stop instead.
+ */
 export function description(body) {
   const paragraph = body.split(/\n\s*\n/).map(block => block.trim())
     .find(block => block && !/^(?:#|```|~~~|\||[-*] |\d+\. |>|<)/.test(block));
   if (!paragraph) return undefined;
-  const text = plain(paragraph);
+  const text = plain(paragraph).replace(/:$/, ".");
   return text.length <= 160 ? text : `${text.slice(0, 157).replace(/\s+\S*$/, "")}…`;
 }
 
 /**
- * Reads a `docs/` file as a page: the H1 is its `title`, the first paragraph its `description`, and the rest
- * its `body`, with links rewritten (site links after `origin`).
+ * The description of a component page. Its first paragraph is the same tier line on every page, so the
+ * description is the component's name and the first paragraph of its `## 1. Purpose` section.
+ */
+function componentDescription(title, body) {
+  const purpose = body.split(/^## 1\. Purpose.*$/m)[1];
+  return purpose === undefined ? description(body) : description(`Strata ${title}: ${purpose.trim()}`);
+}
+
+/**
+ * Reads a `docs/` file as a page: the H1 is its `title`, the first paragraph its `description` (for a component
+ * page, see `componentDescription`), and the rest its `body`, with links rewritten (site links after `origin`).
  */
 export function readPage(markdown, source, map, origin = "") {
   // A leading byte order mark (U+FEFF) is dropped.
   const text = (markdown.charCodeAt(0) === 0xfeff ? markdown.slice(1) : markdown).replace(/\r\n/g, "\n");
   const match = text.match(/^# (.+)\n/);
   if (!match) throw new Error(`${source}: a published page must start with a # title`);
-  const body = rewriteLinks(text.slice(match[0].length), source, map, origin);
-  return { title: match[1].trim(), description: description(body), body };
+  const title = match[1].trim(), body = rewriteLinks(text.slice(match[0].length), source, map, origin);
+  const component = source.startsWith(componentDirectory) && source !== `${componentDirectory}README.md`;
+  return { title, description: component ? componentDescription(title, body) : description(body), body };
 }
 
 /** Turns a `docs/` file into a Starlight page: frontmatter from its H1 and first paragraph, links rewritten. */

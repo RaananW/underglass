@@ -5,7 +5,8 @@ Tier C. Follows the [anatomy template](../design-language.md#17-component-anatom
 
 ## 1. Purpose and native element
 
-A score out of a small maximum (5 by default), shown as stars. Two forms:
+A score out of a small maximum (5 by default), shown as stars, in two forms: set with native
+radios, or displayed read-only:
 
 - **Input:** native radios in a `<fieldset>` named by its `<legend>`, one per score, each named "1 star", "2 stars"
   and so on. Each radio is visually hidden over its star, so the star is its hit area. The WAI-ARIA

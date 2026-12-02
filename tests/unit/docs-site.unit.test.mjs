@@ -71,6 +71,18 @@ test("docs site page frontmatter comes from the title and first paragraph", () =
   assert.equal(description("\n## Heading\n\n- list\n\n```js\ncode\n```\n"), undefined);
   const long = description(`${"word ".repeat(60)}\n`);
   assert.ok(long.length <= 160 && long.endsWith("…"), long);
+  assert.equal(description("\nTwo forms:\n\n- one\n"), "Two forms.");
+  // A component page skips its tier line and describes itself from its Purpose section.
+  const component = readPage("# Knob\n\nTier A. Follows the conventions.\n\n## 1. Purpose and native element\n\nPicks a number.\n\n## 2. Object\n", "ui-library/components/knob.md", map);
+  assert.equal(component.description, "Strata Knob: Picks a number.");
+});
+
+test("every published docs page has a meta description of 120 to 160 characters", async () => {
+  // Bing Webmaster Tools reports shorter descriptions as too short and longer ones as too long.
+  for (const source of map.keys()) {
+    const { description: about } = readPage(await readFile(`docs/${source}`, "utf8"), source, map);
+    assert.ok(about && about.length >= 120 && about.length <= 160, `${source}: ${about?.length} characters: ${about}`);
+  }
 });
 
 /** GitHub's heading anchor for the ASCII headings these pages use (the site's ids match it). */
