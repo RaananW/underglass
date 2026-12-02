@@ -1,7 +1,7 @@
 # Concepts
 
-How Underglass works: one React tree shown as ordinary DOM or drawn by the GPU, layers and motion, what the GPU
-adds over CSS, admission, fallback and limits.
+How Underglass works: one React tree shown as ordinary DOM or drawn by the GPU through HTML-in-Canvas, layers,
+what the GPU adds over CSS, and fallback.
 
 ## One React tree, two ways to present it
 

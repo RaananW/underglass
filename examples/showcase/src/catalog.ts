@@ -183,7 +183,7 @@ export function exampleFromPath(pathname: string, base: string): ExampleId | und
 export const site = {
   origin: "https://underglass.dev",
   name: "Underglass",
-  title: "Underglass: real React controls, painted by the GPU",
+  title: "Underglass: HTML-in-Canvas React controls, painted by the GPU",
   description: "Underglass draws your original React DOM into one shared WebGPU compositor with Chrome's HTML-in-Canvas API, while inputs, focus and clicks stay native.",
   repository: "https://github.com/RaananW/underglass",
   /** The documentation site (`examples/docs`), served beside the showcase on the canonical domain. */
@@ -208,8 +208,8 @@ export const examplesPath = "examples";
  */
 export function pageMeta(id?: ExampleId | "home") {
   if (id === "home") return { title: site.title, description: site.description, path: "" };
-  if (!id) return { title: "Live examples | Underglass", path: examplesPath,
-    description: `${examples.length} live examples of Underglass: real React controls drawn by one WebGPU compositor, each with a switch between GPU presentation and ordinary DOM.` };
+  if (!id) return { title: "Live HTML-in-Canvas examples | Underglass", path: examplesPath,
+    description: `${examples.length} live HTML-in-Canvas examples: real React controls drawn by one WebGPU compositor, each with a switch between GPU presentation and ordinary DOM.` };
   const example = examples.find(entry => entry.id === id)!;
-  return { title: `${example.title} | Underglass examples`, description: example.summary, path: examplePath(id) };
+  return { title: `${example.title} | Underglass HTML-in-Canvas examples`, description: example.summary, path: examplePath(id) };
 }

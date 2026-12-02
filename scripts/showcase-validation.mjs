@@ -1280,7 +1280,7 @@ try {
       await page.waitForURL(`${url}examples/effects`);
       await studioButton("Apply chromatic effect").waitFor();
       assert.equal(await page.evaluate(() => location.pathname + location.hash), "/underglass/examples/effects");
-      assert.equal(await page.title(), "Shader lab | Underglass examples");
+      assert.equal(await page.title(), "Shader lab | Underglass HTML-in-Canvas examples");
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://underglass.dev/examples/effects");
       await page.goto("about:blank");
       await page.goto(`${url}examples/effects`);
@@ -1374,7 +1374,7 @@ try {
             columns: new Set(cards.slice(0, 3).map(card => Math.round(card.getBoundingClientRect().left))).size, overflow: document.documentElement.scrollWidth > innerWidth };
         });
         assert.equal(found.title, "Examples");
-        assert.equal(await gallery.title(), "Live examples | Underglass");
+        assert.equal(await gallery.title(), "Live HTML-in-Canvas examples | Underglass");
         assert.deepEqual(found.groups, ["Start here", "Real controls at work", "Lit component libraries"]);
         assert.equal(found.cards.length, 10);
         assert.equal(new Set(found.cards).size, 10, "Every example has one card");

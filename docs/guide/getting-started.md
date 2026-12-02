@@ -1,7 +1,7 @@
 # Getting started
 
-Underglass lets a React app keep its ordinary DOM controls while Chrome draws them
-through WebGPU. You write normal React: inputs, buttons, forms, text. Underglass
+Underglass lets a React app keep its ordinary DOM controls while Chrome's HTML-in-Canvas
+API draws them through WebGPU. You write normal React: inputs, buttons, forms, text. Underglass
 places parts of that tree in **layers** that the GPU can move, rotate, fade and run
 shader effects on, while every click, keystroke and focus change still goes to the
 original elements.
