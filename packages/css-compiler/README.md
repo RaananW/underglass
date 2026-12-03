@@ -1,6 +1,6 @@
 # Underglass build-time CSS compiler
 
-Experimental `@underglass/css-compiler`, the opt-in build-time route of Underglass. Explicitly
+`@underglass/css-compiler`, the opt-in build-time route of Underglass. Explicitly
 selected animations compile to literal WebGPU compositor programs and matching numeric
 native-geometry samplers during the application build. Ordinary CSS, browser
 layout, React state and the original controls are retained. This is not a

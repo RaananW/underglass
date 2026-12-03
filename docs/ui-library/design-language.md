@@ -1,7 +1,7 @@
 # Strata design language
 
 **Status:** draft for review (2026-10-17). The [plan](plan.md) defines the scope. The
-[Phase 0 report](phase0.md) proves what is technically possible, and the
+[Phase 0 report](../archive/phase0.md) proves what is technically possible, and the
 [prototypes](prototypes.md) settled the look. This document defines the language: its rules,
 its tokens with their defaults and allowed ranges, and how each presentation renders them. The
 machine-readable tokens are in [`strata.tokens.json`](../../packages/ui/src/tokens/strata.tokens.json), in the
@@ -13,10 +13,10 @@ a part of a page or a visitor's preference may change, within validated ranges. 
 per application, exact native hits, readable contrast and a visible focus. They are validated,
 never silently relaxed.
 
-**The Instrument level** ([plan](instrument.md), [Phase I0 report](instrument-phase0.md)) is a fourth presentation
+**The Instrument level** ([plan](instrument.md), [Phase I0 report](../archive/instrument-phase0.md)) is a fourth presentation
 level: 3D-first hardware controls drawn as parametric meshes. Its rules are in sections 2, 3, 4, 6, 7, 11, 12, 14, 15
 and 16, and in sections [19](#19-characters) and [20](#20-feedback). Its numbers come from the second iteration of
-the [I1 prototype](instrument-phase0.md#i1-prototype-second-iteration), whose look sign-off is pending with the owner. A
+the [I1 prototype](../archive/instrument-phase0.md#i1-prototype-second-iteration), whose look sign-off is pending with the owner. A
 dagger (†) marks a **provisional** value: a number the second iteration did not use or measure, or a proposed range. The
 [spec notes](instrument-spec-notes.md) list every value and its status.
 
@@ -121,8 +121,8 @@ the rest of their light.
 
 - **The studio is the fill.** An Instrument layer has no fill light by default (`light.ambient` 0 there; 0.55 stays
   the Objects default): a hemispheric fill's specular term faces the viewer and turns metal tops white
-  ([I0.4](instrument-phase0.md#i04-materials-over-the-capture),
-  [I1](instrument-phase0.md#i1-prototype-second-iteration)). A fill an application adds is diffuse only. The second
+  ([I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture),
+  [I1](../archive/instrument-phase0.md#i1-prototype-second-iteration)). A fill an application adds is diffuse only. The second
   iteration ran with the fill off.
 - **Metals take the full key light.** A metal takes the key light's direct term scaled by its `base.direct` (section
   4), 1 in every preset. The first iteration scaled it by 0.2 because brushed tops changed brightness with a knob's
@@ -172,7 +172,7 @@ A [Meter](components/meter.md)'s lit segment is an LED with its own tokens, `emi
 - **The face pool is its own pass.** Core's layer blend is straight alpha, so a light term inside a layer's relief
   shading could brighten only that layer, never what lies beneath its outset. The pool is therefore a pass after the
   layer's pass, over the layer's box and its outset (48 px†), multiplying what is already drawn
-  ([I0.3](instrument-phase0.md#i03-emitters-and-the-pointer-light)). It is the same pass at the Relief, Objects and
+  ([I0.3](../archive/instrument-phase0.md#i03-emitters-and-the-pointer-light)). It is the same pass at the Relief, Objects and
   Instrument levels.
 - **Protected rects and the guard.** The GPU helper collects the layer's text runs (the client rects of its text) as
   **protected rects**, at most 64 per layer; a layer with more protects its whole box. Inside a protected rect the
@@ -221,7 +221,7 @@ CSS presentation unable to follow.
   applied once. A move is a uniform update: no capture, no upload and no change to hit geometry (I0.3, at every level).
 - **Levels:** at the Instrument level it also lights the meshes as a clustered light. At the Relief and Objects levels
   it lights the face through the face pool, and its highlight travels across bevels, sides and domes through a
-  point-light specular term in the relief shading (core work item 2, [design note](instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light)). In CSS
+  point-light specular term in the relief shading (core work item 2, [design note](../archive/instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light)). In CSS
   it is a `radial-gradient` overlay placed from two custom properties, its strength capped so no text under it changes
   beyond `interior.max`.
 - **Gaps between panels:** it lights what a layer covers. At the Scene level the backdrop is a layer, so the light
@@ -274,8 +274,8 @@ others.
 - **Instrument colours:** meshes have no captured content, so Instrument presets carry a base colour (sRGB, converted
   from the probe's linear factors). Below Instrument, the recipe column applies and colour comes from the capture or
   the role, as before.
-- **Where the values come from:** [I0.4](instrument-phase0.md#i04-materials-over-the-capture), carried into the
-  [I1 prototype](instrument-phase0.md#i1-prototype-second-iteration)'s second iteration with its studio, which also set
+- **Where the values come from:** [I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture), carried into the
+  [I1 prototype](../archive/instrument-phase0.md#i1-prototype-second-iteration)'s second iteration with its studio, which also set
   `polished`, `gunmetal` and the glass shader's numbers. Every metal takes the key light's full direct term (`direct` 1,
   section 3). `chrome` was not on the prototype page.
 - **No grain on large plates:** a wall plate and a display bezel take `brush` without the `grain` map. There the
@@ -393,7 +393,7 @@ and `environment.source: "none"` is rejected there (reported, and the studio use
 
 At the Instrument level glass is a **refraction of the layer's capture** in Strata's own shader, not Lite's
 transmission. Inside a layer scene Lite's transmission redirects the render, fails WebGPU validation and sends core to
-DOM, and its fixed 1024² grab would blur text ([I0.4](instrument-phase0.md#i04-materials-over-the-capture)). Glass must
+DOM, and its fixed 1024² grab would blur text ([I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture)). Glass must
 read as glass:
 
 - **Lenses are real lenses:** a lens or glass cap is a plano-convex lens standing on the surface below it. Each pixel
@@ -551,7 +551,7 @@ anatomy pages, tokens, diagnostics and custom parts share:
 - **Containment over the whole travel.** Every drawn pixel of every pose a part can take, a spring's in-between poses
   included, lies inside `bounds`, the control's border box. The stops alone are not enough: a bat's ball comes closest
   to its box at mid-travel, and faceted revolved parts bind at in-between angles (a knob's cap at `t` = 0.125, its
-  pointer at `t` = 0.75) ([I0.2](instrument-phase0.md#i02-moving-parts-and-hits)). Containment is checked on decoded
+  pointer at `t` = 0.75) ([I0.2](../archive/instrument-phase0.md#i02-moving-parts-and-hits)). Containment is checked on decoded
   GPU pixels at the stops and mid-travel, and by projecting every vertex through the travel
   ([rendering model 2D.9](rendering-model.md#2d9-geometric-guarantees)).
 - **Poses never pass a stop.** `t` stays within 0–1, so the travel bounds every pose (section 12).
@@ -571,7 +571,7 @@ anatomy pages, tokens, diagnostics and custom parts share:
 `D = max(2400, max over parts of r · h / inset + h)`, where `r` is the stage half-diagonal and `h` and `inset` belong to
 each part's **binding vertex**: over the whole travel, the vertex whose orthographic position comes closest to the box
 edge, `h` its height and `inset` its distance inside the box, less 0.5 px. At 1920 × 1080 it gives 2,400, the floor
-([I0.1](instrument-phase0.md#i01-mesh-pass)); a larger stage raises `D` instead of shrinking a part. Section 2's
+([I0.1](../archive/instrument-phase0.md#i01-mesh-pass)); a larger stage raises `D` instead of shrinking a part. Section 2's
 `camera.distance` defaults to this floor at the Instrument and Scene levels.
 
 ### Captured caps and the no-shear rule
@@ -584,14 +584,14 @@ edge, `h` its height and `inset` its distance inside the box, less 0.5 px. At 19
   label are printed on the faceplate (principle 2).
 - **No shear.** A part's placement is rigid: rotation and translation only. The screen-locking of solids above is
   never built into a sheared world matrix, because Lite derives normals from its upper 3 × 3, so a shear tilts them
-  ([I0.1](instrument-phase0.md#i01-mesh-pass)). Captured caps get their exactness from the capture read; every other
+  ([I0.1](../archive/instrument-phase0.md#i01-mesh-pass)). Captured caps get their exactness from the capture read; every other
   part follows the taper rule.
 - **Captured caps are drawn after the post chain** (section 16), so no filter touches their text.
 
 ### Custom parts
 
 An application may replace one named part with its own glTF: `parts: { knobCap }` (the GPU helper's option, a glB URL or
-buffer with the box its vertices must lie in). Core loads it ([core work item 5](instrument-phase2.md#core-work-item-5-custom-parts)):
+buffer with the box its vertices must lie in). Core loads it ([core work item 5](../archive/instrument-phase2.md#core-work-item-5-custom-parts)):
 asynchronously and never inside a frame, into a per-engine cache under a byte budget; until it is ready, and if it fails, the
 part is not drawn and core reports it in `state().instrument`.
 
@@ -614,7 +614,7 @@ part is not drawn and core reports it in `state().instrument`.
 | Part kinds per layer | About 16 | Draw calls: a kind is one mesh and material, instanced |
 | Objects per layer | 256† | As relief primitives |
 
-- **Measured on one fast GPU** (an RTX 3080, [I0.1](instrument-phase0.md#i01-mesh-pass)). A low-end GPU is still to be
+- **Measured on one fast GPU** (an RTX 3080, [I0.1](../archive/instrument-phase0.md#i01-mesh-pass)). A low-end GPU is still to be
   measured, and may lower them. A layer over budget is drawn at the Objects level and reported.
 - **Lit and dark are two kinds:** Lite's PBR ignores per-instance colour, so a meter's lit and dark segments are two
   kinds, each shown or collapsed.
@@ -625,7 +625,7 @@ part is not drawn and core reports it in `state().instrument`.
 ### Instrument object table
 
 The `premium` character's objects. Heights are at 50% depth; numbers come from the second iteration of the
-[I1 prototype](instrument-phase0.md#i1-prototype-second-iteration), whose look sign-off is pending with the owner, and
+[I1 prototype](../archive/instrument-phase0.md#i1-prototype-second-iteration), whose look sign-off is pending with the owner, and
 those it did not use carry a dagger. Components not yet prototyped get theirs in their phase. Components not listed here
 keep their Objects object, drawn as meshes of the same shapes. Lit parts give their `emissive` strength lit / unlit.
 
@@ -648,7 +648,7 @@ keep their Objects object, drawn as meshes of the same shapes. Lit parts give th
 | PushButton `latching` | As momentary, with an LED | `cap` | Travel 4 held, 1.8 latched | As momentary, and the LED a Ø6 glass lens (an 8 px socket) on the bezel's top edge, centred, its own emitter. [Anatomy](components/toggle-button.md#11-push-button-form-latching) |
 | Checkbox `latching` | As the push button's `bezel` and ring (a rounded square, corner `radius.small` + 7), no LED | `cap`, a square body carrying the printed mark | Travel 4 held, 1.8 latched, 0.8 mixed | The box the cap (`size.indicator`, 20) + 22 (42), the bezel inset 4. The ring's emitter 600 at the 20 px cap. [Anatomy](components/checkbox.md#11-latching-form-latching) |
 | RadioGroup `bank`, SegmentedControl `latching` | `plinth`, one polished part 2.4 high shared by the group's keys; each key's LED a Ø6 glass lens on it | `cap` on a 5 high body, carrying its captured label | Travel 4 held, 1.8 selected: one key down at a time | A key's box is its cap (the control's height, 34 at medium) + 6 each side and 14 above; the plinth 2 outside the keys, the fieldset 8 outside the plinth (room for its shadow). No bezel, no ring. [Anatomy](components/radio.md#11-hardware-forms-the-preset-bank-bank-and-the-rotary-selector-selector) |
-| Lamp | `bezel`; `lens`, an emitter | None | The emitter turns on | Lens 28† ([I0.3](instrument-phase0.md#i03-emitters-and-the-pointer-light)); the box is the lens + 28 (56), 10 px each side of the bezel for the bloom halo. Bezel Ø lens + 8, 3 high, polished; the lens a glass plano-convex lens 0.4 of its diameter high over a socket printed on the face. [Anatomy](components/lamp.md) |
+| Lamp | `bezel`; `lens`, an emitter | None | The emitter turns on | Lens 28† ([I0.3](../archive/instrument-phase0.md#i03-emitters-and-the-pointer-light)); the box is the lens + 28 (56), 10 px each side of the bezel for the bloom halo. Bezel Ø lens + 8, 3 high, polished; the lens a glass plano-convex lens 0.4 of its diameter high over a socket printed on the face. [Anatomy](components/lamp.md) |
 | StatusLight | `lens`, an emitter | None | `blink`, at most 3 flashes a second | Lens 10† (I0.3); the box is the lens + 16 (26); a glass lens 0.35 of its diameter high over a printed socket, no bezel. `blink.slow`, `normal` and `fast` are 1,600, 1,000 and 400 ms a cycle (never under 334 ms). [Anatomy](components/status-light.md) |
 | Meter `bar` | `window` over the printed scale; `segment`s | Each segment an LED lens whose emitter is lit or dark | — | 16 `segments`† (I0.1). Box 286 × 58 (16 segments × 15 + 2 × `max(10 px, 1.6em)` + 8); segment lens Ø `size.meter` 10, 0.35 of its diameter high; window 2.4 high, a 2.2 px bevel. **The glass covers the scale, not the LEDs:** core's glass parts write no depth, and a window's exact pixels cover them where the capture is opaque. [Anatomy](components/meter.md) |
 | Meter `needle`, Gauge | `bezel` (a Gauge's ring), `window`, `dial` (printed) | `needle` on a `pivot` | Turn through `meter.sweep` (100°) or `gauge.sweep` (240°), with a damped spring (`spring.meter`, `spring.gauge`) | Needle meter box 264 × 152, gauge `size.gauge` (160) + 24 square. Needle 2.2 wide from a 12 px tail, standing 2.4 over the glass; hub Ø 12, 4 high; window 2.4 high, a 2.2 px bevel; a gauge's bezel 3 high, polished. [Meter](components/meter.md), [Gauge](components/gauge.md) |
@@ -689,7 +689,7 @@ A surface's shadow follows from the light and its height. No component chooses i
 
 ### Shadows at the Instrument level
 
-Two kinds of shadow, each where it is exact ([I0.5](instrument-phase0.md#i05-object-on-object-shadow)):
+Two kinds of shadow, each where it is exact ([I0.5](../archive/instrument-phase0.md#i05-object-on-object-shadow)):
 
 - **On the face: analytic,** the formula above on each part's footprint at its current pose. A part casts the rounded
   box of its footprint at its mean height (a lever along its length); a ball casts a disc at its centre's height.
@@ -852,8 +852,8 @@ layer, and none moves the hit area.
 
 At the Instrument level a moving part follows a **spring** towards the pose its native state gives. Springs run in
 Strata on the CPU with a fixed step, so a test reproduces a motion exactly. Their poses are uniform updates, sampled
-into core keyframes: motion never recaptures ([I0.1](instrument-phase0.md#i01-mesh-pass),
-[I0.2](instrument-phase0.md#i02-moving-parts-and-hits)).
+into core keyframes: motion never recaptures ([I0.1](../archive/instrument-phase0.md#i01-mesh-pass),
+[I0.2](../archive/instrument-phase0.md#i02-moving-parts-and-hits)).
 
 - **The spring** acts on the position `t` along the travel, per unit mass, in fixed steps of 4 ms:
   `v += (−stiffness · (t − target) − damping · v) · dt`, then `t += v · dt`. It rests when `|t − target| < 10⁻⁴` and
@@ -953,7 +953,7 @@ rules:
 
 Knobs and faders are native range inputs, so name, role, value and keyboard come from the element. Their interaction
 model was proven with real pointer and keyboard input in plain DOM and on the GPU
-([I0.7](instrument-phase0.md#i07-interaction-and-accessibility)):
+([I0.7](../archive/instrument-phase0.md#i07-interaction-and-accessibility)):
 
 | Token | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -1012,7 +1012,7 @@ The JogWheel (anatomy page [jog-wheel.md](components/jog-wheel.md)) is a native 
 - **Meaning never rides on light alone (1.4.1):** a lamp's state is also its switch's and its label's, and LED colours
   pair with text or a shape. Sound and haptics are never the only feedback (section 20).
 - **Forced colours, the CSS recipe:** under `forced-colors: active` Chrome strips every gradient and shadow, which left
-  the prototype's fader, switches and push button invisible ([I0.6](instrument-phase0.md#i06-css-parity)). The
+  the prototype's fader, switches and push button invisible ([I0.6](../archive/instrument-phase0.md#i06-css-parity)). The
   Instrument recipe therefore has explicit rules: every object draws a 1 px system-colour border (`CanvasText`;
   `ButtonText` on buttons) on its box and on its moving part; state shows by position and a `Highlight` fill (a thrown
   lever, a latched cap, a lit lamp); focus is a system-colour outline. It also has a `prefers-contrast: more` branch.
@@ -1137,7 +1137,7 @@ Each depth token has three anchors, at 0%, 50% and 100% (the A, B and C prototyp
 - **Without GPU, the CSS skeuomorphic recipe:** conic and radial gradients for caps and lenses, layered `box-shadow`
   from the shadow formula and CSS 3D transforms for levers and rockers, from the same tokens. It is bound by a parity
   budget per component over the control's box, far looser than Relief's, because CSS cannot draw reflections,
-  perspective or lit facets ([I0.6](instrument-phase0.md#i06-css-parity)).
+  perspective or lit facets ([I0.6](../archive/instrument-phase0.md#i06-css-parity)).
 
 - **Setting the level:** per application, per scope or per component. The Scene level's decorative layers belong to
   the stage, so they follow the level of the root (the application's, or a scope around the root). On the GPU (`@underglass/ui/gpu`) each
@@ -1156,13 +1156,13 @@ Each depth token has three anchors, at 0%, 50% and 100% (the A, B and C prototyp
     mesh pass's GPU time (Lite's per-task timings), since frame intervals stay pinned at the display's rate. The
     Objects forms must stay within a recorded parity budget of the Instrument look, so a panel keeps its character
     when it steps down; for the switches the prototype's Objects copy is further from Instrument than CSS is
-    ([I0.6](instrument-phase0.md#i06-css-parity)), which the components must close.
+    ([I0.6](../archive/instrument-phase0.md#i06-css-parity)), which the components must close.
 
 ### The Instrument post chain
 
 At the Instrument level a layer's meshes draw into an offscreen target of their own, cleared transparent with its own
 depth, and pass through a chain before they meet the captured face
-([I0.8](instrument-phase0.md#i08-post-chain-and-reflections)):
+([I0.8](../archive/instrument-phase0.md#i08-post-chain-and-reflections)):
 
 1. **The mesh pass:** the layer's parts, captured caps excepted.
 2. **Options,** off by default, in this order when on: TAA (first, since it jitters the mesh pass), contact shadows,
@@ -1224,6 +1224,8 @@ packages are thin bindings that render the same markup and wire the same behavio
 | Layer | Subpath | Contents | Depends on |
 | --- | --- | --- | --- |
 | Tokens | `@underglass/ui/tokens` | The token JSON, the typed token runtime, theme creation, validation | Nothing |
+| Reference | `@underglass/ui/reference` | The rendering model's scene format, validation and reference shading, for tools and tests | Nothing |
+| Conformance | `@underglass/ui/conformance` | The generators of the conformance suites (the suites ship as `conformance/*.json`) | Nothing |
 | HTML + CSS | `@underglass/ui/css` | The stylesheet: class names, custom properties, relief and face modes. Works with no JavaScript. | Nothing |
 | Behaviour | `@underglass/ui/dom` | Plain-DOM behaviour where native elements need help (tabs, menus, dialogs, roving focus), state sync, scope attributes | Nothing |
 | GPU | `@underglass/ui/gpu` | Relief, Objects and Scene levels, adjust policy | `@underglass/core` (optional peer) |
@@ -1289,7 +1291,7 @@ mechanics are the same in every character: parts, poses, containment, interactio
   not applied, as for any theme.
 
 **Premium.** The first character's defaults, from the second iteration of the
-[I1 prototype](instrument-phase0.md#i1-prototype-second-iteration) (the look sign-off on it is pending with the owner):
+[I1 prototype](../archive/instrument-phase0.md#i1-prototype-second-iteration) (the look sign-off on it is pending with the owner):
 Switch's form is `slide` (the `bat` lever, now 40 px long and thrown ±40°, projects about 28 px head-on and is available
 as a form); the theme picks the faceplate (`metal` on light, `gunmetal` on dark; an explicit plate overrides it); every
 metal takes the key light's full direct term and reads from the studio and the page; glass is the capture refraction of
@@ -1452,7 +1454,7 @@ it.
 - 2026-10-16: the Relief look is specified engine-neutrally in the [Strata Rendering Model](rendering-model.md).
   Interior changes are one factor for a face and its text (section 4, guardrails), and the token validator checks
   text and face scaled together.
-- 2026-10-17: the Instrument level, from its [plan](instrument.md) and the [Phase I0 report](instrument-phase0.md),
+- 2026-10-17: the Instrument level, from its [plan](instrument.md) and the [Phase I0 report](../archive/instrument-phase0.md),
   specified engine-neutrally in [rendering model part 2D](rendering-model.md#2d-instrument-version-4):
   - section 3: light at the Instrument level, emitters with protected rects and their budget, and the pointer light;
   - section 4: the `brush`, `grain`, `reflectance`, `dispersion` and `subsurface` layers, an Instrument column for every

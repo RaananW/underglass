@@ -6,7 +6,7 @@
         "name": "premium",
         "version": 1,
         "status": "draft",
-        "source": "docs/ui-library/instrument-phase0.md#i1-prototype-second-iteration",
+        "source": "docs/archive/instrument-phase0.md#i1-prototype-second-iteration",
         "provisional": [
           "spring",
           "emitter.lamp.height",

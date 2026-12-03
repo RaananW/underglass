@@ -612,7 +612,7 @@ recovery preserves original values and focus; disposal ends the app until
 reload. Reduced motion is handled by the existing runtime. Accessibility,
 physical-device and broader browser/production qualification remain open.
 
-## Experimental GPU browser requirement
+## GPU browser requirement
 
 **GPU demos require Chrome or Edge 157 or later**, which ship HTML-in-Canvas,
 including the native geometry support Underglass needs, without flags. Ordinary

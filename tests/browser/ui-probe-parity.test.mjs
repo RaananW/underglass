@@ -4,7 +4,7 @@
  * hover, press, keyboard focus), driven by real input on both pages, the test compares the two 640 by 420 stages
  * pixel by pixel in luminance. It reports the mean and 95th percentile difference for the whole stage and for
  * its regions (cast shadows, bevel edges, face interiors), writes difference images, and holds the result to the
- * parity budget recorded in docs/ui-library/phase0.md. Reports go to the `ui-probes` evidence directory.
+ * parity budget recorded in docs/archive/phase0.md. Reports go to the `ui-probes` evidence directory.
  */
 import { test, expect } from "../helpers/current-browser.mjs";
 import { evidenceDirectory } from "../helpers/evidence.mjs";
@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 
 const directory = evidenceDirectory("ui-probes");
-// Parity budget per state, in 8-bit luminance levels (see the P0.6 section of docs/ui-library/phase0.md).
+// Parity budget per state, in 8-bit luminance levels (see the P0.6 section of docs/archive/phase0.md).
 const budget = { mean: 2, p95: 10 };
 const luminance = (data, index) => 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
 

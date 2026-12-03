@@ -1,5 +1,30 @@
 # @underglass/react
 
+## 0.7.0
+
+### Minor Changes
+
+- e1cf0f3: The worker compositor is no longer called experimental. `@underglass/core` and `@underglass/react` export it at the new paths `/worker` and `/worker/thread`, which are the documented names from now on. The old `/experimental-worker` and `/experimental-worker/thread` paths are deprecated aliases: they keep working and resolve to the same modules as the new paths (one file each, so a program that imports both gets one `WorkerCanvasController` class, not two). Switch the import path at your convenience; the aliases will go in a later breaking release. The diagnostic reasons of the worker backend lost the word "Experimental": `Worker backend; explicit enable required` and `Worker GPU; fixed native geometry; decorative animation only` replace the old texts, so code that matches the old strings must follow.
+
+### Patch Changes
+
+- f34ee42: Underglass no longer calls itself experimental; the README of each package is updated. The packages stay 0.x, so the API may still change between minor versions.
+- b84c7e9: `enable({ whenVisible: true })` waits until enough of the stage is in the viewport for the admission probe (96 CSS pixels per axis, or all of a smaller stage), admits then, and waits again if the stage leaves the viewport while the probe runs. While it waits, `state().admission.waiting` is `"visible"`, and `disable()`, `dispose()` or another `enable()` end the wait. An admission refused because the stage is off screen now carries `state().admission.reasonCode: "offscreen"`, so a page no longer has to match the reason's text. The new `EnableOptions` and `AdmissionReasonCode` types are exported from core and both adapters.
+- 47b6eb2: `WorkerCanvasController`, the main-thread controller of the experimental worker compositor, moved from `@underglass/react/experimental-worker` to `@underglass/core/experimental-worker`, which now exports it with its `WorkerControllerOptions`, `WorkerControllerState` and `WorkerSurfaceLayout` types. `@underglass/react/experimental-worker` re-exports it, so React code is unchanged. `state()` now has a declared type. Disabling or a failure no longer sets the ordinary host's inline `display` to `block`: the host gets back the inline value it had before admission hid it.
+- Updated dependencies [f0ea56b]
+- Updated dependencies [5d07ff0]
+- Updated dependencies [f489a7c]
+- Updated dependencies [080e759]
+- Updated dependencies [f34ee42]
+- Updated dependencies [b84c7e9]
+- Updated dependencies [24b6ae7]
+- Updated dependencies [d74ea00]
+- Updated dependencies [56c77d2]
+- Updated dependencies [af7d540]
+- Updated dependencies [47b6eb2]
+- Updated dependencies [e1cf0f3]
+  - @underglass/core@0.7.0
+
 ## 0.6.2
 
 ### Patch Changes

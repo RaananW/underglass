@@ -1,5 +1,5 @@
 /**
- * Core's `instrument` material (Rendering Model 2D, `docs/ui-library/instrument-phase2.md`) on `instrument-core.html`
+ * Core's `instrument` material (Rendering Model 2D, `docs/archive/instrument-phase2.md`) on `instrument-core.html`
  * (`window.instrumentCore`, from `examples/playground/src/instrument-core/page.ts`): three enrolled panels of native
  * controls at 1920 × 1080, the lower one filling the window, the upper one overlapping it across a lower knob, and a
  * third clipped by an `overflow: hidden` viewport across one of its knobs. Each panel's material is set through the

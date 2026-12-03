@@ -4,7 +4,7 @@
 [Instrument plan](instrument.md#pull-request-sequence). The [design language](design-language.md) (DL below) marks
 every provisional value with a dagger (†), and the [Rendering Model](rendering-model.md#2d-instrument-version-4) (RM)
 names its provisional rules in the text. The values came from the first prototype iteration
-([I1](instrument-phase0.md#i1-prototype)), a Phase I0 probe, or a range proposed while writing the spec. The second
+([I1](../archive/instrument-phase0.md#i1-prototype)), a Phase I0 probe, or a range proposed while writing the spec. The second
 iteration (v2 below: the look iteration the owner asked for after reviewing v1 on 2026-10-17) has now been folded in.
 
 **v2's source:** the Phase I0 report's section "I1 prototype, second iteration" (decisions 23–27, the findings) and

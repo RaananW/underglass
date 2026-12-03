@@ -4,7 +4,7 @@ How Underglass is packaged: the npm packages and their entries, what each archiv
 contains, peers and dependencies, the browser contract, and building the packages from
 source. This file also ships inside `@underglass/react` as `docs/distribution.md`.
 
-Underglass is **experimental and not production-ready**. The packages are published on
+The packages are 0.x, so the API may still change between minor versions; known limits are in [open issues](open-issues.md). The packages are published on
 npm under the Apache-2.0 license (each archive includes `LICENSE`), versioned together
 and released only by the repository's Release workflow, with npm provenance
 ([releasing](releasing.md)). Each package's `CHANGELOG.md` records what changed.
@@ -13,8 +13,8 @@ and released only by the repository's Release workflow, with npm provenance
 
 | Package | What it is | Entries |
 | --- | --- | --- |
-| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/build`, `/experimental-worker`, `/experimental-worker/thread` |
-| `@underglass/react` | The React adapter over core. | `.`, `/build`, `/experimental-worker`, `/experimental-worker/thread` |
+| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/build`, `/worker`, `/worker/thread` |
+| `@underglass/react` | The React adapter over core. | `.`, `/build`, `/worker`, `/worker/thread` |
 | `@underglass/vue` | The Vue 3 adapter over core ([guide](guide/frameworks.md)). | `.` |
 | `@underglass/css-compiler` | The opt-in build-time CSS compiler, with Vite and webpack adapters ([guide](../packages/css-compiler/README.md)). | `.`, `/vite`, `/webpack`, `/webpack-loader`, `/client`, `/schema.json` |
 | `@underglass/ui` | Strata, the 3D design language: tokens, CSS and components for DOM, React, Vue and Astro ([design language](ui-library/design-language.md)). | `/tokens`, `/css`, `/dom`, `/gpu`, `/react`, `/vue`, `/astro`, schemas and conformance JSON |
@@ -30,7 +30,7 @@ entries are ES modules; CommonJS and internal subpath imports are unsupported.
 
 `/build` holds build-only generators (compositor programs, animation lowering, including
 `workerCompositorProgram(1..8)`): do not import it into the browser runtime. The
-`/experimental-worker` entries are the opt-in worker compositor; see
+`/worker` entries (`/experimental-worker` is a deprecated alias of the same modules) are the opt-in worker compositor; see
 [worker](worker.md) for its setup and limits.
 
 ## What the archives contain
@@ -71,8 +71,8 @@ ship without flags from version 157, WebGPU, and state-preserving
 `Element.moveBefore`; [Getting started](guide/getting-started.md#requirements) has the
 flags for older builds. Feature presence is not enough: admission verifies real native capture pixels,
 uploaded output pixels and native hit geometry before it presents anything, and refuses
-with a diagnosed reason otherwise. This is experimental Chromium support, not a WebGL
-fallback or a promise about Safari, Firefox or other Chromium builds.
+with a diagnosed reason otherwise. The API ships only in Chromium so far; this is not a
+WebGL fallback or a promise about Safari, Firefox or Chromium builds before 157.
 
 Once GPU is on, supported membership, layout, DPR and structure changes, hidden tabs and
 reduced motion keep it on ([GPU-first contract](architecture.md#gpu-first-contract)).

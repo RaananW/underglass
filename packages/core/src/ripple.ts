@@ -1,7 +1,7 @@
 /**
  * Decorative-layer eligibility and the `setRipple` shortcut's value type. Only a decorative layer
  * (inert, aria-hidden, with no interactive descendants) may carry shader effects, so effects can
- * never distort something a user needs to click or read. The runtime and the experimental worker
+ * never distort something a user needs to click or read. The runtime and the worker
  * call `decorative` at enrollment, and the runtime checks it again while effects are active.
  */
 

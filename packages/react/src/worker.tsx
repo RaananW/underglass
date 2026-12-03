@@ -1,7 +1,7 @@
 /**
- * React side of the experimental worker compositor (`@underglass/react/experimental-worker`; see `docs/worker.md`):
+ * React side of the worker compositor (`@underglass/react/worker`; see `docs/worker.md`):
  * `WorkerSurface` and the `mountWorkerCanvasApp` bootstrap. The controller they enroll with, `WorkerCanvasController`, is
- * core's (`@underglass/core/experimental-worker`), re-exported here.
+ * core's (`@underglass/core/worker`), re-exported here.
  */
 import { createContext, useContext, useLayoutEffect, useRef, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,11 +9,11 @@ import { flushSync } from "react-dom";
 import { compileStyle, type Appearance } from "@underglass/core";
 import {
   WorkerCanvasController, type WorkerAnimation, type WorkerControllerOptions, type WorkerSurfaceLayout,
-} from "@underglass/core/experimental-worker";
+} from "@underglass/core/worker";
 import { mountRoot } from "./first-render.js";
 
-export { WorkerCanvasController } from "@underglass/core/experimental-worker";
-export type { WorkerProgram, WorkerAnimation, WorkerStats } from "@underglass/core/experimental-worker";
+export { WorkerCanvasController } from "@underglass/core/worker";
+export type { WorkerProgram, WorkerAnimation, WorkerStats } from "@underglass/core/worker";
 /** Options for `mountWorkerCanvasApp`. */
 export interface WorkerMountOptions extends WorkerControllerOptions {
   /** Wraps the tree in `StrictMode`. */

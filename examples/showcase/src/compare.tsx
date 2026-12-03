@@ -248,7 +248,7 @@ export function Compare() {
       <p className="panel-note">{reduced ? "Reduced motion is on, so both sides stay still."
         : comparison.still ? "Nothing animates here: the CSS cost is three copies of the card, paid whenever it changes."
         : gpu ? "In GPU mode the CSS pane is captured like any layer, so its repaints also cost a capture."
-          : "Ordinary DOM: the right pane shows Underglass's raw capture without its shader. Enable experimental GPU to compare."}</p>
+          : "Ordinary DOM: the right pane shows Underglass's raw capture without its shader. Switch to GPU to compare."}</p>
     </Panel>
     <Surface id="compare-heads" className="compare-strip compare-heads" aria-label="What each side uses"
       layout={{ x: CSS_X, y: 24, width: GPU_X + PANE.width - CSS_X, height: 60, direction: "row", gap: 16 }}>

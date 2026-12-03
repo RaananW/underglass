@@ -1,6 +1,6 @@
 {
   "name": "@underglass/react",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "React adapter for Underglass: GPU-presented layers over ordinary React controls and state.",
   "keywords": [
     "react",
@@ -33,9 +33,17 @@
       "types": "./dist/library/build.d.ts",
       "import": "./dist/library/build.js"
     },
+    "./worker": {
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
+    },
+    "./worker/thread": {
+      "types": "./dist/library/worker-thread.d.ts",
+      "import": "./dist/library/worker-thread.js"
+    },
     "./experimental-worker": {
-      "types": "./dist/library/experimental-worker.d.ts",
-      "import": "./dist/library/experimental-worker.js"
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
     },
     "./experimental-worker/thread": {
       "types": "./dist/library/worker-thread.d.ts",
@@ -54,7 +62,7 @@
     "prepack": "npm run build && node scripts/prepare-package.mjs"
   },
   "dependencies": {
-    "@underglass/core": "0.6.2"
+    "@underglass/core": "0.7.0"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0",

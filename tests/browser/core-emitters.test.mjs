@@ -1,5 +1,5 @@
 /**
- * Core's emitters and the pointer light (core work item 2, `docs/ui-library/instrument-phase2.md`) on
+ * Core's emitters and the pointer light (core work item 2, `docs/archive/instrument-phase2.md`) on
  * `instrument-emitters-core.html` (`window.emittersCore`, from `examples/playground/src/instrument-emitters-core/page.ts`):
  * a full-window stage layer and three overlapping panels with lamps beside labels, LEDs, keys, knobs and lit rings, at
  * the Relief, Objects and Instrument levels (`?level=`), with every material set through the public `setMaterial` and

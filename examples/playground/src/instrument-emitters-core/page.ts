@@ -1,5 +1,5 @@
 /**
- * Core's emitters and the pointer light (core work item 2, `docs/ui-library/instrument-phase2.md`) on plain DOM, for
+ * Core's emitters and the pointer light (core work item 2, `docs/archive/instrument-phase2.md`) on plain DOM, for
  * `tests/browser/core-emitters.test.mjs` and a headful look. Four enrolled layers fill the window, bottom to top:
  * `#stage` (the page, with the page's own controls) and three overlapping panels `#a`, `#b`, `#c`, each with a lamp
  * beside its label and caption, an LED, a key, a knob and a lit ring button. `#b` overlaps `#a`'s right side, `#c`

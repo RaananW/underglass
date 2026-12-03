@@ -39,7 +39,7 @@ ordinary browser CSS is an independent reference, separate from GPU/native
 time-sample parity. Keep case counts, synthetic-vs-package coverage and native
 clock-resolution limits distinct in reports; see the compiler guide.
 
-The worker experiment belongs to the library's separate experimental exports,
+The worker compositor belongs to the library's separate `/worker` exports,
 with an installed production fixture in `fixtures/worker/app` and isolated
 `scripts/worker-validation.mjs` proof. Read [the worker contract](docs/worker.md)
 before changing transfer, geometry or teardown. Run benchmark cells alone;
@@ -78,7 +78,7 @@ not silent legacy compatibility or property detection alone.
 
 Underglass is open-source software under the [Apache License 2.0](LICENSE)
 (selected 2026-10-14). Contributions are accepted under the same license.
-The five library packages are experimental and published on npm; CI releases them
+The five library packages are 0.x and published on npm; CI releases them
 ([docs/releasing.md](docs/releasing.md)). Report a vulnerability privately as
 [SECURITY.md](SECURITY.md) describes.
 Keep the existing package names and the Apache-2.0 license. Never run `npm publish` from a change
@@ -167,7 +167,7 @@ Root scripts:
 | `npm test` | `test:unit`, then the build and the regression browser suite; not the compiler, showcase, worker or package checks | yes |
 | `npm run test:compiler` | The CSS compiler end to end: packed, built with Vite and webpack, compared in a browser | yes |
 | `npm run test:showcase` | The showcase as published: built, served and driven in DOM, GPU and polyfill lanes | yes |
-| `npm run test:worker` | The experimental worker compositor in an isolated install ([worker](docs/worker.md)) | yes |
+| `npm run test:worker` | The worker compositor in an isolated install ([worker](docs/worker.md)) | yes |
 | `npm run test:package` | The packed archives in fresh React 18 and 19 consumer apps | yes |
 | `npm run test:react18`, `test:react19` | The behaviour regression against each React peer | yes |
 | `npm run validate:release` | Release validation for both React peers (`build-only` skips the browser lanes) | for its browser lanes |
@@ -210,8 +210,8 @@ npm run test:browser -- --all
 ```
 
 The probe and prototype suites (`tests/browser/ui-probe-*.test.mjs`, `ui-proto-*.test.mjs`) are the
-evidence behind the UI library's design decisions ([phase0.md](docs/ui-library/phase0.md),
-[instrument-phase0.md](docs/ui-library/instrument-phase0.md)); the core and component suites cover what they
+evidence behind the UI library's design decisions ([phase0.md](docs/archive/phase0.md),
+[instrument-phase0.md](docs/archive/instrument-phase0.md)); the core and component suites cover what they
 proved. They would lengthen an already long run, so `npm run test:browser` and CI skip them. Run
 `npm run test:browser:probes` when you change a probe page or its harness, or name the file
 (`npm run test:browser -- ui-probe-instrument-post.test.mjs`); `--all` runs the regression suite and the probes

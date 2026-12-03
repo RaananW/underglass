@@ -1,5 +1,5 @@
 /**
- * Validation of the experimental worker presentation path (`@underglass/react/experimental-worker`, see
+ * Validation of the worker presentation path (`@underglass/react/worker`, see
  * docs/worker.md). In an isolated copy of the repository it builds and packs `@underglass/core` and the
  * library, installs both packed archives, builds the fixture app in `fixtures/worker/app`, and runs functional proofs in a real
  * browser (pixels, native input, rollback, media and DPR changes, refusals, a first render that throws, cancellation, disposal),
@@ -46,7 +46,7 @@ const report = { status: "running", peer, functionalOnly, startedAt: new Date().
   host: { platform: process.platform, arch: process.arch, release: release(), cpu: cpus()[0]?.model },
   exclusiveOwnedMeasurement: process.env.CANVAS_WORKER_EXCLUSIVE === "1",
   runtimePeers: [], commands: [], proof: [], benchmarks: [], limits: [
-  "Experimental fixed interactive geometry; decorative animation only",
+  "Fixed interactive geometry; decorative animation only",
   "Worker/main rAF and CPU work are not physical presentation, GPU execution or input-to-photon",
   "Memory is texture-byte accounting only, not browser/driver/RSS",
   "One installed Canary/hardware environment; no production or manual acceptance",

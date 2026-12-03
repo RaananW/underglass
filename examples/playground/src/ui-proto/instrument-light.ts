@@ -1,6 +1,6 @@
 /**
  * Light, shadow and the post chain for the Phase I1 prototype's Instrument level (`instrument-mesh.ts`), carried over
- * from probes I0.3, I0.5 and I0.8 (docs/ui-library/instrument-phase0.md):
+ * from probes I0.3, I0.5 and I0.8 (docs/archive/instrument-phase0.md):
  * - **The PCF map** (I0.5, `ui-probes/instrument-shadows.ts`): a directional PCF generator of 4096 at bias 1.5e-3
  *   (≈ 1.95 px world) from the one key light, the light standing 4,000 px behind the stage with its depth range fitted
  *   to the stage; each part kind publishes the union of its placements (its control's box) as its bounds, and the map

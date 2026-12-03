@@ -4,8 +4,7 @@ Every export, option and contract of Underglass. React applications import from
 `@underglass/react` and Vue 3 applications from `@underglass/vue`; both re-export the
 framework-neutral helpers and types of `@underglass/core`, which plain-DOM applications
 and new adapters use directly. Only the package entries named on this page are public:
-do not import internal modules or renderer classes. Underglass is experimental (0.x) and
-not production-ready; each package's `CHANGELOG.md` records what changed, and
+do not import internal modules or renderer classes. Underglass is 0.x, so the API may still change between minor versions; each package's `CHANGELOG.md` records what changed, and
 [distribution](distribution.md) covers installing, peers and browser requirements.
 
 The [guide](guide/getting-started.md) walks through the same API step by step, and the
@@ -16,7 +15,7 @@ layout and appearance compile to browser CSS and whose task events ripple a sepa
 decorative surface, and `/effects.html`, which composes effects with motion while keeping
 essential native controls separate. [Open issues](open-issues.md) lists the known limits.
 
-## Build-time CSS and worker exports (experimental)
+## Build-time CSS and worker exports
 
 These are separate opt-in routes; neither automatically adapts arbitrary components
 or integrates the compiler with the worker backend.
@@ -27,11 +26,12 @@ or integrates the compiler with the worker backend.
 | `virtual:underglass/compiled` | Generated `CompiledProgramSet`: literal WGSL/bindings and matching numeric native-geometry samplers. Pass it as `compiled` to `mountCanvasApp`. |
 | `controller.ownCompiledAnimation(id, animationId)` | Explicit ownership of an enrolled original element's matching CSS animation. Returns the existing playback interface; disable/release/disposal restores native behavior. |
 | `@underglass/react/build` | Build-only compositor/animation generators, including `workerCompositorProgram(1..8)`. Do not import this entry into the compiled browser runtime. |
-| `@underglass/react/experimental-worker` | `mountWorkerCanvasApp`, `WorkerSurface` and public worker types. Essential/native-control geometry is fixed; only inert decoration animates. |
-| `@underglass/react/experimental-worker/thread` | `startWorkerCompositor(self)` for an application-owned module worker. React, DOM/layout and native capture remain main-thread. |
+| `@underglass/react/worker` | `mountWorkerCanvasApp`, `WorkerSurface` and public worker types. Essential/native-control geometry is fixed; only inert decoration animates. |
+| `@underglass/react/worker/thread` | `startWorkerCompositor(self)` for an application-owned module worker. React, DOM/layout and native capture remain main-thread. |
 | `@underglass/core` | The framework-neutral runtime for framework adapters and plain-DOM applications: `CanvasRuntime`, `compileStyle` (typed `Layout`/`Appearance` to a `CompiledStyle` of complete string values), `affine`/`pivot`, plus every helper and type `@underglass/react` re-exports. Imports no UI framework. |
 | `@underglass/vue` | The Vue 3 adapter (`vue@^3.5` peer): `mountCanvasApp(options, RootComponent, rootProps?)`, `Surface`, `Box`, `NativeScroll`, `NativeOverlay`, `Presence` (emits `complete`), `useSurfaceRef`, `useGPUHost`, `useNativeOverlayHost`, plus the same core helpers and types `@underglass/react` re-exports, except `canvasHostsMarkup` (prerendering is React-only). It has no `GPUHost`, `prerenderCanvasApp` or `strict` option, takes `configure(app)` instead, and exports a `SurfaceRef` type instead of props interfaces; `tests/unit/adapter-exports.unit.test.mjs` lists these differences. See the [frameworks guide](guide/frameworks.md). |
-| `@underglass/core/build`, `/experimental-worker`, `/experimental-worker/thread` | Framework-neutral originals of the React package's `/build` and `/experimental-worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
+| `@underglass/core/build`, `/worker`, `/worker/thread` | Framework-neutral originals of the React package's `/build` and `/worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
+| `/experimental-worker`, `/experimental-worker/thread` (both packages) | Deprecated aliases of `/worker` and `/worker/thread`: the same modules, so one `WorkerCanvasController` class whichever path is imported. They keep working; new code should import `/worker`. |
 
 Compiled and worker runtime routes consume prebuilt shaders; the default
 noncompiled route still generates WGSL internally. Device-specific pipeline
@@ -43,8 +43,8 @@ handling, not forced DOM restoration before worker acknowledgement.
 See the [compiler configuration/enrollment/subset guide](../packages/css-compiler/README.md),
 [worker setup/lifecycle guide](worker.md) and
 [measurement limits](archive/verification.md#experimental-worker-compositor).
-Chrome Canary with HTML-in-Canvas enabled is required for GPU operation;
-ordinary DOM remains the initial/fallback presentation.
+GPU operation needs HTML-in-Canvas, which Chrome and Edge ship without flags from
+version 157; ordinary DOM remains the initial/fallback presentation.
 
 ## GPU presentation policy
 
@@ -247,7 +247,7 @@ Matching React 18 and 19 types/builds and actual mounted behavior are recorded i
 | `setMaterial(id, descriptor)` | Validate and install a persistent colour-only material on any enrolled layer, replacing the previous one; content stays interactive, and the change is one brightness factor within `interior.max` ([effects](effects.md#materials)); `update`/`setEmitters` ([emitters](#emitters-and-the-pointer-light))/cancel/dispose handle |
 | `setEffects(id, descriptors)` | Atomically validate 1..3 ripple/chromatic/dissolve/custom operations before replacing ownership. `interaction: "decorative"` needs decorative enrollment; `interaction: "inert"` runs a transition effect on an interactive layer whose content is held inert meanwhile ([effects](effects.md#contract)); explicit seconds/playback/`update`/cancel/dispose handles; static original DOM fallback |
 | `defineEffect(definition)` | Frozen trusted local WGSL schema, a color function (`geometry: "color"`) or a displacement (`geometry: "displacement"`, the layer position each pixel is drawn from; effects only), 1..4 bounded numeric parameters, layer bounds and WebGPU capability; compile before successor publication, never a remote loader/sandbox |
-| `enable()` | Serialized structural and functional admission; the owning native canvas is laid out but invisible (`opacity: 0`, `pointer-events: none`) for the functional probe while the ordinary DOM stays presented (mode `dom`, `initializing`), then one task moves the root in under a held DOM frame (`admitting`); every frame from `enable()` to `gpu` shows the content ([seamless first admission](architecture.md#seamless-first-admission); `metrics.admission.cover`/`swapMs`/`admittingMs`); only complete application capture establishes `gpu`. No automatic initial enable. Engine creation has no hard deadline: after 5 s `state().reason` reports "WebGPU initialization slow" (`metrics.admission.slowInits`), ordinary DOM stays presented, the engine is adopted when it arrives and `enable()` then resolves; only `disable()`/`dispose()` cancel a pending init (promptly, disposing the late engine); a rejected adapter/device request still falls back with a diagnosis ([admission](architecture.md#evidence-boundaries)) |
+| `enable()` | Serialized structural and functional admission; the owning native canvas is laid out but invisible (`opacity: 0`, `pointer-events: none`) for the functional probe while the ordinary DOM stays presented (mode `dom`, `initializing`), then one task moves the root in under a held DOM frame (`admitting`); every frame from `enable()` to `gpu` shows the content ([seamless first admission](architecture.md#seamless-first-admission); `metrics.admission.cover`/`swapMs`/`admittingMs`); only complete application capture establishes `gpu`. No automatic initial enable. Engine creation has no hard deadline: after 5 s `state().reason` reports "WebGPU initialization slow" (`metrics.admission.slowInits`), ordinary DOM stays presented, the engine is adopted when it arrives and `enable()` then resolves; only `disable()`/`dispose()` cancel a pending init (promptly, disposing the late engine); a rejected adapter/device request still falls back with a diagnosis ([admission](archive/verification.md#evidence-boundaries)) |
 | `disable()` | Cancels desired/retry/admission intent; same-root DOM recovery, geometry clearing and safe fenced GPU release; repeated calls are harmless |
 | `setTransform(id, transform)` | Replaces a layer's transform, without React reconciliation. In GPU mode the native geometry (hits) moves in the call and the pixels are drawn with the frame ([when writes are drawn](#when-writes-are-drawn)) |
 | `setOrigin(id, origin)` | Replaces a layer's static rotation/scale pivot (`Surface` and `useSurfaceRef` call it when their `origin` changes); applies immediately, including to a running transition |
@@ -718,7 +718,7 @@ the policy refresh and the reconcile it would have requested.
 ### The instrument material
 
 `setMaterial(id, { kind: "instrument", scene, bounds: "layer", interaction: "material", media: "identity", fallback:
-"static" })` draws the Instrument level ([design note](ui-library/instrument-phase2.md), Rendering Model part 2D).
+"static" })` draws the Instrument level ([design note](archive/instrument-phase2.md), Rendering Model part 2D).
 The scene is a version 4 `strata-scene` with `kind: "instrument"`:
 
 | Field | Contract |
@@ -804,7 +804,7 @@ The scene is a version 4 `strata-scene` with `kind: "instrument"`:
 
 ### Custom parts
 
-A `mesh` profile is a part of any shape ([design note](ui-library/instrument-phase2.md#core-work-item-5-custom-parts), Rendering
+A `mesh` profile is a part of any shape ([design note](archive/instrument-phase2.md#core-work-item-5-custom-parts), Rendering
 Model 2D.2). A part uses it with `kind: "custom"` (or the kind of the part it replaces) and keeps everything a parametric
 part has: `material` (the scene's recipe, so themes apply), `at`, `pose`, `caster`, `emitter`, `finish`, `state` and `glass` (the
 glass shader draws the mesh); it carries no `captured` content and no `stand`. Units are the profile's: part-local px, x right, y down, z up from the face.
@@ -871,7 +871,7 @@ profiles: {
 ### Emitters and the pointer light
 
 Lamps, LEDs, lit rings and the pointer light are **emitters**: point lights a version 4 scene carries, at the Relief,
-Objects and Instrument levels ([design note](ui-library/instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light),
+Objects and Instrument levels ([design note](archive/instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light),
 Rendering Model 2D.4). The `relief` material takes them in a version 4 scene without a camera, the `objects` material
 in one with a camera (both `kind: "relief"`, the default), the `instrument` material in its own; versions 1 to 3 refuse
 them, and a version 4 scene without emitters shades as before.

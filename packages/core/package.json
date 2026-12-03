@@ -1,6 +1,6 @@
 {
   "name": "@underglass/core",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Framework-neutral GPU runtime for Underglass: presents original HTML controls through WebGPU while native input, focus and state stay on the elements.",
   "keywords": [
     "webgpu",
@@ -32,9 +32,17 @@
       "types": "./dist/library/build.d.ts",
       "import": "./dist/library/build.js"
     },
+    "./worker": {
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
+    },
+    "./worker/thread": {
+      "types": "./dist/library/worker-thread.d.ts",
+      "import": "./dist/library/worker-thread.js"
+    },
     "./experimental-worker": {
-      "types": "./dist/library/experimental-worker.d.ts",
-      "import": "./dist/library/experimental-worker.js"
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
     },
     "./experimental-worker/thread": {
       "types": "./dist/library/worker-thread.d.ts",

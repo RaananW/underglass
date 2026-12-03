@@ -7,7 +7,7 @@ alternative.
 
 **Progress:**
 
-- **4a, done:** version 2 of the [Rendering Model](rendering-model.md) (part 2B), the reference implementation
+- **4a, done:** version 2 of the [Rendering Model](../ui-library/rendering-model.md) (part 2B), the reference implementation
   (`objects.ts` in `@underglass/ui/tokens`) and `objects-2.json`. Writing it refined two points:
   - **One back-to-front list.** Objects are entries of the scene's `primitives` list, not a separate list, so they
     occlude in document order with the relief primitives around them (a field's bezel over its well, a knob in a
@@ -74,7 +74,7 @@ What core has to add is integration:
 
 ### The Objects part of the Rendering Model
 
-A new version of the [Rendering Model](rendering-model.md) adds an **Objects** part, like the Relief part.
+A new version of the [Rendering Model](../ui-library/rendering-model.md) adds an **Objects** part, like the Relief part.
 
 - **The scene format** gains per-layer `objects`. Each object has:
   - a kind: key, slab, bezel, well, knob, puck, rail or mark (design language section 6);

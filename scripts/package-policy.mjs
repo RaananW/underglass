@@ -8,16 +8,16 @@
 import assert from "node:assert/strict";
 
 // Each package emits one ES module per package export.
-const entries = ["index", "build", "experimental-worker", "worker-thread"].map(name => `dist/library/${name}.js`);
+const entries = ["index", "build", "worker", "worker-thread"].map(name => `dist/library/${name}.js`);
 // Base names of the emitted `dist/library/*.d.ts` declaration files. A module that starts or stops
 // emitting a declaration must be reflected here, or pack validation fails.
 const coreDeclarations = [
   "admission", "affine", "animation", "build", "compiled", "compiler", "composition", "css-animation",
   "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "module", "motion",
   "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "swap-cover", "timeline", "viewport",
-  "experimental-worker", "worker-controller", "worker-thread", "worker-protocol",
+  "worker", "worker-controller", "worker-thread", "worker-protocol",
 ];
-const reactDeclarations = ["build", "experimental-worker", "first-render", "index", "react", "worker-thread"];
+const reactDeclarations = ["build", "first-render", "index", "react", "worker", "worker-thread"];
 /** Sorted package-relative paths that every packed `@underglass/react` archive must contain, and nothing else. */
 export const packageFiles = [
   "package.json", "README.md", "LICENSE", "CHANGELOG.md", "docs/distribution.md", ...entries,

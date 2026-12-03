@@ -1,9 +1,8 @@
-# Underglass core (experimental)
+# Underglass core
 
 `@underglass/core` is the framework-neutral runtime of Underglass: the shared
 GPU engine, the adapter-owned mount boundary, original-element enrollment, motion,
-effects and the typed style compiler. It imports no UI framework. It is
-experimental and not release-qualified for production.
+effects and the typed style compiler. It imports no UI framework. The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
 Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
 
@@ -32,9 +31,9 @@ An adapter (or a plain-DOM application) builds on two pieces:
   with complete string values that any framework can bind.
 
 `@underglass/core/build` holds build-only generators (compositor WGSL, animation
-lowering) for Node build scripts. `@underglass/core/experimental-worker` and
-`@underglass/core/experimental-worker/thread` are the framework-neutral parts of
-the bounded experimental worker compositor.
+lowering) for Node build scripts. `@underglass/core/worker` and `@underglass/core/worker/thread` are the
+framework-neutral parts of the bounded worker compositor (the former
+`/experimental-worker` paths remain as deprecated aliases).
 
 GPU admission requires functional native capture, current hit geometry and the
 qualified browser contract; useful default DOM is not proof of GPU support. The
