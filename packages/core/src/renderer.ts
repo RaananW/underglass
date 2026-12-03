@@ -33,7 +33,7 @@ import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, p
   type Bounds, type Guard, type LayerEmitters, type SceneLight } from "./emitters.js";
 import { swapUnderCover, type SwapCover } from "./swap-cover.js";
 import { describeAdmissionError } from "./engine-failure.js";
-import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds } from "./admission.js";
+import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds, admissionReasonCode, type AdmissionReasonCode } from "./admission.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
 import type { CompiledMotion, CompiledProgramSet } from "./compiled.js";
@@ -259,6 +259,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   let mode: "dom" | "admitting" | "gpu" | "disposed" = "dom";
   let reason = "Ordinary DOM startup; admission pending.";
+  // The code of the last refused admission (`admission.ts`), cleared by any later presentation change.
+  let reasonCode: AdmissionReasonCode | undefined;
   // The HTML-in-Canvas implementation the latest admission tested (`state().htmlInCanvas`); null before the first one.
   let htmlInCanvas: HtmlInCanvasImplementation | null = null;
   let engine: EngineContext | undefined;
@@ -826,7 +828,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function state() {
     return {
-      mode, reason, htmlInCanvas, initializing, transitioning, moving, clearedGeometry: [...clearedGeometry], resources: { ...resources }, metrics: structuredClone(metrics),
+      mode, reason, reasonCode, htmlInCanvas, initializing, transitioning, moving, clearedGeometry: [...clearedGeometry], resources: { ...resources }, metrics: structuredClone(metrics),
       publication: { generation: publicationGeneration, submittedGeneration, pending: membershipPending || !!pending || paintRequested,
         captures: layers.map(layer => ({ id: layer.id, ...layer.coverage, textureWidth: layer.texture.texture.width, textureHeight: layer.texture.texture.height })) },
       rootContainer: container.parentElement?.id,
@@ -978,6 +980,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function presentDOM(message: string) {
     mode = "dom";
     reason = message;
+    reasonCode = undefined;
     generation++;
     cancelScheduled();
     output.hidden = true;
@@ -1936,6 +1939,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       metrics.admission.admittingMs = performance.now() - admittingStarted;
       output.hidden = false;
       reason = "Current content=drawable owning WebGPU canvas; synchronous native-paint direct public textures; complete same-root GPU successors.";
+      reasonCode = undefined;
       if (options.instrumentProbe && !instrumentAttached) {
         instrumentAttached = true;
         try { options.instrumentProbe.attach({ engine: engine!, draw }); }
@@ -1946,7 +1950,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       await recoverToDOM(admissionCancellation ?? (lostInfo
         ? `GPU admission failed: device lost (${lostInfo.reason}): ${lostInfo.message}`
         : `GPU admission failed: ${describeAdmissionError(error)}`));
-      if (!admissionCancellation) console.error(reason);
+      if (!admissionCancellation) { reasonCode = lostInfo ? undefined : admissionReasonCode(error); console.error(reason); }
     } finally {
       pointerDocument.removeEventListener("pointerdown", pointerDown, true);
       pointerDocument.removeEventListener("pointerup", pointerEnd, true);

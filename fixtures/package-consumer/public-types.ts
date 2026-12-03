@@ -4,7 +4,7 @@
  */
 import {
   mountApplicationModule, defineEffect,
-  type AdmissionPolicy, type MountCanvasOptions, type CanvasController, type RuntimeOptions,
+  type AdmissionPolicy, type AdmissionReasonCode, type EnableOptions, type MountCanvasOptions, type CanvasController, type RuntimeOptions,
   type LocalApplicationModule, type LayerDefinition, type SurfaceProps, type BoxProps,
   type PresenceProps, type Transform, type Affine, type Point, type Layout, type Appearance,
   type EnrollmentOptions, type EnrollmentErrorCode, type AnimationPlayback, type CSSAnimationSource,
@@ -32,7 +32,7 @@ export const sameController = (controller: CanvasController): CoreController => 
 export const styleValues: (string | undefined)[] = Object.values(compileStyle({ width: 1 }) satisfies CompiledStyle);
 // Naming each exported type in a tuple makes the compiler fail if any of them stops being exported.
 export type PublicTypes = [
-  AdmissionPolicy, MountCanvasOptions, CanvasController, RuntimeOptions, LocalApplicationModule, LayerDefinition,
+  AdmissionPolicy, AdmissionReasonCode, EnableOptions, MountCanvasOptions, CanvasController, RuntimeOptions, LocalApplicationModule, LayerDefinition,
   SurfaceProps, BoxProps, PresenceProps, Transform, Affine, Point, Layout, Appearance,
   EnrollmentOptions, EnrollmentErrorCode, AnimationPlayback, CSSAnimationSource, Ripple,
   ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult,
@@ -46,3 +46,9 @@ export const publicFunctions = [mountApplicationModule, defineEffect, workerComp
 export const automatic: AdmissionPolicy = "automatic";
 // @ts-expect-error Automatic admission is a closed, explicit policy.
 export const invalidPolicy: AdmissionPolicy = "always";
+// `enable` waits for the stage with `whenVisible`, and the admission state carries the coded reason and the wait (#335).
+export const enableWhenVisible = (controller: CanvasController) => controller.enable({ whenVisible: true } satisfies EnableOptions);
+export const offscreenCode = (controller: CanvasController): AdmissionReasonCode | undefined => controller.state().admission.reasonCode;
+export const stageWait = (controller: CanvasController): "visible" | undefined => controller.state().admission.waiting;
+// @ts-expect-error `whenVisible` is a boolean.
+export const invalidEnable = (controller: CanvasController) => controller.enable({ whenVisible: "yes" });

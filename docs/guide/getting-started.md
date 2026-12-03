@@ -99,9 +99,11 @@ if (state.mode !== "gpu") console.info("Staying in DOM:", state.reason);
 (**admission**) and resolves to `"gpu"`, or to `"dom"` with a reason. Call
 `controller.disable()` to return to DOM and `controller.dispose()` to unmount.
 
-> The output canvas must be **visible on screen** when you call `enable()`: the
-> admission check draws and clicks a tiny probe inside it. Enable from a button in
-> or near the stage, or after scrolling it into view.
+> The output canvas must be **visible on screen** for admission: the check draws
+> and clicks a tiny probe inside it. Enable from a button in or near the stage, or
+> let the runtime wait for the stage: `enable({ whenVisible: true })` admits once
+> enough of it is in the viewport, and waits again if it leaves while the probe
+> runs. `disable()` and `dispose()` end the wait.
 
 ## What to read next
 

@@ -138,10 +138,8 @@ function Studio({ opening }: { opening: ExampleId }) {
   // False until the Underglass root is mounted: the lifecycle buttons wait for it.
   const [mounted, setMounted] = useState(false);
   // GPU mode starts by itself, once, when the stage comes into view in a browser that likely has HTML-in-Canvas,
-  // unless the visitor chose ordinary DOM in this tab. Any lifecycle button press cancels it. `autoArmed` re-arms
-  // the observer when the automatic admission was refused only because the stage had left the viewport.
+  // unless the visitor chose ordinary DOM in this tab. Any lifecycle button press cancels it.
   const autoStart = useRef(support === "likely" && !prefersDom());
-  const [autoArmed, setAutoArmed] = useState(0);
   // Set when the runtime is disposed or the page is going away; URL changes are then ignored.
   const retired = useRef(false);
   // Reads the URL and shows its example (set by the effect; `go` calls it after `pushState`).
@@ -251,26 +249,29 @@ function Studio({ opening }: { opening: ExampleId }) {
     go(id);
     requestAnimationFrame(() => { if ((studio.current?.getBoundingClientRect().top ?? 0) < 0) scrollTo({ top: 0 }); });
   }
-  // Starts GPU mode by itself when enough of the stage is in view (see `autoStart`). Admission is the proof, as for a
-  // press of Enable: a refusal is shown in the status line and the page stays ordinary DOM.
+  // Starts GPU mode by itself (see `autoStart`): `enable({ whenVisible: true })` waits until enough of the stage is in
+  // view and admits then, and waits again if the stage leaves the viewport while the probe runs. Admission is the proof,
+  // as for a press of Enable: a refusal is shown in the status line and the page stays ordinary DOM. A lifecycle button
+  // press makes its own call, which ends the wait; its result, not this one, is then shown.
   useEffect(() => {
     if (!mounted || !autoStart.current || disposed) return;
-    const observer = new IntersectionObserver(entries => {
-      const entry = entries[entries.length - 1];
-      if (!autoStart.current || !entry.isIntersecting || (entry.intersectionRect.height < autoVisiblePx && entry.intersectionRatio < 0.5)) return;
-      observer.disconnect();
+    const runtime = controller.current!;
+    runtime.enable({ whenVisible: true }).then(state => {
+      if (!autoStart.current || runtime !== controller.current) return;
       autoStart.current = false;
-      void action("enable", "auto").then(result => {
-        // Scrolled away while the probe ran: try again the next time the stage is in view.
-        if (result === "dom" && /inside the viewport|enable again when visible/.test(controller.current?.state().reason ?? "")) {
-          autoStart.current = true; setAutoArmed(count => count + 1);
-        }
-      });
-    }, { threshold: [0, 0.05, 0.1, 0.25, 0.5, 1] });
-    observer.observe(frame.current!);
-    return () => observer.disconnect();
-    // `action` is recreated every render; the call above only reads refs and state setters, so it is not a dependency.
-  }, [mounted, autoArmed, disposed]);
+      setMode(state.mode);
+      setDiagnostic(state.reason);
+      lastMode.current = state.mode;
+      track("GPU Enable", { example: shown.current, result: state.mode, status: explain(state.reason).title, support, api: api(), trigger: "auto" });
+    }, error => {
+      if (!autoStart.current) return;
+      autoStart.current = false;
+      setDiagnostic(`Action rejected: ${String(error)}`);
+      console.error("Showcase automatic start rejected", error);
+      track("GPU Enable", { example: shown.current, result: "rejected", status: String(error), support, api: api(), trigger: "auto" });
+    });
+    // `api` and `track` only read refs; the start runs once per mounted runtime.
+  }, [mounted, disposed]);
   // Runs a caller-owned lifecycle action on the controller, then shows the resulting mode and
   // reason, and resolves with that mode. A rejection is shown in the status line. A press of a button
   // (`trigger: "button"`) cancels the automatic start and records a DOM choice for this tab.

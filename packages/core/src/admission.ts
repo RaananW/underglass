@@ -89,7 +89,8 @@ export function verifyProbeGeometry(host: DrawableCanvas, probe: ReturnType<type
   const view = doc.defaultView!;
   const inViewport = locations.every(point => point.x >= 0 && point.y >= 0
     && point.x < view.innerWidth && point.y < view.innerHeight);
-  if (!inViewport) throw new Error("Functional native clipping is unproven: admission deferred until the owning output probe is inside the viewport; explicitly enable again when visible");
+  // A plain `Error` carrying a code, so the reason text (`Error: …`) stays what it was.
+  if (!inViewport) throw Object.assign(new Error("Functional native clipping is unproven: admission deferred until the owning output probe is inside the viewport; explicitly enable again when visible"), { code: "offscreen" as const });
   const hits = locations.map(point => {
     const hit = hitRoot(host).elementFromPoint(point.x, point.y);
     return hit === probe.element || !!hit && probe.element.contains(hit);
@@ -98,6 +99,17 @@ export function verifyProbeGeometry(host: DrawableCanvas, probe: ReturnType<type
   return { expected: [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f],
     actual: Array.from(host.getElementTransform(probe.element).toFloat64Array()), hits,
     hitCheck: "elementFromPoint: two interiors and one clipped exterior" };
+}
+
+/**
+ * Coded reasons for a refused admission, for a page to act on without reading the reason text (whose wording is not
+ * an API). `"offscreen"`: the admission probe could not be placed inside the viewport, so native hits are unproven
+ * until enough of the stage is visible; `enable({ whenVisible: true })` waits for that and admits then (#335).
+ */
+export type AdmissionReasonCode = "offscreen";
+/** The code an admission error carries, if any. */
+export function admissionReasonCode(error: unknown): AdmissionReasonCode | undefined {
+  return error instanceof Error && Reflect.get(error, "code") === "offscreen" ? "offscreen" : undefined;
 }
 
 /** Outcome of `verifyFrameBounds`; see there for what each value means. */

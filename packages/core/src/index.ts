@@ -8,7 +8,8 @@
  * `./experimental-worker/thread`) are separate package entries.
  */
 export { CanvasRuntime } from "./runtime.js";
-export type { AdmissionPolicy, LayerDefinition, RuntimeOptions, CanvasController } from "./runtime.js";
+export type { AdmissionPolicy, EnableOptions, LayerDefinition, RuntimeOptions, CanvasController } from "./runtime.js";
+export type { AdmissionReasonCode } from "./admission.js";
 export { createCanvasHosts, canvasHostsMarkup } from "./hosts.js";
 export type { CanvasHosts } from "./hosts.js";
 export { EnrollmentError } from "./enrollment.js";
