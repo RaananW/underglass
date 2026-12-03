@@ -1,6 +1,6 @@
 /**
  * The Instrument level's glass and the settings of its capture probe (Rendering Model 2D.5 and 2D.6,
- * `docs/ui-library/instrument-phase2.md`, core work item 4): the WGSL of the glass shader, the constants and per-instance
+ * `docs/archive/instrument-phase2.md`, core work item 4): the WGSL of the glass shader, the constants and per-instance
  * data it reads, and the pure rules `instrument-pass.ts` builds from. No Babylon Lite and no DOM.
  *
  * Glass is a custom shader, not Lite's transmission (L6 in `docs/upstream/babylon-lite.md`) and not a cube lookup (L12:

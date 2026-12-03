@@ -1,5 +1,5 @@
 /**
- * The Instrument post chain's lifecycle (core work item 3, `docs/ui-library/instrument-phase2.md`, the review fixes) on
+ * The Instrument post chain's lifecycle (core work item 3, `docs/archive/instrument-phase2.md`, the review fixes) on
  * `instrument-post-core.html` (`window.postCore`):
  * - the last instrument layer leaving while a build is held in core's `beforeBuild` hook (`?hold=1`), and 300 ms after the
  *   page starts (`?dropAt=300`), leaves no shared target allocated and no failed build, GPU on;

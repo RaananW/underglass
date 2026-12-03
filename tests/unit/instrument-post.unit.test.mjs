@@ -1,6 +1,6 @@
 /**
  * Unit tests for the Instrument post chain's pure parts (`packages/core/src/instrument-post.ts`, core work item 3 in
- * `docs/ui-library/instrument-phase2.md`): the flags and the map a scene resolves to, the map's depth window and its bias
+ * `docs/archive/instrument-phase2.md`): the flags and the map a scene resolves to, the map's depth window and its bias
  * in Lite's units, the glow a lens draws into the emitter target, the composite's rectangle, a placed part's world box
  * and what of the chain is structure. Pure data; `tests/browser/core-post.test.mjs` proves the decoded pixels.
  */

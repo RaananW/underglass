@@ -1,6 +1,6 @@
 /**
  * Surfaces for the Phase I1 prototype's Instrument level (`instrument-mesh.ts`), carried over from probe I0.4
- * (`ui-probes/instrument-materials.ts`, `ui-probes/instrument-environment.ts`; docs/ui-library/instrument-phase0.md,
+ * (`ui-probes/instrument-materials.ts`, `ui-probes/instrument-environment.ts`; docs/archive/instrument-phase0.md,
  * I0.4 and the I1 second iteration):
  * - **Environment:** I0.4's studio generated in code (`loadStudio`), rotated with `setEnvironmentRotation` so its
  *   softbox lies at the key light (`studioRotation`), and a per-layer **capture probe** (`createCaptureProbe`): the

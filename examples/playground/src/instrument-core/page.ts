@@ -1,6 +1,6 @@
 /**
  * Core's `instrument` material on plain DOM (no UI framework), for `tests/browser/core-instrument.test.mjs` and a
- * headful look (`docs/ui-library/instrument-phase2.md`). Three enrolled panels of real native controls:
+ * headful look (`docs/archive/instrument-phase2.md`). Three enrolled panels of real native controls:
  * - `#lower` fills the window; `#upper` overlaps it, its left edge across one of the lower panel's knobs;
  * - `#clipped` sits in `#viewport`, a non-enrolled `overflow: hidden` box narrower than the panel, so core clips the
  *   layer (face, hits and meshes) at the viewport's edge, across one of its knobs.

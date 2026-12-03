@@ -1,5 +1,5 @@
 /**
- * The `instrument` material's mesh pass (Rendering Model 2D, `docs/ui-library/instrument-phase2.md`): one Babylon Lite
+ * The `instrument` material's mesh pass (Rendering Model 2D, `docs/archive/instrument-phase2.md`): one Babylon Lite
  * scene per instrument layer on core's shared engine, drawn right after that layer's own pass. `renderer.ts` creates
  * one controller (`createInstrumentController`) per engine and calls it from its frame: `frame` validates budgets and
  * containment, starts builds and writes every instance in the same frame as the layer's geometry; `contexts` names the

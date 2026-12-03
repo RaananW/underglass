@@ -136,7 +136,7 @@ exactly its parameters, and `interior: { max }` within 0..0.1.
   object's parametric parts are drawn as Babylon Lite meshes in a scene of the layer's own, right after its pass, with
   captured caps, analytic face shadows, the layer's clip and opacity. Parts never take hits; an object that would draw
   outside its `bounds` over its travel is drawn at the Relief level and reported. See [the API](api.md#the-instrument-material)
-  and the [design note](ui-library/instrument-phase2.md); `tests/browser/core-instrument.test.mjs` checks it.
+  and the [design note](archive/instrument-phase2.md); `tests/browser/core-instrument.test.mjs` checks it.
 - One pass may hold a custom color effect, a custom displacement and a custom
   material; a new definition is compiled as a successor while the previous frame
   keeps presenting.

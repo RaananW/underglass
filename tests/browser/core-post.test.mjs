@@ -1,5 +1,5 @@
 /**
- * Core's Instrument post chain and shadow map (core work item 3, `docs/ui-library/instrument-phase2.md`) on
+ * Core's Instrument post chain and shadow map (core work item 3, `docs/archive/instrument-phase2.md`) on
  * `instrument-post-core.html` (`window.postCore`, from `examples/playground/src/instrument-post-core/page.ts`): 250 native
  * controls on two overlapping panels and a third clipped by an `overflow: hidden` viewport across a lit lamp, every cell
  * with a printed faceplate label, keys with captured labels and LEDs, lamps, bats over their plates and thin plates on

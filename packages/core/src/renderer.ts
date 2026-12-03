@@ -285,7 +285,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // The `instrument` material's mesh passes on the current engine (`instrument-pass.ts`), created with the first
   // instrument layer and released with the engine.
   let instrument: InstrumentController | undefined;
-  // Emitters (`emitters.ts`, `docs/ui-library/instrument-phase2.md` item 2): what each lit layer draws this frame, the
+  // Emitters (`emitters.ts`, `docs/archive/instrument-phase2.md` item 2): what each lit layer draws this frame, the
   // diagnostics of the last frame, why the face pools are off (the draw order was refused), their task timings.
   const lightFrame = new Map<string, FrameLight>();
   const lightStates = new Map<string, { guard: Guard; feather: number; pass: "drawn" | "idle" | "off"; beneath: { beneath: number; merged: boolean; overflow: boolean }; block?: Float32Array;
@@ -379,7 +379,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     }
   }
   /**
-   * A layer pass's face pool (`docs/ui-library/instrument-phase2.md`, item 2): a standalone frame-graph context with
+   * A layer pass's face pool (`docs/archive/instrument-phase2.md`, item 2): a standalone frame-graph context with
    * one effect task that multiplies what is on the canvas by `1 + E` over the layer's draw rectangle, reading the pass's
    * capture for `reach: "layer"` emitters. Created the first frame the layer's scene has emitters, not registered.
    */
@@ -442,7 +442,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * face: the `instrument` material's scenes, and the Phase I0 prototype hook's (`InstrumentProbeHook`). Lite documents
    * `getRenderingContexts` as the surface's live registry view in render order and has no public call that inserts a
    * context at a position (`registerScene` appends, asynchronously), so core reorders that list in place: a documented
-   * reliance (`docs/ui-library/instrument-phase2.md`, decision 1). Only contexts core registered are permuted; others
+   * reliance (`docs/archive/instrument-phase2.md`, decision 1). Only contexts core registered are permuted; others
    * keep their order after them. The order is read back, and if Lite did not take it every instrument layer is drawn at
    * the Relief level from the next frame. Does nothing on a surface with no mesh scenes.
    */
@@ -1413,7 +1413,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     // Preparation (error scope and shader compilation) is limited to 1500 ms; a timeout recovers to DOM. While an
     // instrument scene builds (registration to its first frame on the GPU), the GPU process is compiling its pipelines
     // one at a time, so the deadline starts when that build is done and counts core's own work (the compile policy,
-    // `docs/ui-library/instrument-phase2.md`).
+    // `docs/archive/instrument-phase2.md`).
     let preparationTimer: ReturnType<typeof setTimeout> | undefined;
     let preparationSettled = false;
     const preparationTimeout = new Promise<never>((_, reject) => {

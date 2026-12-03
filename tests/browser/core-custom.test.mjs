@@ -1,5 +1,5 @@
 /**
- * Core's custom parts (`docs/ui-library/instrument-phase2.md`, core work item 5) on `instrument-custom-core.html`
+ * Core's custom parts (`docs/archive/instrument-phase2.md`, core work item 5) on `instrument-custom-core.html`
  * (`window.customCore`, from `examples/playground/src/instrument-custom-core/page.ts`): one enrolled panel of twelve native
  * range inputs at 1920 × 1080, each with a base plate and a custom part: inline meshes (a bar that turns, a disc with its
  * own normals, a bar too long for its box), references to `public/custom/parts.glb` (`scripts/make-custom-fixture.mjs`: a

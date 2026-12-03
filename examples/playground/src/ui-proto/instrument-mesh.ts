@@ -1,7 +1,7 @@
 /**
  * The Instrument level of the Phase I1 prototype page: the premium character's parts as Babylon Lite meshes in the
  * chassis panel's layer scene (the I0 harness, `ui-probes/instrument-harness.ts`), posed from native state.
- * Second iteration (docs/ui-library/instrument-phase0.md, "I1 prototype, second iteration"):
+ * Second iteration (docs/archive/instrument-phase0.md, "I1 prototype, second iteration"):
  * - **Surfaces** (`instrument-surfaces.ts`): I0.4's studio rotated to the key light, a capture probe per layer, brushed
  *   metal with the grain map, and glass as a capture-refraction shader with its reflection built in.
  * - **Light** (`instrument-light.ts`): analytic face shadows plus I0.5's PCF map, I0.8's chain (SMAA, emitter bloom, a

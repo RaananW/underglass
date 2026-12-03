@@ -1,5 +1,5 @@
 /**
- * The Instrument level's capture probe (Rendering Model 2D.5 `page`, `docs/ui-library/instrument-phase2.md`, core work
+ * The Instrument level's capture probe (Rendering Model 2D.5 `page`, `docs/archive/instrument-phase2.md`, core work
  * item 4): one cube texture per layer, filled on the GPU from the layer's own capture and the studio, so the layer's metals
  * and coats reflect its faceplate print and neighbouring controls. Ported from the I0.4 probe
  * (`examples/playground/src/ui-probes/instrument-environment.ts`), which measured it.

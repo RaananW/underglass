@@ -1,5 +1,5 @@
 /**
- * A small glTF 2.0 reader for custom parts (core work item 5, `docs/ui-library/instrument-phase2.md`): one named mesh of a
+ * A small glTF 2.0 reader for custom parts (core work item 5, `docs/archive/instrument-phase2.md`): one named mesh of a
  * glB, or of a glTF with embedded buffers, as the triangles of a part. It reads positions, normals, UVs (`TEXCOORD_0`) and
  * indices of `TRIANGLES` primitives and the transforms of the nodes that place the mesh, and nothing else: materials,
  * textures, cameras, lights, animations and morph targets are ignored (the part takes its look from the scene's recipe),

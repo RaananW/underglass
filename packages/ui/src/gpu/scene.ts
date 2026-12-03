@@ -1,5 +1,5 @@
 /**
- * The Scene level's parts that are not drawing (Phase 5, `docs/ui-library/phase5.md`): the physics that moves
+ * The Scene level's parts that are not drawing (Phase 5, `docs/archive/phase5.md`): the physics that moves
  * particles between frames, and environment maps loaded from Radiance `.hdr` files. Drawing is core's `stage` and
  * `objects` materials; the rendering model describes one moment, and this module produces the next.
  */

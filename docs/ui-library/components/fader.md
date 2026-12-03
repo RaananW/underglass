@@ -31,7 +31,7 @@ face, never on the carriage (design language principle 2).
 
 - **The thumb is the carriage.** The native thumb is transparent, as wide as the track and as long as the carriage plus
   a 16 px margin at each end (74), and the track is the travel plus the thumb, so the thumb's centre and the
-  carriage's are the same point at every value ([I0.2](../instrument-phase0.md#i02-moving-parts-and-hits)): a press
+  carriage's are the same point at every value ([I0.2](../../archive/instrument-phase0.md#i02-moving-parts-and-hits)): a press
   on the drawn carriage is a press on the native thumb, and the value follows the pointer one to one.
 - **Why the margin is 16, not 8.** The box rule's margin for the carriage's own drift is 8 (band 46 for a carriage 30
   across). Along the travel the box also holds the carriage's shadow on the face at the Instrument level, which
@@ -95,7 +95,7 @@ level the carriage stays at its height on hover and slides on its spring; focus 
   (radius 3). At the Objects level the carriage is a `slab` standing on the panel, and the slot stays a groove on the
   face.
 - The `<input>` carries no `data-strata-face`: a range input with one is drawn as a Slider's horizontal rail and puck,
-  which is wrong for a vertical one ([I0.7](../instrument-phase0.md#i07-interaction-and-accessibility), finding 2).
+  which is wrong for a vertical one ([I0.7](../../archive/instrument-phase0.md#i07-interaction-and-accessibility), finding 2).
   The slot and the carriage are their own faces instead, and take the input's hover and disabled state (the GPU
   helper finds the input in the track); the carriage's material role is `knob`, the slot's `rail`.
 

@@ -1,6 +1,6 @@
 /**
  * Emitters (Rendering Model 2D.4, design language section 3): lamps, LEDs, lit rings and the pointer light as light
- * sources on scenes of every GPU level (`docs/ui-library/instrument-phase2.md`, core work item 2). This module has no
+ * sources on scenes of every GPU level (`docs/archive/instrument-phase2.md`, core work item 2). This module has no
  * GPU and no DOM: it validates the scene fields (`emitters`, `protected`, `feather`), keeps a layer's budget (the 64
  * emitters with the most reach into its draw rectangle), bins them into a 16 × 9 tile grid, bounds the guard per
  * protected rect, and packs all of it into the **emitter block** that the face pool pass and the relief shading read.
@@ -213,7 +213,7 @@ export function guardCells(extent: { width: number; height: number }): Bounds[] 
   return cells;
 }
 /**
- * The guard of a layer (2D.4, `docs/ui-library/instrument-phase2.md`): for each protected rect (or each cell of the
+ * The guard of a layer (2D.4, `docs/archive/instrument-phase2.md`): for each protected rect (or each cell of the
  * extent), bounds of the relief's guarded factor `k` over it from `face` (the layer's relief scene as drawn: an Instrument
  * layer's primitives and the objects drawn at Relief), and from them the caps that keep the face's whole change there
  * within `m`:
@@ -440,7 +440,7 @@ export function packPoolHeader(out: Float32Array, header: { dpr: number; frame: 
     header.draw.x0, header.draw.y0, header.draw.x1, header.draw.y1, ...header.grid, header.extent.width, header.extent.height, 0, 0], 0);
 }
 /**
- * The face pool pass (`docs/ui-library/instrument-phase2.md`, item 2): one triangle over the layer's canvas-space draw
+ * The face pool pass (`docs/archive/instrument-phase2.md`, item 2): one triangle over the layer's canvas-space draw
  * bounds; each pixel is mapped to layer px, and inside the draw rectangle the canvas is multiplied by `1 + E`, the sum of
  * the emitters of its tile on the face (2D.4) times their `face` share, a `reach: "layer"` emitter times the layer's
  * captured alpha, then capped per protected rect (the guard). In the outset the light eases out over the outer half of
