@@ -11,6 +11,7 @@ import { createSurfaceRenderer, type SurfaceRendererOptions } from "./renderer.j
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
 import { CONTAINER_STYLE } from "./hosts.js";
+import type { AdmissionReasonCode } from "./admission.js";
 import { DeclarationOwnership, prepareAnimation, rejectImportantPresentation, type AnimationPlayback } from "./animation.js";
 import { validateCSSSource, type CSSAnimationSource } from "./css-animation.js";
 import { decorative, interactive, validateRipple, type Ripple } from "./ripple.js";
@@ -26,6 +27,10 @@ import { validateCompiledPrograms, verifyCompiledAnimation, type CompiledAnimati
 
 /** Upper bound for `budgets.layers`; each layer is one blended pass, so this only bounds per-frame work. */
 const MAX_LAYERS = 64;
+/** CSS pixels of the stage frame, per axis, that `enable({ whenVisible })` waits for: room for the admission probe. */
+const STAGE_VISIBLE_PX = 96;
+/** Whether `visible` CSS pixels of a stage side of `size` are enough for the probe (half a pixel of rounding allowed). */
+function enoughOfStage(visible: number, size: number) { return visible >= Math.min(size, STAGE_VISIBLE_PX) - 0.5; }
 /**
  * How GPU admission starts. Only `"explicit"` exists: initial entry and reentry after a diagnosed fallback both
  * require `enable()`. `"automatic"` is deprecated: it is still accepted and behaves exactly like `"explicit"`
@@ -45,6 +50,19 @@ function animatesPresentation(animation: Animation) {
   // Keyframes of a non-`KeyframeEffect` cannot be inspected, so it is treated as a conflict.
   if (!(effect instanceof KeyframeEffect)) return true;
   return effect.getKeyframes().some(frame => Object.keys(frame).some(key => presentationProperties.has(key)));
+}
+
+/** Options of `enable()`. */
+export interface EnableOptions {
+  /**
+   * Wait until enough of the stage is in the viewport for the admission probe (96 CSS pixels per axis, or all of a
+   * smaller stage), admit then, and wait again if it leaves the viewport while the probe runs (a refusal with
+   * `state().admission.reasonCode === "offscreen"`). Meanwhile `state().admission.waiting` is `"visible"`, the intent
+   * stays `"enabled"` and the page is ordinary DOM. The returned promise resolves once admission is decided or the
+   * wait is ended by `disable()`, `dispose()` or another `enable()`, with the state as the wait ended (a `dispose()`
+   * may still be tearing down; its own promise resolves when it is done). Any other refusal ends it at once.
+   */
+  whenVisible?: boolean;
 }
 
 /**
@@ -189,6 +207,10 @@ export class CanvasRuntime {
   private admissionIntent: "disabled" | "enabled" | "blocked" = "disabled";
   private admissionEpoch = 0;
   private admissionReason = "Explicit enable required";
+  // The code of the last refused admission, and the wait `enable({ whenVisible })` is in (#335).
+  private admissionReasonCode: AdmissionReasonCode | undefined;
+  private admissionWaiting: "visible" | undefined;
+  private endStageWait: (() => void) | undefined;
   /** The adapter-owned `app-container`; root-relative layer geometry is measured against it. */
   private rootContainer: HTMLElement | undefined;
   /** Removes the current device-pixel-ratio media-query listener (see `watchDPR`). */
@@ -256,7 +278,7 @@ export class CanvasRuntime {
   /** Environment inputs mirrored from listeners; reported as `state().environment`. */
   private readonly environment = { visible: !document.hidden, reducedMotion: this.reduced.matches, forcedColors: this.forced.matches };
   /** Ledger of runtime-owned observers, listeners, frames and owners; reported as `state().runtimeResources`. */
-  private readonly resources = { mutationObservers: 1, resizeObservers: 1, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0 };
+  private readonly resources = { mutationObservers: 1, resizeObservers: 1, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, stageWaits: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0 };
 
   /**
    * Validates options, creates the renderer (which validates the hosts and calls `options.mount`
@@ -1504,26 +1526,90 @@ export class CanvasRuntime {
   /**
    * Requests GPU admission and resolves with `state()`. Always a fresh, explicit admission: it re-measures
    * geometry, cancels transitions and invalidates cached policy first. A result superseded by a later
-   * `enable`/`disable`/`dispose` is ignored; a refused admission records its reason in `state().admission`.
+   * `enable`/`disable`/`dispose` is ignored; a refused admission records its reason (and, for an off-screen stage,
+   * `reasonCode: "offscreen"`) in `state().admission`. With `whenVisible`, an off-screen stage is waited for instead
+   * of refused (see `EnableOptions`).
    */
-  async enable() {
+  async enable(options: EnableOptions = {}) {
     this.assertLive();
+    if (!options || typeof options !== "object" || options.whenVisible !== undefined && typeof options.whenVisible !== "boolean") {
+      throw new TypeError("enable() takes { whenVisible?: boolean }");
+    }
+    const epoch = ++this.admissionEpoch;
+    this.endStageWait?.();
+    this.admissionReasonCode = undefined;
+    for (;;) {
+      // With `whenVisible`, an attempt the probe would refuse is not made (it would create and release an engine): the
+      // request waits until the stage is in view. A wait ended by another call resolves with that call's state.
+      if (options.whenVisible && !this.stageInView()) {
+        this.waitForStage("Admission waits until enough of the stage is in the viewport (enable({ whenVisible: true }))");
+        if (!await this.stageVisible(epoch, false)) break;
+        continue;
+      }
+      const result = await this.admit(epoch);
+      if (!result || result.mode === "gpu" || !options.whenVisible || result.reasonCode !== "offscreen") break;
+      // The stage left the viewport while the probe ran: wait until what is visible changes, then try again.
+      this.waitForStage(result.reason);
+      if (!await this.stageVisible(epoch, true)) break;
+    }
+    return this.state();
+  }
+  // One admission attempt of `enable`; undefined when a later call superseded it.
+  private async admit(epoch: number) {
     this.refreshViewportGeometry();
     this.invalidatePolicy();
-    const epoch = ++this.admissionEpoch;
     this.admissionIntent = "enabled";
     this.cancelTransitions("Fresh admission");
     this.admittedSize = this.sizeSignature();
     const result = await this.renderer().enable();
-    if (epoch !== this.admissionEpoch) return this.state();
+    if (epoch !== this.admissionEpoch) return undefined;
     if (result.mode === "gpu") { this.admittedSize = this.sizeSignature(); this.watchDPR(); }
     else { this.admissionIntent = "blocked"; this.admissionReason = result.reason; }
+    this.admissionReasonCode = result.mode === "gpu" ? undefined : result.reasonCode;
     this.startClock();
-    return this.state();
+    return result;
+  }
+  // Whether enough of the stage frame is in the viewport for the admission probe: `STAGE_VISIBLE_PX` per axis, or all
+  // of a smaller frame (the probe's own check, `verifyProbeGeometry`, is against the viewport too).
+  private stageInView() {
+    const box = this.options.ordinaryHost.parentElement!.getBoundingClientRect();
+    const shown = (start: number, end: number, limit: number) => Math.min(end, limit) - Math.max(start, 0);
+    return enoughOfStage(shown(box.left, box.right, innerWidth), box.width) && enoughOfStage(shown(box.top, box.bottom, innerHeight), box.height);
+  }
+  // Records a `whenVisible` wait: the request stands (intent `enabled`), the reason says why it waits.
+  private waitForStage(reason: string) {
+    this.admissionIntent = "enabled"; this.admissionReason = reason; this.admissionReasonCode = "offscreen";
+  }
+  /**
+   * Waits until enough of the stage frame is in the viewport (see `stageInView`) and resolves true, or false when
+   * `disable`, `dispose` or another `enable` ends the wait. After a refusal (`afterRefusal`) the observer's first report
+   * is skipped: the refusal was made with the stage as it is now, so only a change in what is visible starts a new
+   * attempt (no refusal loop while the stage stays where it is).
+   */
+  private stageVisible(epoch: number, afterRefusal: boolean) {
+    return new Promise<boolean>(resolve => {
+      let initial = afterRefusal;
+      const observer = new IntersectionObserver(entries => {
+        const entry = entries[entries.length - 1]!, first = initial;
+        initial = false;
+        if (first || !entry.isIntersecting || !enoughOfStage(entry.intersectionRect.width, entry.boundingClientRect.width)
+          || !enoughOfStage(entry.intersectionRect.height, entry.boundingClientRect.height)) return;
+        end(true);
+      }, { threshold: [0, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1] });
+      const end = (visible: boolean) => {
+        observer.disconnect();
+        this.endStageWait = undefined; this.admissionWaiting = undefined; this.resources.stageWaits = 0;
+        resolve(visible && epoch === this.admissionEpoch && !this.stopped);
+      };
+      this.endStageWait = () => end(false);
+      this.admissionWaiting = "visible"; this.resources.stageWaits = 1;
+      observer.observe(this.options.ordinaryHost.parentElement!);
+    });
   }
   /** Caller-owned exit from GPU: cancels admission intent, transitions and motion, then recovers to ordinary DOM. */
   async disable() {
     this.admissionEpoch++;
+    this.endStageWait?.();
     this.admissionIntent = "disabled";
     this.admissionReason = "Explicit disable; fresh enable required";
     this.cancelTransitions("Disabled");
@@ -2229,6 +2315,7 @@ export class CanvasRuntime {
     const renderer = this.renderer().state();
     return { ...renderer, metrics: { ...renderer.metrics, ...this.checks }, environment: { ...this.environment }, registryRevision: this.revision,
       admission: { policy: this.options.admissionPolicy ?? "explicit", intent: this.admissionIntent, reason: this.admissionReason,
+        reasonCode: this.admissionReasonCode, waiting: this.admissionWaiting,
         /** @deprecated Always `false`: no automatic readmission exists (#269). */
         pending: false as const,
         /** @deprecated Always `0`: no automatic readmission exists (#269). Admission attempts are `metrics.admission.attempts`. */
@@ -2268,6 +2355,7 @@ export class CanvasRuntime {
   async dispose() {
     if (this.stopped) return this.state();
     this.admissionEpoch++;
+    this.endStageWait?.();
     this.admissionIntent = "disabled";
     this.cancelTransitions("Disposed");
     this.cancelMotion();

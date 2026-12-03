@@ -927,7 +927,17 @@ additionally limited to four times the captured-pixel budget and the public
 configured device's dimension limit.
 Functional admission places its probe inside the visible part of the output
 canvas, so a partially scrolled page can enable GPU; a fully offscreen canvas is
-still refused with the same unproven/deferred diagnostic.
+still refused with the same unproven/deferred diagnostic, and
+`state().admission.reasonCode` is `"offscreen"` so a page need not match the
+reason's text. `enable({ whenVisible: true })` waits instead: while less than 96
+CSS pixels of the stage per axis (or all of a smaller stage) are in the viewport,
+no attempt is made, `state().admission.waiting` is `"visible"` and the intent
+stays `"enabled"`; once enough is visible it admits, and an off-screen refusal
+(the stage scrolled away during the probe) waits again until what is visible
+changes. The promise resolves when admission is decided or when `disable()`,
+`dispose()` or another `enable()` ends the wait, with the state as the wait
+ended (await `dispose()` itself for the disposed state); any other refusal ends
+it at once. GPU mode still starts only from the explicit call.
 Functional admission requires at least 16 CSS pixels on each surface axis for
 its independent known-color marker. It uses the same single engine and legal
 capture/upload path as content, plus one bounded public GPU readback.
