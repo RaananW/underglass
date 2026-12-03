@@ -12,7 +12,8 @@
  *
  * Coordinate spaces: layer matrices map layer-local CSS pixels to the canvas content box (CSS pixels). Native
  * geometry is registered relative to the canvas border box, so it adds `nativeOrigin`. The output bitmap and
- * layer textures are in device pixels (CSS size times DPR).
+ * layer textures are in device pixels: the bitmap is the canvas's device-pixel content box (`FrameSize`), and a
+ * layer's texture is its CSS size times DPR until a paint reports the browser's own grid.
  */
 import {
   createEngine, disposeEngine, createDynamicTexture, releaseTexture,
@@ -96,6 +97,11 @@ export interface RendererStatus {
   /** The most recent (up to 256) GPU-idle fence outcomes from teardown. */
   fenceOutcomes: IdleOutcome[];
 }
+/**
+ * The output frame: its size in CSS pixels, the device pixel ratio and the output bitmap size in device pixels (the
+ * canvas's device-pixel content box where the browser reports it, otherwise the CSS size times DPR rounded).
+ */
+export interface FrameSize { width: number; height: number; dpr: number; bitmapWidth: number; bitmapHeight: number }
 /** Options for `createSurfaceRenderer`: the mount boundary plus callbacks into the owning runtime. */
 export interface SurfaceRendererOptions extends MountBoundaryOptions {
   /** Serialized `RendererStatus` JSON, kept for compatibility. */
@@ -104,8 +110,8 @@ export interface SurfaceRendererOptions extends MountBoundaryOptions {
   onStatusChange?(status: RendererStatus): void;
   /** Current enrolled layers in paint order (DOM order). */
   layers(): EnrolledLayer[];
-  /** Frame size in CSS pixels and the device pixel ratio; the output bitmap is `width * dpr` by `height * dpr`. */
-  size(): { width: number; height: number; dpr: number };
+  /** Frame size in CSS pixels, the device pixel ratio and the output bitmap size (`FrameSize`). */
+  size(): FrameSize;
   /**
    * Runs one draw or one paint's publication. The runtime measures the frame size and each layer's matrix and clip
    * once inside it, rather than at every step that asks (#333).
@@ -1322,7 +1328,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       return extent;
     });
     // Output bitmap size in device pixels.
-    const outputWidth = Math.round(size.width * size.dpr), outputHeight = Math.round(size.height * size.dpr);
+    const outputWidth = size.bitmapWidth, outputHeight = size.bitmapHeight;
     // The pixel budget is in CSS pixels, so the device-pixel total is compared against it scaled by DPR squared.
     if (extents.reduce((sum, extent) => sum + extent.pixelWidth * extent.pixelHeight, 0) > budget.pixels * size.dpr * size.dpr) throw new Error("Captured-pixel safety budget exceeded");
     if (![size.width, size.height, size.dpr].every(value => Number.isFinite(value) && value > 0)
@@ -1475,7 +1481,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     device.pushErrorScope("validation");
     try {
       geometry();
-      const width = Math.round(successor.size.width * successor.size.dpr), height = Math.round(successor.size.height * successor.size.dpr);
+      const width = successor.size.bitmapWidth, height = successor.size.bitmapHeight;
       for (const [index, layer] of successor.layers.entries()) {
         const native = grids[index]!;
         // Only layers whose native paint changed (or whose texture slot/extent is
@@ -1833,11 +1839,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (enrolled.some(layer => enrolled.some(other => other !== layer && other.element.contains(layer.element)))) throw new Error("Nested enrollment requires ordinary DOM; duplicate native paint is refused");
       const activeIds = new Set(enrolled.map(layer => layer.id));
       for (const id of Object.keys(metrics.perLayer)) if (!activeIds.has(id)) delete metrics.perLayer[id];
-      const bitmapWidth = Math.round(size.width * size.dpr), bitmapHeight = Math.round(size.height * size.dpr);
-      if (Math.max(bitmapWidth, bitmapHeight) > observer.maxTextureDimension2D || bitmapWidth * bitmapHeight > budget.pixels * 4) {
-        throw new Error("GPU output exceeds the configured device limit or output-pixel safety budget");
-      }
-      setEngineSize(engine, Math.round(size.width * size.dpr), Math.round(size.height * size.dpr));
+      const maxDimension = observer.maxTextureDimension2D, sizedEngine = engine;
+      const sizeOutput = ({ bitmapWidth, bitmapHeight }: FrameSize) => {
+        if (Math.max(bitmapWidth, bitmapHeight) > maxDimension || bitmapWidth * bitmapHeight > budget.pixels * 4) {
+          throw new Error("GPU output exceeds the configured device limit or output-pixel safety budget");
+        }
+        setEngineSize(sizedEngine, bitmapWidth, bitmapHeight);
+      };
+      sizeOutput(size);
       // Seamless first admission (#202). Until the first complete GPU frame every presented frame must show the content, so the
       // root stays in the ordinary DOM, which stays presented, while the canvas is displayed but invisible (`opacity: 0`, which
       // still receives paint records and presents). Functional admission and the composition's preparation (textures, shaders,
@@ -1887,10 +1896,13 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         if (preparation) await preparation;
         assertCurrentAdmission("dom", true);
         const latest = options.layers(), latestSize = options.size();
+        // The output is still invisible, so its bitmap follows the frame as measured now: a resize during the probe, or the
+        // canvas's device-pixel box, which the runtime's observer first reports once `holdOutputInvisible` displays it.
+        if (latestSize.bitmapWidth !== output.width || latestSize.bitmapHeight !== output.height) sizeOutput(latestSize);
         const stable = !!pending?.ready && latest.length === current.length
           && latest.every((layer, index) => layer.id === current[index]!.id && layer.element === current[index]!.element
             && fits(pending!.layers[index]!, required(layer, latestSize)))
-          && Math.round(latestSize.width * latestSize.dpr) === output.width && Math.round(latestSize.height * latestSize.dpr) === output.height;
+          && latestSize.bitmapWidth === output.width && latestSize.bitmapHeight === output.height;
         if (stable && !options.isPaused?.()) break;
         if (!options.isPaused?.() && ++attempts > 4) throw new Error("Layers or layout kept changing during admission; the first GPU frame could not be prepared for the current content");
       }

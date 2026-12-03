@@ -446,7 +446,12 @@ out-of-frame layers; capture rechecks current sizes before transfer. Captured
 pixel budgets and a four-times-budget output-pixel safety limit are explicit,
 and output dimensions respect the configured public device limit.
 
-Output bitmap size is CSS frame size times DPR. Direct native captures use
+Output bitmap size is the output canvas's `devicePixelContentBoxSize`, which the
+runtime's resize observer reports with the resize itself, so the browser presents
+the bitmap without scaling. Until it is reported (a canvas still hidden, a DPR
+just changed) or where the browser lacks that box, it is the CSS frame size times
+DPR, rounded, which at a fractional DPR can be a device pixel off and is
+stretched to fit. A change of that box alone reconciles like a resize. Direct native captures use
 `getElementImageDefaultSize` and omit a downsampling `size` argument. Allocation
 and valid content grid are distinct; resize/DPR reconcile prepared successors
 without healthy DOM recovery. Actual grid metadata is obtained inside native
