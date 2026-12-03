@@ -2,12 +2,12 @@
  * Unit tests for the Instrument material cap (issue #173): core's validator accepts a scene naming up to
  * `INSTRUMENT_MATERIALS_CEILING` (64) materials and refuses more, keeping `INSTRUMENT_MATERIALS` (16) as the number a layer draws
  * with (the renderer steps a layer over it down, `tests/browser/core-instrument-materials.test.mjs`); the reference
- * implementation in `@underglass/ui/tokens` agrees with core. Run with `npm run test:unit`.
+ * implementation in `@underglass/ui/reference` agrees with core. Run with `npm run test:unit`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import * as reference from "../../packages/ui/src/tokens/index.ts";
+import * as reference from "../../packages/ui/src/reference/index.ts";
 
 const sourceImports = registerHooks({
   resolve(specifier, context, next) {

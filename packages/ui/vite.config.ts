@@ -1,11 +1,13 @@
 /**
  * Library build for `@underglass/ui` (`npm run build` in this package, followed by `tsc` for declarations and
- * `scripts/build-css.mjs` for the stylesheets): one ES module per subpath, `dist/<subpath>/index.js`. The token JSON
- * is bundled into the tokens module. React and Vue are optional peers and are never bundled.
+ * `scripts/build-css.mjs` for the stylesheets): each subpath's entry is `dist/<subpath>/index.js`, and every source
+ * module stays its own file at its own path under `dist/` (`preserveModules`), so a consumer that imports one
+ * component loads that component's modules, not a chunk shared by every component. JSON imports become modules
+ * beside their source (`*.json.js`). React and Vue are optional peers and are never bundled.
  */
 import { defineConfig } from "vite";
 
-const entry = (name: string) => `${import.meta.dirname}/src/${name}/index.ts`;
+const subpaths = ["tokens", "reference", "conformance", "dom", "gpu", "react", "vue"];
 
 export default defineConfig({
   publicDir: false,
@@ -13,9 +15,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    lib: { entry: { tokens: entry("tokens"), dom: entry("dom"), gpu: entry("gpu"), react: entry("react"), vue: entry("vue") }, formats: ["es"], fileName: (_format, name) => `${name}/index.js` },
+    lib: { entry: Object.fromEntries(subpaths.map(name => [`${name}/index`, `${import.meta.dirname}/src/${name}/index.ts`])), formats: ["es"] },
     sourcemap: false,
-    // Framework peers resolve from the consumer and are never bundled.
-    rollupOptions: { external: id => /^(react|react-dom|vue)(\/|$)/.test(id) },
+    rollupOptions: {
+      // Framework peers resolve from the consumer and are never bundled.
+      external: id => /^(react|react-dom|vue)(\/|$)/.test(id),
+      output: { preserveModules: true, preserveModulesRoot: "src", entryFileNames: "[name].js" },
+    },
   },
 });
