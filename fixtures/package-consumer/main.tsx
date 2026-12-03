@@ -82,11 +82,10 @@ function host<T extends HTMLElement>(id: string): T {
   if (!element) throw new Error(`Missing consumer host ${id}`);
   return element as T;
 }
-// `auto` in the page URL selects automatic admission; otherwise GPU stays off until `enable()` is called.
+// GPU stays off until `enable()` is called.
 const controller = mountCanvasApp({
-  captureHost: host<HTMLCanvasElement>("capture"), outputCanvas: host<HTMLCanvasElement>("output"),
+  outputCanvas: host<HTMLCanvasElement>("output"),
   ordinaryHost: host("ordinary"), overlayHost: host("overlay"), strict: true,
-  admissionPolicy: new URLSearchParams(location.search).has("auto") ? "automatic" : "explicit",
   onStatus: message => { host("status").textContent = message; },
 }, <App />);
 // Identity of the original input and root, compared later to show React state and DOM were preserved.

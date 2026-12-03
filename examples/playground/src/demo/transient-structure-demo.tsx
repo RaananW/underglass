@@ -72,7 +72,6 @@ function App() {
   </>;
 }
 const controller = mountCanvasApp({
-  captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
   ordinaryHost: document.getElementById("ordinary")!, createRoot, flushSync,
   budgets: { layers: 8, pixels: 2_000_000 },

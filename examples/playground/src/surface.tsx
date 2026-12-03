@@ -53,7 +53,6 @@ function App() {
 // Layer matrices place the two layers at fixed canvas positions (CSS px). `mount` receives the container that the
 // renderer moves between the ordinary host and the canvas.
 const renderer = createSurfaceRenderer({
-  captureHost: document.querySelector<HTMLCanvasElement>("#capture-host")!,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#gpu-output")!,
   ordinaryHost: document.querySelector<HTMLElement>("#ordinary-host")!,
   size: () => ({ width: 480, height: 360, dpr: 1, bitmapWidth: 480, bitmapHeight: 360 }),

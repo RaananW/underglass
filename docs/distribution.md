@@ -30,7 +30,7 @@ entries are ES modules; CommonJS and internal subpath imports are unsupported.
 
 `/build` holds build-only generators (compositor programs, animation lowering, including
 `workerCompositorProgram(1..8)`): do not import it into the browser runtime. The
-`/worker` entries (`/experimental-worker` is a deprecated alias of the same modules) are the opt-in worker compositor; see
+`/worker` entries are the opt-in worker compositor; see
 [worker](worker.md) for its setup and limits.
 
 ## What the archives contain

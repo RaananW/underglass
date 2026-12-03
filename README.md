@@ -158,7 +158,7 @@ await controller.enable(); // explicit; resolves to mode "dom" with a reason if 
 
 The app starts in usable plain DOM. `enable()` runs functional admission and
 only then reveals GPU output. `disable()` returns to DOM; `dispose()` tears
-down. `captureHost` is optional and deprecated. Full API, including
+down. Full API, including
 `useSurfaceRef`, `Presence`, `NativeScroll`, `NativeOverlay`, `createMotion`,
 `setEffects` and the Radix Dialog integration, is in [docs/api.md](docs/api.md); the
 [guide](docs/guide/getting-started.md) walks through it step by step.

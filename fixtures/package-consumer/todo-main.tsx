@@ -19,7 +19,7 @@ let controller: CanvasController;
 let transitions: ReturnType<typeof taskTransitions> | undefined;
 const host = (id: string) => document.getElementById(id)!;
 controller = mountCanvasApp({
-  captureHost: host("capture") as HTMLCanvasElement, outputCanvas: host("output") as HTMLCanvasElement,
+  outputCanvas: host("output") as HTMLCanvasElement,
   ordinaryHost: host("ordinary"), overlayHost: host("overlay"), strict: true,
   // Status is either plain text or a JSON diagnostic; JSON is rewritten into the readable form shown on the page.
   onStatus(message) {

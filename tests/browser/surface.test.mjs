@@ -708,17 +708,16 @@ test("mount boundary guards reject invalid ownership/topology before mounting", 
     const reports = [];
     for (const fault of ["disconnected", "foreign-document", "same-canvas", "nested", "nonempty"]) {
       const frame = document.createElement("div");
-      const captureHost = document.createElement("canvas");
       const outputCanvas = document.createElement("canvas");
       const ordinaryHost = document.createElement("div");
-      frame.append(captureHost, outputCanvas, ordinaryHost);
+      frame.append(outputCanvas, ordinaryHost);
       document.body.append(frame);
       let mounts = 0;
-      const options = { captureHost, outputCanvas, ordinaryHost, mount: () => { mounts++; return () => {}; } };
-      if (fault === "disconnected") captureHost.remove();
-      if (fault === "foreign-document") options.captureHost = document.implementation.createHTMLDocument().createElement("canvas");
-      if (fault === "same-canvas") options.outputCanvas = captureHost;
-      if (fault === "nested") ordinaryHost.append(captureHost);
+      const options = { outputCanvas, ordinaryHost, mount: () => { mounts++; return () => {}; } };
+      if (fault === "disconnected") outputCanvas.remove();
+      if (fault === "foreign-document") options.outputCanvas = document.implementation.createHTMLDocument().createElement("canvas");
+      if (fault === "same-canvas") options.ordinaryHost = outputCanvas;
+      if (fault === "nested") ordinaryHost.append(outputCanvas);
       if (fault === "nonempty") ordinaryHost.textContent = "Existing original content";
       const original = ordinaryHost.innerHTML;
       try { createMountBoundary(options); reports.push({ fault, accepted: true }); }

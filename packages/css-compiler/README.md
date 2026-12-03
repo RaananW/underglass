@@ -112,7 +112,7 @@ function App() {
 }
 
 const controller = mountCanvasApp({
-  ordinaryHost, captureHost, outputCanvas,
+  ordinaryHost, outputCanvas,
   compiled, budgets: { layers: 2, pixels: 1_000_000 },
   onStatus: message => { diagnostics.textContent = message; },
 }, <App />);

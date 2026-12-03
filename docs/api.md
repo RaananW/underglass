@@ -31,7 +31,6 @@ or integrates the compiler with the worker backend.
 | `@underglass/core` | The framework-neutral runtime for framework adapters and plain-DOM applications: `CanvasRuntime`, `compileStyle` (typed `Layout`/`Appearance` to a `CompiledStyle` of complete string values), `affine`/`pivot`, plus every helper and type `@underglass/react` re-exports. Imports no UI framework. |
 | `@underglass/vue` | The Vue 3 adapter (`vue@^3.5` peer): `mountCanvasApp(options, RootComponent, rootProps?)`, `Surface`, `Box`, `NativeScroll`, `NativeOverlay`, `Presence` (emits `complete`), `useSurfaceRef`, `useGPUHost`, `useNativeOverlayHost`, plus the same core helpers and types `@underglass/react` re-exports, except `canvasHostsMarkup` (prerendering is React-only). It has no `GPUHost`, `prerenderCanvasApp` or `strict` option, takes `configure(app)` instead, and exports a `SurfaceRef` type instead of props interfaces; `tests/unit/adapter-exports.unit.test.mjs` lists these differences. See the [frameworks guide](guide/frameworks.md). |
 | `@underglass/core/build`, `/worker`, `/worker/thread` | Framework-neutral originals of the React package's `/build` and `/worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
-| `/experimental-worker`, `/experimental-worker/thread` (both packages) | Deprecated aliases of `/worker` and `/worker/thread`: the same modules, so one `WorkerCanvasController` class whichever path is imported. They keep working; new code should import `/worker`. |
 
 Compiled and worker runtime routes consume prebuilt shaders; the default
 noncompiled route still generates WGSL internally. Device-specific pipeline
@@ -77,8 +76,7 @@ the same renderer and output owner.
 Create an empty output canvas and ordinary/overlay hosts as connected,
 same-document siblings **outside all React roots**. Put them inside a sized,
 positioned frame. The output canvas must fill that frame at the same
-origin (`captureHost` is optional and deprecated: native capture happens on
-`outputCanvas`, and the legacy element was only removed on dispose); the GPU output owns original native hit testing when enabled. Supply the ordinary host at the
+origin; native capture happens on `outputCanvas` (the unused `captureHost` option was removed in 0.8.0), and the GPU output owns original native hit testing when enabled. Supply the ordinary host at the
 same layout origin. `createCanvasHosts(frame)` creates all three with the required
 styles ([Getting started](guide/getting-started.md#your-first-layer)); the playground's
 `runtime.html` shows the same scaffolding by hand. Those styles are host integration,
@@ -180,10 +178,10 @@ fallback. Supported updates keep GPU; nothing enables it at startup or retries a
 diagnosed fallback leaves GPU (with the reason in `state().admission.reason`), and `"disabled"` after `disable()` or
 `dispose()`.
 
-The option `admissionPolicy: "automatic"` is **deprecated**. It is still accepted and behaves exactly like
-`"explicit"`, the default, so omit the option. `state().admission.pending` (always `false`), `state().admission.attempts`
-(always `0`) and `state().runtimeResources.readmissionFrames` (always `0`) are deprecated with it; admission attempts
-are counted in `state().metrics.admission.attempts`.
+`admissionPolicy` accepts only `"explicit"`, the default, so the option can be omitted. `"automatic"`, which had
+behaved exactly like `"explicit"` since #269, was removed in 0.8.0 and now throws, together with the always-`false`
+`state().admission.pending` and the always-`0` `state().admission.attempts` and
+`state().runtimeResources.readmissionFrames`. Admission attempts are counted in `state().metrics.admission.attempts`.
 
 ```tsx
 const controller = mountCanvasApp({
@@ -1263,7 +1261,7 @@ Changes made before releases were versioned with Changesets; since then, each pa
 - **Stylesheet scan:** `!important` pre-scan skips uninspectable sheets/rules instead of throwing.
 - **Admission:** probe sits in the visible part of the output canvas; fully offscreen is still refused.
 - **Status:** new `onStatusChange(status: CanvasStatus)`; `onStatus` (JSON string) is optional and kept for compatibility.
-- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is deprecated (same as `"explicit"`, #269).
+- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is deprecated (same as `"explicit"`, #269). Both were removed in 0.8.0.
 - **Unchanged:** `playback.release()` without options returns the shared surface to DOM (see 2026-10-14 for `{ freeze: true }`).
 - **CSS compiler:** numeric easing comparison, selector-boundary overlap check,
   shorthand resets longhands, whole-token CSS-wide keyword guards, `-webkit-`

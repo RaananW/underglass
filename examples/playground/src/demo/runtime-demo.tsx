@@ -3,7 +3,7 @@
  * suite. It renders typed `Surface`/`Box`/`NativeScroll` layers containing real controls (controlled and
  * uncontrolled inputs, nested components, a dialog and a popover in `NativeOverlay`) and exposes
  * `window.runtimeProbe` so tests can enable/disable GPU, animate a layer, set effects and materials and inspect state. Query flags change
- * the specimen: `?strict`, `?auto`, `?dom`, `?scroll`, `?clip`, `?childclip`, `?oversized`, `?zero`, `?nested`,
+ * the specimen: `?strict`, `?dom`, `?scroll`, `?clip`, `?childclip`, `?oversized`, `?zero`, `?nested`,
  * `?editing`, `?transparent`, `?budget`, `?many=N`, `?thirdId=`.
  */
 import { Profiler, version, useState, useEffect, useRef, type ProfilerOnRenderCallback } from "react";
@@ -114,13 +114,11 @@ function App() {
 function mount() {
   const tree = <Profiler id="typed-specimen" onRender={profile}><App /></Profiler>;
   controller = mountCanvasApp({
-    captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
     outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
     ordinaryHost: document.querySelector<HTMLElement>("#ordinary")!,
     overlayHost: document.querySelector<HTMLElement>("#overlay")!,
     createRoot, flushSync,
     strict: params.has("strict"),
-    admissionPolicy: params.has("auto") ? "automatic" : "explicit",
     budgets: params.has("budget") ? { layers: 1, pixels: 100000 } : undefined,
     onStatus(message) { document.querySelector<HTMLElement>("#status")!.textContent = message; },
   }, tree);

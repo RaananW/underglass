@@ -73,7 +73,7 @@ export async function taskPixelLatency(page, dpr, gpu, trials) {
 }
 
 /**
- * Opens a new page on the consumer app with automatic admission (`?auto`) and checks how the runtime
+ * Opens a new page on the consumer app and checks how the runtime
  * reacts to dynamic changes while keeping the original controls: layer membership, order and size changes,
  * a resized frame, a held paint, a device pixel ratio change, a scroll policy refusal, and disposal during
  * a pending admission. With `flags` GPU must be admitted and stay on; without them the app must stay on
@@ -116,7 +116,7 @@ export async function dynamicContract(context, url, { directory, name, flags, dp
     assert.deepEqual([...png.data.subarray(offset, offset + 4)], [240, 30, 60, 255]);
   }
   try {
-    await page.goto(`${url}?auto`); await page.waitForFunction(() => window.packageConsumer);
+    await page.goto(url); await page.waitForFunction(() => window.packageConsumer);
     assert.equal((await state()).admission.intent, "disabled");
     await page.locator("#name").fill("retained");
     await page.locator("#native").fill("native retained");
@@ -193,7 +193,7 @@ export async function dynamicContract(context, url, { directory, name, flags, dp
     } else {
       assert.equal(admitted.admission.intent, "blocked");
       await page.evaluate(() => { window.packageConsumer.extra(2); window.packageConsumer.layout({ x: 50, width: 280 }); });
-      await page.waitForTimeout(150); assert.equal((await state()).admission.attempts, 0); await continuity(); await pixels();
+      await page.waitForTimeout(150); assert.equal((await state()).metrics.admission.attempts, admitted.metrics.admission.attempts); await continuity(); await pixels();
     }
     await page.evaluate(() => window.packageConsumer.controller.disable());
     // After an explicit disable(), later layer changes must not trigger new admission attempts.

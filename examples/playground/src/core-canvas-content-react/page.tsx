@@ -37,7 +37,6 @@ function App() {
 }
 
 controller = mountCanvasApp({
-  captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
   ordinaryHost: document.querySelector<HTMLElement>("#ordinary")!,
   overlayHost: document.querySelector<HTMLElement>("#overlay")!,

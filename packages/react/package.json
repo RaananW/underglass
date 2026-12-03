@@ -40,14 +40,6 @@
     "./worker/thread": {
       "types": "./dist/library/worker-thread.d.ts",
       "import": "./dist/library/worker-thread.js"
-    },
-    "./experimental-worker": {
-      "types": "./dist/library/worker.d.ts",
-      "import": "./dist/library/worker.js"
-    },
-    "./experimental-worker/thread": {
-      "types": "./dist/library/worker-thread.d.ts",
-      "import": "./dist/library/worker-thread.js"
     }
   },
   "files": [

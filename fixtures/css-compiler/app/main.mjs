@@ -39,7 +39,7 @@ const status = document.querySelector("#status");
 window.compilerMessages = [];
 // `compiled` is the generated program set; the three hosts come from the fixture page.
 controller = mountCanvasApp({
-  ordinaryHost: document.querySelector("#ordinary"), captureHost: document.querySelector("#capture"),
+  ordinaryHost: document.querySelector("#ordinary"),
   outputCanvas: document.querySelector("#gpu"), compiled,
   admissionPolicy: "explicit",
   budgets: { layers: 2, pixels: 1_000_000 }, onStatus: message => { status.textContent = message; window.compilerMessages.push(message); },

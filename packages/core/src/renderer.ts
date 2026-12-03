@@ -2044,9 +2044,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     boundary.dispose();
     resources.roots--;
     for (const remove of removers.splice(0)) remove();
-    if (options.captureHost) options.captureHost.width = options.captureHost.height = 0;
     output.width = output.height = 0;
-    options.captureHost?.remove();
     output.remove();
     resources.captureCanvases = resources.outputCanvases = 0;
     mode = "disposed";

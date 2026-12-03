@@ -25,8 +25,7 @@ original-element enrollment. Existing runtime CSS/WAAPI APIs remain available
 for noncompiled applications.
 
 The opt-in `@underglass/react/worker` adapter and
-`@underglass/react/worker/thread` entry (the former `/experimental-worker` paths
-remain as deprecated aliases) move shared WebGPU
+`@underglass/react/worker/thread` entry move shared WebGPU
 composition/upload and decorative clocks to an app-owned module worker.
 Generate its literal program with `workerCompositorProgram` from `/build`.
 React/DOM/layout/capture remain on the main thread; essential controls have

@@ -90,7 +90,7 @@ function App() {
 // Mount the app and start with the custom effect applied (effects only render in GPU mode).
 function mount() {
   controller = mountCanvasApp({
-    captureHost: document.querySelector<HTMLCanvasElement>("#capture")!, outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
+    outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
     ordinaryHost: document.querySelector<HTMLElement>("#ordinary")!, overlayHost: document.querySelector<HTMLElement>("#overlay")!,
     createRoot, flushSync, strict: params.has("strict"), onStatus: message => { document.querySelector("#status")!.textContent = message; },
     onMeasure: sample => { samples.push(sample); if (samples.length > 4096) samples.shift(); },

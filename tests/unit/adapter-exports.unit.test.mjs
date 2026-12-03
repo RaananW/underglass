@@ -14,7 +14,6 @@ const root = resolve(import.meta.dirname, "../..");
 const core = {
   "@underglass/core": "index.ts", "@underglass/core/build": "build.ts",
   "@underglass/core/worker": "worker.ts", "@underglass/core/worker/thread": "worker-thread.ts",
-  "@underglass/core/experimental-worker": "worker.ts", "@underglass/core/experimental-worker/thread": "worker-thread.ts",
 };
 const resolveCore = specifier => core[specifier] && resolve(root, "packages/core/src", core[specifier]);
 const entries = {
