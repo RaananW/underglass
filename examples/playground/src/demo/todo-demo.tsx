@@ -36,7 +36,6 @@ const status = document.getElementById("status")!;
 // runtime can render and re-parent the one React root itself. GPU is not enabled here; the "gpu" button does it.
 // The controller is created before `transitions`, so TodoApp's callback reaches it through the later assignment.
 controller = mountCanvasApp({
-  captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
   ordinaryHost: document.getElementById("ordinary")!,
   overlayHost: document.getElementById("overlay")!,

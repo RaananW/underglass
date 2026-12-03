@@ -33,10 +33,9 @@ const STAGE_VISIBLE_PX = 96;
 function enoughOfStage(visible: number, size: number) { return visible >= Math.min(size, STAGE_VISIBLE_PX) - 0.5; }
 /**
  * How GPU admission starts. Only `"explicit"` exists: initial entry and reentry after a diagnosed fallback both
- * require `enable()`. `"automatic"` is deprecated: it is still accepted and behaves exactly like `"explicit"`
- * (#269); omit the option instead.
+ * require `enable()`. `"automatic"` was removed in 0.7.0 (it had behaved exactly like `"explicit"` since #269).
  */
-export type AdmissionPolicy = "explicit" | "automatic";
+export type AdmissionPolicy = "explicit";
 
 /**
  * Properties GPU presentation owns on an enrolled boundary (both CSS and camel-case `transformOrigin` keyframe
@@ -102,7 +101,7 @@ export interface RuntimeOptions extends Omit<MountBoundaryOptions, "mount"> {
   onStatusChange?: SurfaceRendererOptions["onStatusChange"];
   /** Per-operation timing samples (capture, upload, frame work); the runtime retains none of them. */
   onMeasure?: SurfaceRendererOptions["onMeasure"];
-  /** `"explicit"` (default). `"automatic"` is deprecated and behaves the same; see `AdmissionPolicy`. */
+  /** `"explicit"`, the default and only policy; see `AdmissionPolicy`. */
   admissionPolicy?: AdmissionPolicy;
   /**
    * Called once, synchronously during construction, with the stable adapter-owned container. It mounts one
@@ -291,13 +290,15 @@ export class CanvasRuntime {
    * on invalid options; GPU stays off until `enable()`.
    */
   constructor(private readonly options: RuntimeOptions) {
-    if (options.admissionPolicy !== undefined && options.admissionPolicy !== "explicit" && options.admissionPolicy !== "automatic") {
-      throw new Error("Admission policy must be explicit or automatic");
+    if (options.admissionPolicy !== undefined && options.admissionPolicy !== "explicit") {
+      throw new Error(options.admissionPolicy === "automatic"
+        ? 'Admission policy "automatic" was removed in 0.7.0; it behaved like "explicit": omit the option'
+        : "Admission policy must be explicit");
     }
     if (options.overlayHost && (!options.overlayHost.isConnected
       || options.overlayHost.ownerDocument !== options.ordinaryHost.ownerDocument
       || options.overlayHost.parentElement !== options.ordinaryHost.parentElement
-      || [options.captureHost, options.outputCanvas, options.ordinaryHost].includes(options.overlayHost)
+      || [options.outputCanvas, options.ordinaryHost].includes(options.overlayHost)
       || options.overlayHost.childNodes.length)) throw new Error("Overlay must be an empty connected adapter-owned sibling outside the root");
     const budget = options.budgets;
     if (options.compiled) validateCompiledPrograms(options.compiled);
@@ -2350,16 +2351,10 @@ export class CanvasRuntime {
     const renderer = this.renderer().state();
     return { ...renderer, metrics: { ...renderer.metrics, ...this.checks }, environment: { ...this.environment }, registryRevision: this.revision,
       admission: { policy: this.options.admissionPolicy ?? "explicit", intent: this.admissionIntent, reason: this.admissionReason,
-        reasonCode: this.admissionReasonCode, waiting: this.admissionWaiting,
-        /** @deprecated Always `false`: no automatic readmission exists (#269). */
-        pending: false as const,
-        /** @deprecated Always `0`: no automatic readmission exists (#269). Admission attempts are `metrics.admission.attempts`. */
-        attempts: 0 as const },
+        reasonCode: this.admissionReasonCode, waiting: this.admissionWaiting },
       layers: this.ordered().map(layer => ({ id: layer.id, width: layer.element.offsetWidth, height: layer.element.offsetHeight,
         matrix: this.matrix(layer), transform: { ...layer.transform }, ...(layer.origin ? { origin: layer.origin } : {}) })),
       runtimeResources: { ...this.resources, presentationOverrides: this.relinquishedDeclarations.size,
-        /** @deprecated Always `0`: no automatic readmission exists (#269). */
-        readmissionFrames: 0 as const,
         cssReplacementSources: [...this.ownership.values()].reduce((sum, owner) => sum + (owner.resources?.() ?? 0), 0) }, moving: this.moving,
       animationOwnership: [...this.ownership].map(([id, owner]) => ({ id, ...owner.lease.playback.state() })),
       declarativeMotion: [...this.transitions].map(([id, motion]) => ({ id, start: motion.start, end: motion.end })),

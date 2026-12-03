@@ -75,7 +75,6 @@ if (priorDisposal instanceof Promise) {
 }
 // Options shared by both mounting styles. No `overlayHost` is passed.
 const options = {
-  captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
   ordinaryHost: document.querySelector<HTMLElement>("#ordinary")!,
   onStatus(message: string) { document.querySelector<HTMLElement>("#status")!.textContent = message; },

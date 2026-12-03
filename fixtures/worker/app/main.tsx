@@ -70,7 +70,7 @@ const controller = isWorker ? mountWorkerCanvasApp({
     return worker;
   },
 }, <Profiler id="worker" onRender={() => commits++}><App /></Profiler>) : mountCanvasApp({
-  ordinaryHost: originalHost, captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
+  ordinaryHost: originalHost,
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!, strict: true,
   onStatus: status, budgets: { layers: 8, pixels: 2_000_000 },
   onMeasure: sample => {

@@ -7,8 +7,6 @@ import { CONTAINER_CLASS } from "./hosts.js";
 
 /** Hosts and mount callback for `createMountBoundary`. */
 export interface MountBoundaryOptions {
-  /** @deprecated Unused: native capture happens on `outputCanvas`. Accepted for compatibility and removed on dispose. */
-  captureHost?: HTMLCanvasElement;
   /** Owning output canvas; in GPU mode the root container lives inside it. */
   outputCanvas: HTMLCanvasElement;
   /** Holds the root container in ordinary DOM mode. */
@@ -35,19 +33,18 @@ export interface MountBoundaryOptions {
  * ones. If `mount` throws, the prerendered container is left in place.
  */
 export function createMountBoundary(options: MountBoundaryOptions) {
-  const { captureHost, outputCanvas, ordinaryHost } = options;
+  const { outputCanvas, ordinaryHost } = options;
   const document = ordinaryHost.ownerDocument;
   // Checked at creation and again by `assertMovable`, in case the hosts were detached or moved since.
   function validateDestinations() {
-    if (captureHost === outputCanvas || ordinaryHost === captureHost || ordinaryHost === outputCanvas
-      || [captureHost ?? outputCanvas, outputCanvas, ordinaryHost].some(node => node.ownerDocument !== document || !node.isConnected)
-      || !ordinaryHost.parentElement || captureHost && captureHost.parentElement !== ordinaryHost.parentElement
-      || outputCanvas.parentElement !== ordinaryHost.parentElement) {
+    if (ordinaryHost === outputCanvas
+      || [outputCanvas, ordinaryHost].some(node => node.ownerDocument !== document || !node.isConnected)
+      || !ordinaryHost.parentElement || outputCanvas.parentElement !== ordinaryHost.parentElement) {
       throw new Error("Mount boundary requires distinct connected same-document sibling hosts");
     }
   }
   validateDestinations();
-  if (captureHost?.childNodes.length || outputCanvas.childNodes.length) {
+  if (outputCanvas.childNodes.length) {
     throw new Error("Mount boundary requires empty adapter-owned hosts");
   }
   let container: HTMLDivElement;

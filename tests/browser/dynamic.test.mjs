@@ -8,9 +8,7 @@
  * nothing live. Fixtures that fake a condition (held GPU fences, a held `requestAdapter`, injected capture
  * errors, emulated media or DPR) say so in the `fixture` field of the `dynamic` evidence reports.
  *
- * Query flags: `dom` skips the automatic initial enable; `auto` selects `admissionPolicy: "automatic"`, a
- * compatibility option that behaves like the default `explicit` policy except that a diagnosed recovery
- * latches admission intent to `blocked` until an explicit `enable()`.
+ * Query flag: `dom` skips the automatic initial enable.
  */
 import { chromium } from "@playwright/test";
 import { test, expect } from "../helpers/current-browser.mjs";
@@ -41,14 +39,13 @@ async function settled(page, mode) {
 }
 /**
  * Opens the page with the automatic initial enable skipped (`?dom`), records the browser identity, asserts
- * that admission intent starts disabled, then enables GPU explicitly and waits for it. With `automatic` the page
- * is loaded with `?auto` (`admissionPolicy: "automatic"`).
+ * that admission intent starts disabled, then enables GPU explicitly and waits for it.
  */
-async function ready(page, automatic = true) {
+async function ready(page) {
   const cdp = await page.context().newCDPSession(page);
   const metadata = { identity: await cdp.send("Browser.getVersion"), launch: await cdp.send("Browser.getBrowserCommandLine") };
   await cdp.detach();
-  await page.goto(`/integration.html?dom${automatic ? "&auto" : ""}`);
+  await page.goto("/integration.html?dom");
   await page.waitForFunction(() => window.integrationProbe);
   expect((await state(page)).admission.intent).toBe("disabled");
   expect((await page.evaluate(() => window.integrationProbe.enable())).mode).toBe("gpu");
@@ -265,7 +262,7 @@ for (const dpr of [1, 2]) {
   });
 
   // A DPR change (emulated through CDP) keeps GPU and resizes the output to 640 CSS pixels x the new ratio.
-  // After an explicit disable, later structural changes must not re-admit even with the automatic policy.
+  // After an explicit disable, later structural changes must not re-admit.
   test(`DPR changes and disabled automatic intent stay generation-safe DPR${dpr}`, async ({ browser }) => {
     const page = await browser.newPage({ deviceScaleFactor: dpr });
     const cdp = await page.context().newCDPSession(page);
@@ -294,7 +291,7 @@ for (const dpr of [1, 2]) {
 // Under the default `explicit` policy supported layout changes are reconciled in GPU without any admission
 // attempt.
 test("default explicit policy reconciles supported layout without reentry", async ({ page }) => {
-  const metadata = await ready(page, false);
+  const metadata = await ready(page);
   await page.evaluate(() => window.integrationProbe.extra(1)); await settled(page, "gpu");
   const before = await state(page); await page.waitForTimeout(150); const after = await state(page);
   expect(after.admission.policy).toBe("explicit");
@@ -464,11 +461,10 @@ test("reduced motion preserves structural GPU ownership without new admission", 
 
 // Each refusal below (editable boundary, injected capture error, destroyed device) ends in DOM with intent
 // `blocked` and its reason. After that, later layout changes must not retry admission; only an explicit `enable()`
-// does. Forced colors alone must not revoke GPU. Both policies behave the same: `"automatic"` is deprecated and
-// identical to `"explicit"` (#269); before #269 only `"automatic"` reported `blocked`.
-for (const policy of ["explicit", "automatic"]) test(`policy/media/fault/loss refusal latches until explicit enable (${policy})`, async ({ page }) => {
-  const metadata = await ready(page, policy === "automatic");
-  expect((await state(page)).admission.policy).toBe(policy);
+// does. Forced colors alone must not revoke GPU.
+test("policy/media/fault/loss refusal latches until explicit enable", async ({ page }) => {
+  const metadata = await ready(page);
+  expect((await state(page)).admission.policy).toBe("explicit");
   await page.emulateMedia({ forcedColors: "active" }); await settled(page, "gpu");
   const forced = await state(page); expect(forced.admission.intent).toBe("enabled");
   await page.emulateMedia({ forcedColors: "none" });
@@ -501,7 +497,7 @@ for (const policy of ["explicit", "automatic"]) test(`policy/media/fault/loss re
   await page.evaluate(() => window.dynamicDevice.destroy()); await settled(page, "dom");
   const loss = await state(page); expect(loss.admission.intent).toBe("blocked");
   await page.waitForTimeout(150); expect((await state(page)).metrics.admission.attempts).toBe(loss.metrics.admission.attempts);
-  await save(`refusal-latches-${policy}`, { metadata, forced, editable, failed, loss, retired: await zero(page),
+  await save("refusal-latches", { metadata, forced, editable, failed, loss, retired: await zero(page),
     fixture: "Emulated media, injected native capture error and public configured-device destroy; not physical loss/accessibility proof" });
 });
 
@@ -540,7 +536,7 @@ test("opt-in without native flags refuses useful DOM once and retains real contr
     const page = await browser.newPage();
     const cdp = await page.context().newCDPSession(page);
     const metadata = { identity: await cdp.send("Browser.getVersion"), launch: await cdp.send("Browser.getBrowserCommandLine") };
-    await page.goto(`${previewURL}/integration.html?dom&auto`); await page.waitForFunction(() => window.integrationProbe);
+    await page.goto(`${previewURL}/integration.html?dom`); await page.waitForFunction(() => window.integrationProbe);
     const admission = await page.evaluate(() => window.integrationProbe.enable());
     expect(admission.mode).toBe("dom"); expect(admission.admission.intent).toBe("blocked");
     await page.evaluate(() => { window.integrationProbe.extra(1); window.integrationProbe.reorder(); });

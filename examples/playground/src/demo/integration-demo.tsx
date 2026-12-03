@@ -4,7 +4,7 @@
  * uses `useSurfaceRef` to enrol existing elements, `Presence` for an enter/exit subtree, `Surface` for extra
  * layers, `useNativeOverlayHost` for the dialog portal, and imperative `transition`/`transitionGroup`/`enroll`.
  * `window.integrationProbe` drives the page from the browser tests. Query flags: `?dom` (start without GPU),
- * `?strict` (StrictMode), `?auto` (admission policy "automatic").
+ * `?strict` (StrictMode).
  */
 import { Profiler, version, useState, useEffect, type ProfilerOnRenderCallback, type CSSProperties } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -96,18 +96,15 @@ function App() {
       layout={{ x: 570, y: 10 + index * 30, width: 50, height: 25 }} appearance={{ background: "rgb(38,104,215)" }}>Extra</Surface>)}
   </>;
 }
-// `budgets` caps layers and pixels. `?auto` passes the deprecated `admissionPolicy: "automatic"`, which behaves as
-// "explicit" (see docs/api.md); `dynamic.test.mjs` checks both behave the same.
+// `budgets` caps layers and pixels.
 function mount() {
   controller = mountCanvasApp({
-    captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
     outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
     ordinaryHost: document.querySelector<HTMLElement>("#ordinary")!,
     overlayHost: document.querySelector<HTMLElement>("#overlay")!,
     createRoot, flushSync, strict: params.has("strict"),
     // Explicit budget: the hardening suite exceeds it with extra layers to test enforcement.
     budgets: { layers: 8, pixels: 2_000_000 },
-    admissionPolicy: params.has("auto") ? "automatic" : "explicit",
     onStatus: message => { document.querySelector<HTMLElement>("#status")!.textContent = message; },
   }, <Profiler id="integration" onRender={profile}><App /></Profiler>);
 }
