@@ -1,6 +1,6 @@
 /**
- * Unit tests for the experimental worker compositor's program builder (`build.ts`) and its protocol
- * validators (`worker-protocol.ts`). Run with `npm run test:unit`.
+ * Unit tests for the experimental worker compositor's program builder (`build.ts`), its protocol
+ * validators and the layer block writer (`worker-protocol.ts`). Run with `npm run test:unit`.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ const hooks = registerHooks({
   },
 });
 const { workerCompositorProgram } = await import("../../packages/core/src/build.ts");
-const { validateWorkerFrame, validateWorkerProgram } = await import("../../packages/core/src/worker-protocol.ts");
+const { validateWorkerFrame, validateWorkerProgram, writeWorkerLayer, WORKER_MAX_PIXELS, LAYER_BLOCK_FLOATS } = await import("../../packages/core/src/worker-protocol.ts");
 hooks.deregister();
 
 test("worker shader and binding layout are emitted by the build entry for each bounded capacity", () => {
@@ -50,4 +50,19 @@ test("worker frames enforce finite uniforms, output/snapshot budgets and distinc
     { images: [{ ...frame.images[0], image: {} }] }]) {
     assert.throws(() => validateWorkerFrame({ ...frame, ...change }, 1, 4096), /Invalid/);
   }
+});
+test("writeWorkerLayer fills one slot's block as the probe and the publish loop wrote it, and nothing else (#271)", () => {
+  const uniforms = new Float32Array(4 + 2 * LAYER_BLOCK_FLOATS).fill(7);
+  writeWorkerLayer(uniforms, 1, 10, 20, 100, 50, 101, 50, 1, 6);
+  const at = 4 + LAYER_BLOCK_FLOATS, block = [...uniforms.subarray(at, at + LAYER_BLOCK_FLOATS)];
+  assert.deepEqual(block.slice(0, 16), [1, 0, -10, Math.fround(1.01), 0, 1, -20, 1, 100, 50, 1, 1, 6, 0, 101, 50], "inverse, grid, extent, opacity, preset, ripple, captured size");
+  assert.deepEqual(block.slice(16, 40), Array(24).fill(7), "the effect slots are not the worker's");
+  assert.deepEqual(block.slice(40, 44), [0, 0, 100, 50], "the clip is the whole extent");
+  assert.deepEqual(block.slice(44, 52), Array(8).fill(7), "the material slots are not the worker's");
+  assert.deepEqual(block.slice(52, 56), [0, 0, 1, 0], "an untilted projective row");
+  assert.deepEqual([...uniforms.subarray(0, at)], Array(at).fill(7), "the header and slot 0 are untouched");
+  // The admission probe's 8x8 element in slot 0.
+  writeWorkerLayer(uniforms, 0, 0, 0, 8, 8, 16, 16, -1, 0);
+  assert.deepEqual([...uniforms.subarray(4, 20)].map(value => Object.is(value, -0) ? 0 : value), [1, 0, 0, 2, 0, 1, 0, 2, 8, 8, 1, -1, 0, 0, 16, 16]);
+  assert.equal(WORKER_MAX_PIXELS, 2_000_000);
 });
