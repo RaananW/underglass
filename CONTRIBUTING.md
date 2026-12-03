@@ -152,6 +152,29 @@ actual background-tab evidence.
 
 ## Validation
 
+Root scripts:
+
+| Script | Runs | Needs Canary and a GPU |
+| --- | --- | --- |
+| `npm run typecheck` | TypeScript for every package and example | no |
+| `npm run test:unit` | Unit tests in `tests/unit` (seconds) | no |
+| `npm run test:compiler:unit` | The CSS compiler's unit tests in `tests/compiler` (seconds) | no |
+| `npm run test:browser:smoke` | Build, then one browser suite per main area (about 7 minutes); a first check, not a substitute for `test:browser` | yes |
+| `npm run test:browser` | Build, then the regression browser suite (about 1.3 hours); name files to run only them | yes |
+| `npm run test:browser:probes` | Build, then only the probe and prototype suites (see below) | yes |
+| `npm test` | `test:unit`, then the build and the regression browser suite; not the compiler, showcase, worker or package checks | yes |
+| `npm run test:compiler` | The CSS compiler end to end: packed, built with Vite and webpack, compared in a browser | yes |
+| `npm run test:showcase` | The showcase as published: built, served and driven in DOM, GPU and polyfill lanes | yes |
+| `npm run test:worker` | The experimental worker compositor in an isolated install ([worker](docs/worker.md)) | yes |
+| `npm run test:package` | The packed archives in fresh React 18 and 19 consumer apps | yes |
+| `npm run test:react18`, `test:react19` | The behaviour regression against each React peer | yes |
+| `npm run validate:release` | Release validation for both React peers (`build-only` skips the browser lanes) | for its browser lanes |
+| `npm run measure` | Serial performance measurement of the playground fixtures | yes |
+| `npm run probe` | Engineering probe of the installed Canary's HTML-in-Canvas support | yes |
+
+In CI (`CI` set) a failed browser test is retried once with a Playwright trace, so it is reported as flaky and its
+trace is kept in the evidence; local runs do not retry.
+
 ```sh
 # Small independent geometry/ledger tests:
 npm run test:unit
@@ -187,7 +210,7 @@ npm run test:browser -- --all
 The probe and prototype suites (`tests/browser/ui-probe-*.test.mjs`, `ui-proto-*.test.mjs`) are the
 evidence behind the UI library's design decisions ([phase0.md](docs/ui-library/phase0.md),
 [instrument-phase0.md](docs/ui-library/instrument-phase0.md)); the core and component suites cover what they
-proved. They cost about 25 of a full run's 55 minutes, so `npm run test:browser` and CI skip them. Run
+proved. They would lengthen an already long run, so `npm run test:browser` and CI skip them. Run
 `npm run test:browser:probes` when you change a probe page or its harness, or name the file
 (`npm run test:browser -- ui-probe-instrument-post.test.mjs`); `--all` runs the regression suite and the probes
 in one go.

@@ -34,6 +34,7 @@ import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, p
 import { swapUnderCover, type SwapCover } from "./swap-cover.js";
 import { describeAdmissionError } from "./engine-failure.js";
 import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds, admissionReasonCode, type AdmissionReasonCode } from "./admission.js";
+import { canvasPixelScale } from "./viewport.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
 import type { CompiledMotion, CompiledProgramSet } from "./compiled.js";
@@ -793,8 +794,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let probeReadback: { active: boolean; completion: Promise<void> } | undefined;
   // Tail of the promise chain that serializes enable, disable, recovery and dispose.
   let lifecycle = Promise.resolve();
-  // Bumped by explicit disable/dispose so an `enable` already queued or running can tell it was cancelled.
-  let admissionIntent = 0;
+  // Bumped by explicit disable/dispose so an `enable` already queued or running can tell it was cancelled. It counts
+  // cancellations only: admission intent itself is the runtime's (`state().admission.intent`).
+  let admissionCancels = 0;
   let admissionCancellation: string | undefined;
   // Settles the engine wait of a running admission so an explicit disable/dispose (or a policy recovery) never waits on a slow GPU.
   let abortEngineWait: (() => void) | undefined;
@@ -1581,8 +1583,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       metrics.admission.attempts++;
       probe = createAdmissionProbe(nativeHost());
       resources.probeElements += 2;
-      // Probe texture size in device pixels.
-      const grid = { width: Math.ceil(probe.extent * options.size().dpr), height: Math.ceil(probe.extent * options.size().dpr) };
+      // Probe texture size in device pixels. The browser scales the probe by the canvas's bitmap-to-CSS ratio, which a
+      // fractional DPR rounds slightly above the DPR on an axis (DPR 1.5, 721 CSS px: 1082 px, so a 32 px probe is 48.02).
+      const dpr = options.size().dpr;
+      const scale = canvasPixelScale(output, output.getBoundingClientRect(), getComputedStyle(output), dpr);
+      const grid = { width: Math.ceil(probe.extent * Math.max(dpr, scale.x)), height: Math.ceil(probe.extent * Math.max(dpr, scale.y)) };
       const texture = createDynamicTexture(engine, Math.ceil(grid.width), Math.ceil(grid.height), { minFilter: "nearest", magFilter: "nearest" });
       const contentExtent = { width: probe.extent, height: probe.extent, pixelWidth: grid.width, pixelHeight: grid.height };
       const probeLayer = { id: "admission-probe", element: probe.element, matrix: () => probe!.matrix, clip: () => probe!.clip, opacity: () => 1, extent: { width: probe.extent, height: probe.extent }, texture,
@@ -1707,10 +1712,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * Admission sequence: checks capability and budgets, creates the engine, observes device loss, runs functional
    * admission and prepares the composition with the ordinary DOM presented and the canvas invisible, then swaps (moves
    * the root into the canvas under a held DOM frame), captures and draws the first complete frame and sets mode to `gpu`. Any failure or cancellation recovers to ordinary DOM. `intent` is the
-   * `admissionIntent` captured when queued, so a later disable cancels it.
+   * `admissionCancels` captured when queued, so a later disable cancels it.
    */
   async function enable(intent: number) {
-    if (intent !== admissionIntent) return state();
+    if (intent !== admissionCancels) return state();
     if (mode === "disposed") throw new Error("Surface is disposed");
     if (initializing || resources.pendingEngines) throw new Error("Previous engine admission has not settled: an abandoned engine request is still outstanding; enable() is accepted again once it settles");
     if (resources.pendingCleanups) throw new Error("GPU cleanup pending; reentry refused until a confirmed fence or loss");
@@ -1740,7 +1745,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const settling = settle();
       settling.catch(() => undefined);
       await Promise.race([settling, cancelled]);
-      if (intent !== admissionIntent) throw new Error("Admission cancelled by explicit disable/disposal");
+      if (intent !== admissionCancels) throw new Error("Admission cancelled by explicit disable/disposal");
       if (mode === "gpu") return state();
       const policy = options.policy?.();
       if (policy) throw new Error(policy);
@@ -1773,7 +1778,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       // A slow initialization is neither a GPU error nor missing support: the deadline only diagnoses it.
       // Ordinary DOM stays presented (the canvas is not revealed until the engine exists) and admission continues.
       timer = setTimeout(() => {
-        if (abandoned || intent !== admissionIntent || admissionCancellation) return;
+        if (abandoned || intent !== admissionCancels || admissionCancellation) return;
         metrics.admission.slowInits++;
         reason = `WebGPU initialization slow (over ${SLOW_ENGINE_MS} ms); ordinary DOM stays presented and admission continues.`;
         console.warn(reason);
@@ -1790,7 +1795,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         status();
         while (options.isPaused?.()) {
           await Promise.race([new Promise<void>(resolve => { resumeWaiters.add(resolve); }), cancelled]);
-          if (intent !== admissionIntent) throw new Error("Admission cancelled by explicit disable/disposal");
+          if (intent !== admissionCancels) throw new Error("Admission cancelled by explicit disable/disposal");
         }
       }
       // The surface may have changed while the engine was pending.
@@ -1800,7 +1805,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const deviceQueue = configuredDevice(output).queue;
       if (!isDrawableQueue(deviceQueue)) throw new Error("Current public GPUQueue.drawElementImageToTexture unavailable; WebGL2 direct capture remains unqualified");
       queue = deviceQueue;
-      if (intent !== admissionIntent) throw new Error("Admission cancelled during engine initialization");
+      if (intent !== admissionCancels) throw new Error("Admission cancelled during engine initialization");
       if (admissionCancellation) throw new Error(admissionCancellation);
       lostInfo = undefined;
       const admittedEngine = engine;
@@ -1852,11 +1857,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         status();
         while (options.isPaused?.()) {
           await Promise.race([new Promise<void>(resolve => { resumeWaiters.add(resolve); }), cancelled]);
-          if (intent !== admissionIntent) throw new Error("Admission cancelled by explicit disable/disposal");
+          if (intent !== admissionCancels) throw new Error("Admission cancelled by explicit disable/disposal");
         }
       };
       const assertCurrentAdmission = (phase: "dom" | "admitting", allowPaused = false) => {
-        if (intent !== admissionIntent) throw new Error("Admission cancelled by explicit disable/disposal");
+        if (intent !== admissionCancels) throw new Error("Admission cancelled by explicit disable/disposal");
         if (generation !== admissionGeneration || mode !== phase) throw new Error(`Admission generation retired; fresh admission required: ${reason}`);
         const currentPolicy = options.policy?.();
         if (currentPolicy) throw new Error(currentPolicy);
@@ -1897,7 +1902,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       // presented; see swap-cover.ts. Without the browser feature the swap runs directly and its first frame can be blank.
       const cover = swapUnderCover(output.ownerDocument, () => {
         // Runs in the transition's update callback, after the old frame was captured: re-check that nothing retired the admission.
-        if (intent !== admissionIntent || generation !== admissionGeneration || mode !== "dom") throw new Error("Admission was cancelled before the root moved");
+        if (intent !== admissionCancels || generation !== admissionGeneration || mode !== "dom") throw new Error("Admission was cancelled before the root moved");
         boundary.assertMovable();
         mode = "admitting";
         releaseOutputHold();
@@ -2084,13 +2089,13 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   status();
   /** Invalidates queued and running admissions, then recovers to DOM. */
   function cancelAdmission(message: string) {
-    admissionIntent++;
+    admissionCancels++;
     if (initializing) { admissionCancellation = message; abortEngineWait?.(); }
     void recover(message).catch(reportFailure);
   }
   // Public surface driven by `CanvasRuntime`; see the `createSurfaceRenderer` doc.
   return { container, enable: () => {
-    const intent = admissionIntent;
+    const intent = admissionCancels;
     return serialize(() => enable(intent));
   }, disable: () => {
     cancelAdmission("Explicit disable: original controls and React root retained in ordinary DOM.");

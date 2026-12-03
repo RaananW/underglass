@@ -102,13 +102,13 @@ function writeLayerBlock(values: Float32Array, offset: number, layer: CompositeL
     layer.ripple?.()?.amplitude ?? 0, (layer.ripple?.()?.seconds ?? 0) % 1000, content.pixelWidth, content.pixelHeight,
   ], offset);
   // vec4 4-9: the effect chain, left empty while effects are disabled for the layer.
-  values.set(effectUniforms(layer.effectsEnabled?.() === false ? [] : layer.effects?.(), displacementIndex), offset + 16);
+  effectUniforms(layer.effectsEnabled?.() === false ? [] : layer.effects?.(), displacementIndex, values, offset + 16);
   // vec4 10: clip rectangle in layer-local pixels; defaults to the whole content.
   const clip = layer.clip?.(new DOMMatrix().translate(shift, 0).multiply(layer.matrix())) ?? { x: 0, y: 0, width: content.width, height: content.height };
   values.set([clip.x, clip.y, clip.width, clip.height], offset + 40);
   // vec4 11-12: the material, applied before the effect chain.
   const material = layer.material?.();
-  values.set(materialUniforms(material, materialIndex), offset + 44);
+  materialUniforms(material, materialIndex, values, offset + 44);
   // Relief passes read the drawn rectangle from vec4 12; hits keep using the clip alone.
   const draw = drawRectangle(clip, layer.extent, isSceneMaterial(material) && material.scene.format === "strata-scene" ? material.scene.outset : undefined);
   if (isSceneMaterial(material)) values.set([draw.x0, draw.y0, draw.x1, draw.y1], offset + 48);

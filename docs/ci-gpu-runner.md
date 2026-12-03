@@ -56,6 +56,7 @@ These runners are untested here, and Canary on Linux must come from Chrome for T
 ```sh
 node scripts/ci-gpu-probe.mjs   # WebGPU adapter and HTML-in-Canvas APIs present?
 npm run build && node scripts/ci-gpu-smoke.mjs   # does the runtime admit GPU on this machine?
+npm run test:browser:smoke      # one suite per main area, a quick first check (about 7 minutes)
 npm run test:browser            # the regression suite, as CI runs it (about 1.3 to 1.6 hours on a development GPU)
 npm run test:browser:probes     # the probe and prototype evidence suites CI skips (about 25 minutes)
 ```

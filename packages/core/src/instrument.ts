@@ -616,8 +616,9 @@ function rotation(x: number, y: number, z: number, angle: number): Matrix {
   m[8] = x * z * k + y * s; m[9] = y * z * k - x * s; m[10] = c + z * z * k;
   return m;
 }
-export function multiply(a: Matrix, b: Matrix): Matrix {
-  const m = new Float64Array(16);
+/** `a × b` (column-major), into `out` when given (a per-frame scratch, #275); `out` must be neither `a` nor `b`. */
+export function multiply(a: Matrix, b: Matrix, out?: Matrix): Matrix {
+  const m = out ?? new Float64Array(16);
   for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) {
     let sum = 0;
     for (let k = 0; k < 4; k++) sum += a[k * 4 + row]! * b[column * 4 + k]!;
@@ -775,6 +776,41 @@ export function similarity(matrix: { a: number; b: number; c: number; d: number;
   const { a, b, c, d } = matrix, scale = Math.hypot(a, b);
   if (!(scale > 1e-9) || Math.abs(Math.hypot(c, d) - scale) > 1e-6 * scale || Math.abs(a * c + b * d) > 1e-6 * scale * scale || a * d - b * c <= 0) return undefined;
   return { a, b, c, d, e: matrix.e, f: matrix.f, scale };
+}
+/**
+ * The whole-layer budget ladder of an instrument layer, in the order of its note: the first rung the layer fails steps
+ * every object down, for that reason and detail. `undefined` when the layer passes every rung. `faceMaterials` is
+ * asked only when the materials rung fails. Pure (#275).
+ */
+export function layerBudget(layer: { orderUnavailable?: string; similarity: boolean; parts: number; materials: number; faceMaterials: () => number; kinds: number; stageParts: number }):
+  { reason: "order-unavailable" | "transform" | "budget"; detail: string } | undefined {
+  if (layer.orderUnavailable) return { reason: "order-unavailable", detail: layer.orderUnavailable };
+  if (!layer.similarity) return { reason: "transform", detail: "the layer's matrix is not a similarity (rotation, uniform scale and translation)" };
+  if (layer.parts > INSTRUMENT_PARTS_PER_LAYER) return { reason: "budget", detail: `${layer.parts} parts in the layer, above ${INSTRUMENT_PARTS_PER_LAYER}` };
+  if (layer.materials > INSTRUMENT_MATERIALS) {
+    // The face binds 16 too: past that its own primitives are drawn in the first 16 face materials (the layer is stepped down already).
+    const face = layer.faceMaterials();
+    return { reason: "budget", detail: `${layer.materials} materials in the layer, above ${INSTRUMENT_MATERIALS}${face > INSTRUMENT_MATERIALS ? `; ${face} face materials, above ${INSTRUMENT_MATERIALS}` : ""}` };
+  }
+  if (layer.kinds > INSTRUMENT_KINDS_CEILING) return { reason: "budget", detail: `${layer.kinds} part kinds in the layer, above ${INSTRUMENT_KINDS_CEILING}` };
+  if (layer.stageParts + layer.parts > INSTRUMENT_PARTS_PER_STAGE) return { reason: "budget", detail: `${layer.stageParts + layer.parts} parts on the stage, above ${INSTRUMENT_PARTS_PER_STAGE}` };
+  return undefined;
+}
+/**
+ * The triangle budget of a layer's custom parts: `triangles[index]` is what object `index` still draws (0 for one already
+ * stepped down). Past `limit`, the last objects holding any step down, until the layer fits. Returns their indices, last
+ * object first. Pure (#275).
+ */
+export function triangleBudget(triangles: readonly number[], limit: number): number[] {
+  let total = 0;
+  for (const value of triangles) total += value;
+  const over: number[] = [];
+  for (let index = triangles.length - 1; index >= 0 && total > limit; index--) {
+    if (!triangles[index]) continue;
+    total -= triangles[index]!;
+    over.push(index);
+  }
+  return over;
 }
 /** Where a layer stands on the stage: its similarity, the vanishing point (canvas px) and the camera distance. */
 export interface Placement { matrix: { a: number; b: number; c: number; d: number; e: number; f: number; scale: number }; vanish: Vec2; distance: number }

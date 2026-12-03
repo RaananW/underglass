@@ -45,8 +45,8 @@ import { INSTRUMENT_CUSTOM_TRIANGLES_PER_LAYER, meshGeometry, type MeshProfile }
 import {
   boundsInside, checkContainment, containmentFrontier, containmentKey, customParts, instrumentFaceScene, instrumentLayout, instrumentPartCount, instrumentStructure, meshReady, meshReferences, staleLayout,
   multiply, partCaster, partDrawn, partKindKey, partKinds,
-  partMatrix, profileBounds, profileGeometry, sameGeometry, similarity, INSTRUMENT_CASTERS_PER_OBJECT, INSTRUMENT_KINDS_CEILING, INSTRUMENT_KINDS_PER_LAYER, INSTRUMENT_MATERIALS, faceMaterialCount, INSTRUMENT_OBJECTS, INSTRUMENT_PARTS_PER_LAYER,
-  INSTRUMENT_PARTS_PER_STAGE, STUDIO_DEFAULTS, type Containment, type ContainmentFrontier, type InstrumentCaster, type InstrumentObject,
+  layerBudget, partMatrix, profileBounds, profileGeometry, sameGeometry, similarity, INSTRUMENT_CASTERS_PER_OBJECT, INSTRUMENT_KINDS_CEILING, INSTRUMENT_KINDS_PER_LAYER, INSTRUMENT_MATERIALS, faceMaterialCount, INSTRUMENT_OBJECTS, INSTRUMENT_PARTS_PER_LAYER,
+  INSTRUMENT_PARTS_PER_STAGE, STUDIO_DEFAULTS, triangleBudget, type Containment, type ContainmentFrontier, type InstrumentCaster, type InstrumentObject,
   type InstrumentProfile, type InstrumentRecipe, type InstrumentScene, type Matrix, type PartKind, type StudioTokens,
 } from "./instrument.js";
 import { createCaptureProbe, type CaptureProbe } from "./capture-probe.js";
@@ -745,7 +745,6 @@ export function createInstrumentController(options: InstrumentControllerOptions)
       addTask(sceneContext, createEffectRenderTask({ name: `${label}:composite`, effect: composite, target: engine.scRT, clear: false }, engine, sceneContext));
     });
     const compositeData = new Float32Array(COMPOSITE_VEC4S * 4);
-    let compositeKey = "";
 
     // Emitters on the parts: one clustered container of 64 point lights, created after every mesh is in the scene (Lite
     // wires the PBR materials present when the container is added, and bakes its capacity then). Unused lights stay at
@@ -757,7 +756,24 @@ export function createInstrumentController(options: InstrumentControllerOptions)
       addClusteredLightContainer(sceneContext, lights);
     }
 
-    let lastStage = "", lastWorld = "", lastHidden = "";
+    // What the last frame was drawn for, compared value by value (#275): the camera's stage and distance, the inputs of the
+    // shader materials' uniforms, the layer's placement and the objects left out.
+    let lastStageWidth = Number.NaN, lastStageHeight = Number.NaN, lastDistance = Number.NaN;
+    let lastHidden: ReadonlySet<number> | undefined;
+    const uniformInputs = new Float64Array(21), lastUniformInputs = new Float64Array(21).fill(Number.NaN);
+    const worldInputs = new Float64Array(8), lastWorldInputs = new Float64Array(8).fill(Number.NaN);
+    const compositeNext = new Float64Array(12), lastComposite = new Float64Array(12).fill(Number.NaN);
+    // Per-frame scratch, consumed within the frame that writes it (#275): the layer's world matrix (its constant entries set
+    // once), a box operand and a product for `multiply`, the uniforms' values and the moved flags.
+    const world = new Float64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), operand = new Float64Array(16), product = new Float64Array(16);
+    const uniform = { inverseX: [0, 0, 0, 0], inverseY: [0, 0, 0, 0], frame: [0, 0, 0, 0], clip: [0, 0, 0, 0], captured: [0, 0, 0, 0], placement: [0, 0, 0, 0], light: [0, 0, 0, 0] };
+    const movedScratch = new Uint8Array(objectCapacity);
+    /** The scale-and-translate box `operand` (half extents, centre) in layer px, ready for `multiply(world, …)`. */
+    const boxOperand = (halfWidth: number, halfHeight: number, x: number, y: number) => {
+      operand.fill(0);
+      operand[0] = halfWidth; operand[5] = halfHeight; operand[10] = 1; operand[12] = x; operand[13] = y; operand[15] = 1;
+      return operand;
+    };
     let boundTexture: DynamicTexture2D | undefined = options.texture(state.id);
     const lastT = new Float64Array(objectCapacity).fill(Number.NaN);
     // Bounds are cached per geometry (`profileBounds`), so a mesh reference's follow its file when it arrives.
@@ -770,47 +786,64 @@ export function createInstrumentController(options: InstrumentControllerOptions)
         && objects <= objectCapacity,
       update(input, current, hidden, stage, kinds, changed, guard) {
         // The camera: `D` from the scene, its field of view mapping the face plane one CSS px to one CSS px.
-        const stageKey = `${stage.width},${stage.height},${current.camera.distance}`;
-        if (stageKey !== lastStage) {
-          const D = current.camera.distance;
+        const D = current.camera.distance;
+        if (stage.width !== lastStageWidth || stage.height !== lastStageHeight || D !== lastDistance) {
           camera.position.set(0, 0, -D);
           // Near enough for any part up to 0.95 D tall (taller ones cannot stay in their box); reverse-Z keeps the precision.
           camera.nearPlane = D / 20; camera.farPlane = D * 2;
           camera.fov = 2 * Math.atan(stage.height / 2 / D);
-          lastStage = stageKey;
+          lastStageWidth = stage.width; lastStageHeight = stage.height; lastDistance = D;
         }
         const m = similarity(input.matrix)!;
         // Canvas (x right, y down, z up) to Lite's world (y up, +z away), times the layer's similarity (z scaled alike).
-        const world = new Float64Array([m.a, -m.b, 0, 0, m.c, -m.d, 0, 0, 0, 0, -m.scale, 0, m.e - stage.width / 2, stage.height / 2 - m.f, 0, 1]);
-        const det = m.a * m.d - m.b * m.c;
-        // Inverse similarity rows (canvas → layer px), the frame (dpr, opacity) and the clip, shared by the shader materials.
-        const inverse = [m.d / det, -m.c / det, (m.c * m.f - m.d * m.e) / det, 0, -m.b / det, m.a / det, (m.b * m.e - m.a * m.f) / det, 0];
-        const content = input.content;
-        const grid = [content.pixelWidth / Math.max(1, content.width), content.pixelHeight / Math.max(1, content.height)];
-        for (const material of materials) {
-          setShaderUniform(material, "inverseX", inverse.slice(0, 4));
-          setShaderUniform(material, "inverseY", inverse.slice(4, 8));
-          setShaderUniform(material, "frame", [stage.dpr, input.opacity, grid[0]!, grid[1]!]);
-          setShaderUniform(material, "clip", [input.clip.x, input.clip.y, input.clip.width, input.clip.height]);
-          setShaderUniform(material, "captured", [content.pixelWidth, content.pixelHeight, current.interior.max, 0]);
-          setShaderUniform(material, "placement", [stage.width / 2, stage.height / 2, m.scale, current.camera.distance]);
+        world[0] = m.a; world[1] = -m.b; world[4] = m.c; world[5] = -m.d; world[10] = -m.scale;
+        world[12] = m.e - stage.width / 2; world[13] = stage.height / 2 - m.f;
+        // The shader materials share their uniforms, which change only with what they are computed from: they are written
+        // when one of those inputs changed (#275), as the composite's are.
+        const content = input.content, clip = input.clip;
+        uniformInputs[0] = m.a; uniformInputs[1] = m.b; uniformInputs[2] = m.c; uniformInputs[3] = m.d; uniformInputs[4] = m.e; uniformInputs[5] = m.f;
+        uniformInputs[6] = m.scale; uniformInputs[7] = stage.width; uniformInputs[8] = stage.height; uniformInputs[9] = stage.dpr; uniformInputs[10] = input.opacity;
+        uniformInputs[11] = clip.x; uniformInputs[12] = clip.y; uniformInputs[13] = clip.width; uniformInputs[14] = clip.height;
+        uniformInputs[15] = content.pixelWidth; uniformInputs[16] = content.pixelHeight; uniformInputs[17] = content.width; uniformInputs[18] = content.height;
+        uniformInputs[19] = current.interior.max; uniformInputs[20] = D;
+        if (!sameValues(uniformInputs, lastUniformInputs)) {
+          lastUniformInputs.set(uniformInputs);
+          const det = m.a * m.d - m.b * m.c;
+          // Inverse similarity rows (canvas → layer px), the frame (dpr, opacity, capture grid), the clip, the capture and the placement.
+          put(uniform.inverseX, m.d / det, -m.c / det, (m.c * m.f - m.d * m.e) / det, 0);
+          put(uniform.inverseY, -m.b / det, m.a / det, (m.b * m.e - m.a * m.f) / det, 0);
+          put(uniform.frame, stage.dpr, input.opacity, content.pixelWidth / Math.max(1, content.width), content.pixelHeight / Math.max(1, content.height));
+          put(uniform.clip, clip.x, clip.y, clip.width, clip.height);
+          put(uniform.captured, content.pixelWidth, content.pixelHeight, current.interior.max, 0);
+          put(uniform.placement, stage.width / 2, stage.height / 2, m.scale, D);
+          for (const material of materials) {
+            setShaderUniform(material, "inverseX", uniform.inverseX);
+            setShaderUniform(material, "inverseY", uniform.inverseY);
+            setShaderUniform(material, "frame", uniform.frame);
+            setShaderUniform(material, "clip", uniform.clip);
+            setShaderUniform(material, "captured", uniform.captured);
+            setShaderUniform(material, "placement", uniform.placement);
+          }
         }
         if (boundTexture !== input.texture) {
           for (const material of captured) setShaderTexture(material, "capture", input.texture as never);
           boundTexture = input.texture;
         }
         const L = layerLight(current);
-        setShaderUniform(shade, "light", [L[0] / L[2], L[1] / L[2], current.shadow.strength, 0]);
+        setShaderUniform(shade, "light", put(uniform.light, L[0] / L[2], L[1] / L[2], current.shadow.strength, 0));
         // Lite records opaque draws in a bundle: visibility goes through `setMeshVisible`, which re-records it. The parts
         // always draw into the target; the composite applies the opacity (decision 6 of item 3).
         setMeshVisible(quad, input.opacity > 0);
         // What moved since the last frame: everything when the geometry, the step-downs or the layer's placement did,
         // otherwise the objects whose `t` changed (poses), so a frame of poses rewrites only what it poses.
-        const worldKey = `${m.a},${m.b},${m.c},${m.d},${m.e},${m.f},${stage.width},${stage.height}`;
-        const hiddenKey = [...hidden].join(",");
-        const all = changed || worldKey !== lastWorld || hiddenKey !== lastHidden;
-        lastWorld = worldKey; lastHidden = hiddenKey;
-        const moved = new Uint8Array(current.objects.length);
+        worldInputs[0] = m.a; worldInputs[1] = m.b; worldInputs[2] = m.c; worldInputs[3] = m.d; worldInputs[4] = m.e; worldInputs[5] = m.f;
+        worldInputs[6] = stage.width; worldInputs[7] = stage.height;
+        const all = changed || !sameValues(worldInputs, lastWorldInputs) || !lastHidden || !sameMembers(hidden, lastHidden);
+        lastWorldInputs.set(worldInputs);
+        // The caller hands a set of its own each frame and never changes it, so it is kept as it is.
+        lastHidden = hidden;
+        const objectCount = current.objects.length;
+        const moved = objectCount <= movedScratch.length ? movedScratch.fill(0, 0, objectCount) : new Uint8Array(objectCount);
         current.objects.forEach((object, index) => {
           const t = object.t ?? 0;
           if (all || lastT[index] !== t) { moved[index] = 1; lastT[index] = t; }
@@ -868,7 +901,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
               target.fill(0); entry.boxes.fill(Number.NaN, index * 6, index * 6 + 6);
               return;
             }
-            const entryObject = current.objects[object]!, placement = multiply(world, partMatrix(entryObject.parts[part]!, entryObject.t ?? 0));
+            const entryObject = current.objects[object]!, placement = multiply(world, partMatrix(entryObject.parts[part]!, entryObject.t ?? 0), product);
             for (let k = 0; k < 16; k++) target[k] = placement[k]!;
             if (!entry.cap && !entry.glass) placedBox(placement, entry.local.low, entry.local.high, entry.boxes.subarray(index * 6, index * 6 + 6));
 
@@ -945,7 +978,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
             left = Math.min(left, x - reach); top = Math.min(top, y - reach); right = Math.max(right, x + w + reach); bottom = Math.max(bottom, y + h + reach);
             casterData.set([x + w / 2, y + h / 2, w / 2, h / 2, caster.radius, caster.height, 0, 0], (index * INSTRUMENT_CASTERS_PER_OBJECT + at) * 8);
           });
-          const box = multiply(world, new Float64Array([(right - left) / 2, 0, 0, 0, 0, (bottom - top) / 2, 0, 0, 0, 0, 1, 0, (left + right) / 2, (top + bottom) / 2, 0, 1]));
+          const box = multiply(world, boxOperand((right - left) / 2, (bottom - top) / 2, (left + right) / 2, (top + bottom) / 2), product);
           for (let k = 0; k < 16; k++) quads[index * 16 + k] = box[k]!;
           reaches.set([left, top, right, bottom], index * 4);
         });
@@ -961,7 +994,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
             const { rect: [x, y, w, h], radius = 0 } = object.bounds ?? { rect: object.rect, radius: 0 };
             boxData.set([x + w / 2, y + h / 2, w / 2, h / 2, radius, 0, 0, 0], index * 8);
             // One px wider than the box on every side, so the fragment, not the raster, decides its edge.
-            const box = multiply(world, new Float64Array([w / 2 + 1, 0, 0, 0, 0, h / 2 + 1, 0, 0, 0, 0, 1, 0, x + w / 2, y + h / 2, 0, 1]));
+            const box = multiply(world, boxOperand(w / 2 + 1, h / 2 + 1, x + w / 2, y + h / 2), product);
             for (let k = 0; k < 16; k++) plateMatrices[index * 16 + k] = box[k]!;
           });
           flushThinInstances(plates);
@@ -970,10 +1003,12 @@ export function createInstrumentController(options: InstrumentControllerOptions)
         // The composite's rectangle, the opacity and what it reads this frame. It is the layer's box as it is now (`input.extent`) plus
         // one px, whatever the scene was built for: every part pixel, including those of a scene held to an older, larger box (#156), is
         // drawn inside it, so a stale scene never covers what lies outside the layer.
-        const rect = compositeRect(m, input.extent, stage) ?? [0, 0, 0, 0];
-        const next = [...rect, stage.width, stage.height, stage.dpr, 0, input.opacity, blooming ? 1 : 0, capsTarget ? 1 : 0, 0];
-        const nextKey = next.join(",");
-        if (nextKey !== compositeKey) { compositeData.set(next); setEffectUniforms(composite, compositeData); compositeKey = nextKey; }
+        const rect = compositeRect(m, input.extent, stage);
+        const next = compositeNext;
+        next[0] = rect?.[0] ?? 0; next[1] = rect?.[1] ?? 0; next[2] = rect?.[2] ?? 0; next[3] = rect?.[3] ?? 0;
+        next[4] = stage.width; next[5] = stage.height; next[6] = stage.dpr; next[7] = 0;
+        next[8] = input.opacity; next[9] = blooming ? 1 : 0; next[10] = capsTarget ? 1 : 0; next[11] = 0;
+        if (!sameValues(next, lastComposite)) { lastComposite.set(next); compositeData.set(next); setEffectUniforms(composite, compositeData); }
         // The guard: inside each protected rect (or each cell of a protected box), the objects whose shadows reach it
         // share its shadow cap (`shadowScales`, `emitters.ts`).
         const feather = current.feather ?? DEFAULT_FEATHER, strength = current.shadow.strength;
@@ -1025,8 +1060,8 @@ export function createInstrumentController(options: InstrumentControllerOptions)
             } else {
               try {
                 if (options.testHook?.failProbeRefresh?.(state.id)) throw new Error("the test hook fails the probe refresh");
-                held.probe.refresh({ capture: input.texture.texture as GPUTexture, inverse: [inverse.slice(0, 4), inverse.slice(4, 8)],
-                  stage: { halfWidth: stage.width / 2, halfHeight: stage.height / 2, gridX: grid[0]!, gridY: grid[1]! }, content: { width: content.pixelWidth, height: content.pixelHeight } });
+                held.probe.refresh({ capture: input.texture.texture as GPUTexture, inverse: [[...uniform.inverseX], [...uniform.inverseY]],
+                  stage: { halfWidth: stage.width / 2, halfHeight: stage.height / 2, gridX: uniform.frame[2]!, gridY: uniform.frame[3]! }, content: { width: content.pixelWidth, height: content.pixelHeight } });
                 held.texture = input.texture; held.revision = input.revision; held.key = probeStamp; held.lastAt = now;
                 if (held.timer !== undefined) { clearTimeout(held.timer); held.timer = undefined; }
               } catch (error) {
@@ -1260,16 +1295,9 @@ export function createInstrumentController(options: InstrumentControllerOptions)
       if (state.failed && state.failed.size !== size) state.failed = undefined;
       // Whole-layer step-downs, in the order of the note's ladder.
       let whole: SteppedDown[] | undefined, status: Status = "stepped-down";
-      if (orderUnavailable) whole = all(scene, "order-unavailable", orderUnavailable);
-      else if (!matrix) whole = all(scene, "transform", "the layer's matrix is not a similarity (rotation, uniform scale and translation)");
-      else if (parts > INSTRUMENT_PARTS_PER_LAYER) whole = all(scene, "budget", `${parts} parts in the layer, above ${INSTRUMENT_PARTS_PER_LAYER}`);
-      else if (state.materialCount > INSTRUMENT_MATERIALS) {
-        // The face binds 16 too: past that its own primitives are drawn in the first 16 face materials (the layer is stepped down already).
-        const faceCount = faceMaterialCount(scene);
-        whole = all(scene, "budget", `${state.materialCount} materials in the layer, above ${INSTRUMENT_MATERIALS}${faceCount > INSTRUMENT_MATERIALS ? `; ${faceCount} face materials, above ${INSTRUMENT_MATERIALS}` : ""}`);
-      }
-      else if (kinds.length > INSTRUMENT_KINDS_CEILING) whole = all(scene, "budget", `${kinds.length} part kinds in the layer, above ${INSTRUMENT_KINDS_CEILING}`);
-      else if (stageParts + parts > INSTRUMENT_PARTS_PER_STAGE) whole = all(scene, "budget", `${stageParts + parts} parts on the stage, above ${INSTRUMENT_PARTS_PER_STAGE}`);
+      const budget = layerBudget({ orderUnavailable, similarity: !!matrix, parts, materials: state.materialCount, faceMaterials: () => faceMaterialCount(scene),
+        kinds: kinds.length, stageParts });
+      if (budget) whole = all(scene, budget.reason, budget.detail);
       else if (state.failed?.structure === structure) { whole = all(scene, state.failed.post ? "post" : "compile", state.failed.reason); status = "failed"; }
       // A different structure needs a new scene; the old one is taken off at once so no frame shows stale parts.
       if (!whole && (!state.pass || state.structure !== structure || !state.pass.capacityOk(kindMap, scene.objects.length))) {
@@ -1329,10 +1357,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
           const shape = scene.profiles[part.profile]!;
           return sum + (shape.type === "mesh" && partDrawn(object, partIndex, scene.profiles) ? profileGeometry(shape).indices.length / 3 : 0);
         }, 0)));
-        let total = triangles.reduce((sum, value) => sum + value, 0);
-        for (let index = scene.objects.length - 1; index >= 0 && total > INSTRUMENT_CUSTOM_TRIANGLES_PER_LAYER; index--) {
-          if (!triangles[index]) continue;
-          total -= triangles[index]!;
+        for (const index of triangleBudget(triangles, INSTRUMENT_CUSTOM_TRIANGLES_PER_LAYER)) {
           stepped.push(index);
           steppedDown.push({ object: scene.objects[index]!.id, reason: "budget", detail: `${triangles[index]} custom triangles; the layer's custom parts are limited to ${INSTRUMENT_CUSTOM_TRIANGLES_PER_LAYER}` });
         }
@@ -1662,6 +1687,22 @@ ${localWGSL}
 }`;
 /** The composite's uniform: the rectangle (CSS px), (canvas width, height, dpr, ·), (opacity, bloom, caps, ·). */
 const COMPOSITE_VEC4S = 3;
+/** Writes four values into `target` and returns it (a uniform scratch, #275). */
+function put(target: number[], x: number, y: number, z: number, w: number) {
+  target[0] = x; target[1] = y; target[2] = z; target[3] = w;
+  return target;
+}
+/** Whether two arrays of the same length hold the same values (`NaN` never equals, so a `NaN`-filled `last` always differs). */
+function sameValues(next: Float64Array, last: Float64Array) {
+  for (let index = 0; index < next.length; index++) if (next[index] !== last[index]) return false;
+  return true;
+}
+/** Whether two sets hold the same members. */
+function sameMembers(a: ReadonlySet<number>, b: ReadonlySet<number>) {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}
 // The composite (decisions 3, 5 and 6 of item 3), over the layer's rectangle: `α · [caps + (1 − caps.a) · (parts + halo) · mask]`,
 // the halo `max(bloom − source, 0)`, premultiplied. Every input is read at its own texel: the targets are the canvas's size.
 const compositeWGSL = {

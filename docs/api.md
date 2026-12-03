@@ -31,7 +31,7 @@ or integrates the compiler with the worker backend.
 | `@underglass/react/experimental-worker/thread` | `startWorkerCompositor(self)` for an application-owned module worker. React, DOM/layout and native capture remain main-thread. |
 | `@underglass/core` | The framework-neutral runtime for framework adapters and plain-DOM applications: `CanvasRuntime`, `compileStyle` (typed `Layout`/`Appearance` to a `CompiledStyle` of complete string values), `affine`/`pivot`, plus every helper and type `@underglass/react` re-exports. Imports no UI framework. |
 | `@underglass/vue` | The Vue 3 adapter (`vue@^3.5` peer): `mountCanvasApp(options, RootComponent, rootProps?)`, `Surface`, `Box`, `NativeScroll`, `NativeOverlay`, `Presence` (emits `complete`), `useSurfaceRef`, `useGPUHost`, `useNativeOverlayHost`, plus the same core helpers and types `@underglass/react` re-exports, except `canvasHostsMarkup` (prerendering is React-only). It has no `GPUHost`, `prerenderCanvasApp` or `strict` option, takes `configure(app)` instead, and exports a `SurfaceRef` type instead of props interfaces; `tests/unit/adapter-exports.unit.test.mjs` lists these differences. See the [frameworks guide](guide/frameworks.md). |
-| `@underglass/core/build`, `/experimental-worker`, `/experimental-worker/thread` | Framework-neutral originals of the React package's `/build` and `/experimental-worker/thread` entries, and the worker protocol and capture primitives the React worker controller builds on. |
+| `@underglass/core/build`, `/experimental-worker`, `/experimental-worker/thread` | Framework-neutral originals of the React package's `/build` and `/experimental-worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
 
 Compiled and worker runtime routes consume prebuilt shaders; the default
 noncompiled route still generates WGSL internally. Device-specific pipeline
@@ -173,15 +173,21 @@ fences or confirmed loss. Initial `enable()` remains explicit by default.
 
 ## Membership updates and the admission policy
 
-The option `admissionPolicy: "automatic"` is compatibility-only: it behaves like
-`"explicit"`. It remains source-compatible, but no structural DOM
-retirement/readmission loop runs. Both policies preserve GPU after supported
-updates; neither enables it at startup or retries factual errors.
+GPU admission is always explicit: `enable()` starts it, and only a new `enable()` reenters after a diagnosed
+fallback. Supported updates keep GPU; nothing enables it at startup or retries a factual error.
+
+`state().admission` reports the intent: `"enabled"` after `enable()`, `"blocked"` once admission is refused or a
+diagnosed fallback leaves GPU (with the reason in `state().admission.reason`), and `"disabled"` after `disable()` or
+`dispose()`.
+
+The option `admissionPolicy: "automatic"` is **deprecated**. It is still accepted and behaves exactly like
+`"explicit"`, the default, so omit the option. `state().admission.pending` (always `false`), `state().admission.attempts`
+(always `0`) and `state().runtimeResources.readmissionFrames` (always `0`) are deprecated with it; admission attempts
+are counted in `state().metrics.admission.attempts`.
 
 ```tsx
 const controller = mountCanvasApp({
   outputCanvas, ordinaryHost, overlayHost, onStatusChange,
-  admissionPolicy: "automatic", // compatibility-only; same as "explicit"
 }, <App />);
 await controller.enable();
 // Supported membership/order/origin/size/frame/DPR updates stay in this renderer.
@@ -203,8 +209,7 @@ not CSS-sized downsampling; allocation growth prepares a successor.
 `metrics.policyPasses` and `metrics.ownershipChecks` count the presentation policy's passes and the owned-animation
 source checks ([below](#policy-checks-per-frame)); `metrics.deferredStructure` and `metrics.heldDraws` count the
 detached or zero-sized layers held for the frame boundary and the draws withheld meanwhile ([below](#transient-structure)).
-Compatibility admission/readmission counters remain, but automatic attempts
-and retry frames stay zero. Visibility pauses scheduling, reduced motion uses
+Visibility pauses scheduling, reduced motion uses
 its canonical endpoint/identity contract and forced colors refreshes native
 content without revoking healthy ownership. Explicit disable/dispose, factual
 unsupported native/effect boundaries and GPU errors diagnose useful DOM.
@@ -1258,7 +1263,7 @@ Changes made before releases were versioned with Changesets; since then, each pa
 - **Stylesheet scan:** `!important` pre-scan skips uninspectable sheets/rules instead of throwing.
 - **Admission:** probe sits in the visible part of the output canvas; fully offscreen is still refused.
 - **Status:** new `onStatusChange(status: CanvasStatus)`; `onStatus` (JSON string) is optional and kept for compatibility.
-- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is compatibility-only (same as `"explicit"`).
+- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is deprecated (same as `"explicit"`, #269).
 - **Unchanged:** `playback.release()` without options returns the shared surface to DOM (see 2026-10-14 for `{ freeze: true }`).
 - **CSS compiler:** numeric easing comparison, selector-boundary overlap check,
   shorthand resets longhands, whole-token CSS-wide keyword guards, `-webkit-`
