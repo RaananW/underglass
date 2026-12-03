@@ -12,9 +12,11 @@ lives in `@underglass/core/experimental-worker`. The React package builds
 `WorkerSurface` and `mountWorkerCanvasApp` on it and re-exports it; no other
 adapter has a worker mount yet.
 
-Chrome Canary with HTML-in-Canvas enabled is required:
-`--enable-blink-features=CanvasDrawElement,ElementCanvasTransform`
-and `--enable-experimental-web-platform-features`. Functional admission checks
+The worker needs HTML-in-Canvas, including a transferable `ElementImage`, which
+Chrome and Edge ship without flags from version 157 (an `ElementImage` captured
+unflagged in Chrome 158.0.8127.88 and Canary 161.0.8197.0 transferred to a worker on
+2026-12-03); older builds need the flags in
+[Getting started](guide/getting-started.md#requirements). Functional admission checks
 owning capture/upload/output pixels and original native hit geometry; method
 presence alone is insufficient. Current automated proof uses installed
 Chrome157.0.8100.0, revision

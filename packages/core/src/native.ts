@@ -1,5 +1,5 @@
 /**
- * Typed views of the experimental HTML-in-Canvas canvas API (`DrawableCanvas`, `DrawableContext`,
+ * Typed views of the HTML-in-Canvas canvas API (`DrawableCanvas`, `DrawableContext`,
  * `DrawableQueue`), feature checks, geometry validation and paint waiting. The runtime and renderer
  * use these helpers so the rest of the code does not call the untyped native methods directly.
  */
