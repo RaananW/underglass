@@ -7,7 +7,7 @@
  * motion, declarative transitions, animation ownership and decorative effects.
  */
 import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Projective, type Transform, type TransformOrigin } from "./affine.js";
-import { createSurfaceRenderer, type SurfaceRendererOptions } from "./renderer.js";
+import { createSurfaceRenderer, type FrameSize, type SurfaceRendererOptions } from "./renderer.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
 import { CONTAINER_STYLE } from "./hosts.js";
@@ -149,7 +149,7 @@ interface RunningTransition {
  */
 /** What one draw measured (see `CanvasRuntime.drawGeometry`). */
 interface DrawGeometry {
-  size?: { width: number; height: number; dpr: number };
+  size?: FrameSize;
   matrices: Map<LayerDefinition, { transform: Transform; origin: TransformOrigin | undefined; value: Affine | Projective; dom?: DOMMatrix }>;
   clips: Map<LayerDefinition, Array<{ matrix: DOMMatrixReadOnly; value?: ViewportRect; error?: unknown; failed: boolean }>>;
 }
@@ -200,6 +200,11 @@ export class CanvasRuntime {
   private membershipCommitPending = false;
   /** `sizeSignature()` last reconciled by the renderer; an unchanged signature only needs a redraw. */
   private admittedSize = "";
+  /**
+   * The output canvas's `devicePixelContentBoxSize` and the CSS content box and DPR it was reported with, from the
+   * `resize` observer; undefined while the canvas is hidden or the browser lacks that box. `size()` sizes the bitmap by it.
+   */
+  private devicePixels: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } | undefined;
   // Admission intent reported by `state().admission`: `enabled` after `enable()`, `blocked` once admission is refused or a
   // diagnosed fallback leaves GPU (only a new `enable()` reenters), `disabled` after `disable()`/`dispose()`. This is the
   // one record of intent; the renderer only counts cancellations. `admissionEpoch` lets `enable()` ignore a result that a
@@ -319,7 +324,9 @@ export class CanvasRuntime {
       this.checkPolicy();
     });
     // Observes the frame, every layer, the layers' ancestors up to the root and the output canvas's ancestors.
-    this.resize = new ResizeObserver(() => this.inRendering(() => {
+    // Observes the output canvas's device-pixel content box too, in the same callback, so a resize reconciles once with it.
+    this.resize = new ResizeObserver(entries => this.inRendering(() => {
+      this.recordDevicePixels(entries);
       if (this.stopped || !this.core) return;
       this.invalidatePolicy();
       // A non-default origin is a fraction of the layer size; ordinary DOM bakes it
@@ -394,6 +401,8 @@ export class CanvasRuntime {
     this.mutation.observe(this.core.container, { subtree: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true, childList: true });
     // The hosts' shared parent is the frame whose client size is the output size (see `size()`).
     this.resize.observe(options.ordinaryHost.parentElement!);
+    // A browser without the device-pixel box (Safari) keeps the bitmap rounded from the frame size.
+    try { this.resize.observe(options.outputCanvas, { box: "device-pixel-content-box" }); } catch { /* see `size()` */ }
     for (const layer of this.registry.values()) this.resize.observe(layer.element);
     // Hiding pauses scheduling and motion without revoking GPU; showing resumes it and refreshes captures.
     this.listen(document, "visibilitychange", () => {
@@ -546,14 +555,40 @@ export class CanvasRuntime {
   private forgetDrawGeometry() {
     if (this.drawGeometry) this.drawGeometry = { matrices: new Map(), clips: new Map() };
   }
-  /** Output frame size in CSS pixels plus the current DPR; the frame is the hosts' shared parent. Read once per draw. */
+  /**
+   * Output frame size in CSS pixels plus the current DPR, and the output bitmap size in device pixels; the frame is the
+   * hosts' shared parent. Read once per draw. The bitmap is the canvas's `devicePixelContentBoxSize`, so the browser
+   * presents it without scaling, while that box was reported for this DPR and a CSS box within a pixel of the frame's
+   * (it arrives with the resize itself, before paint). Otherwise, as on a hidden canvas or a browser without that box,
+   * it is the frame size times DPR, rounded: at a fractional DPR that can be a device pixel off, which the browser
+   * stretches to fit.
+   */
   private size() {
     const kept = this.drawGeometry?.size;
     if (kept) return kept;
     const frame = this.options.ordinaryHost.parentElement!;
-    const size = { width: frame.clientWidth, height: frame.clientHeight, dpr: window.devicePixelRatio };
+    const width = frame.clientWidth, height = frame.clientHeight, dpr = window.devicePixelRatio, device = this.devicePixels;
+    // A box more than a device pixel off its CSS size times DPR is not the canvas's device pixels: emulated DPR
+    // (DevTools, Playwright `deviceScaleFactor`) reports the CSS size there in the tested build.
+    const exact = !!device && device.dpr === dpr && Math.abs(device.cssWidth - width) < 1 && Math.abs(device.cssHeight - height) < 1
+      && Math.abs(device.width - device.cssWidth * dpr) <= 1 && Math.abs(device.height - device.cssHeight * dpr) <= 1;
+    const size = { width, height, dpr,
+      bitmapWidth: exact ? device.width : Math.round(width * dpr), bitmapHeight: exact ? device.height : Math.round(height * dpr) };
     if (this.drawGeometry) this.drawGeometry.size = size;
     return size;
+  }
+  /** Records the output canvas's device-pixel content box from a `resize` observation (see `size()`). */
+  private recordDevicePixels(entries: ResizeObserverEntry[]) {
+    const canvas = this.options.outputCanvas;
+    const entry = entries.find(candidate => candidate.target === canvas);
+    if (!entry) return;
+    const device = entry.devicePixelContentBoxSize?.[0], css = entry.contentBoxSize?.[0];
+    if (!device || !css || !device.inlineSize || !device.blockSize) { this.devicePixels = undefined; return; }
+    // The boxes are logical: in a vertical writing mode the inline size is the height.
+    const vertical = !getComputedStyle(canvas).writingMode.startsWith("horizontal");
+    this.devicePixels = vertical
+      ? { width: device.blockSize, height: device.inlineSize, cssWidth: css.blockSize, cssHeight: css.inlineSize, dpr: window.devicePixelRatio }
+      : { width: device.inlineSize, height: device.blockSize, cssWidth: css.inlineSize, cssHeight: css.blockSize, dpr: window.devicePixelRatio };
   }
   /**
    * Everything that requires a full renderer reconcile (new capture extents or passes) rather than a redraw:

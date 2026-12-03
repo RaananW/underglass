@@ -7,7 +7,7 @@ Historical paths in accepted records below identify their original layouts;
 they are not rewritten or requalified by this migration.
 
 **Showcase preparation:** the separate private `examples/showcase` React gallery
-uses public Underglass examples, default DOM and explicit experimental GPU admission.
+uses public Underglass examples, default DOM and explicit GPU admission.
 [Pages preparation](showcase.md) is not hosted deployment, production,
 accessibility, licensing or publication qualification; all existing gates below
 retain their scope.
@@ -50,7 +50,7 @@ different from currently failing supported code.
 
 | ID | Current disposition and evidence | Closure boundary |
 | --- | --- | --- |
-| REL-001 | **Closed 2026-10-20: SCOPE-005, release preparation.** The five library packages (`@underglass/core`, `@underglass/react`, `@underglass/vue`, `@underglass/css-compiler`, `@underglass/ui`) have complete npm metadata, no longer carry `"private": true` and pack to the expected files; [releasing](releasing.md) documents the one-time local first publish (placeholder versions), the trusted-publisher setup and what the first real version is; [distribution](distribution.md) is updated. License: Apache-2.0 (2026-10-14). Release tooling (lockstep Changesets versioning, a CI changeset check, a Release workflow gated on `RELEASES_ENABLED`, the self-hosted GPU runner and an `npm` environment) is in place. | Closed by the release-preparation decision (the first publish was the owner's; performed 2026-10-21, when `0.2.0` of all five packages was published from CI with provenance), not by production qualification. Security review, observability, a demonstrated rollback and agreed correctness, compatibility and performance gates for production use remain unperformed; the packages are experimental. |
+| REL-001 | **Closed 2026-10-20: SCOPE-005, release preparation.** The five library packages (`@underglass/core`, `@underglass/react`, `@underglass/vue`, `@underglass/css-compiler`, `@underglass/ui`) have complete npm metadata, no longer carry `"private": true` and pack to the expected files; [releasing](releasing.md) documents the one-time local first publish (placeholder versions), the trusted-publisher setup and what the first real version is; [distribution](distribution.md) is updated. License: Apache-2.0 (2026-10-14). Release tooling (lockstep Changesets versioning, a CI changeset check, a Release workflow gated on `RELEASES_ENABLED`, the self-hosted GPU runner and an `npm` environment) is in place. | Closed by the release-preparation decision (the first publish was the owner's; performed 2026-10-21, when `0.2.0` of all five packages was published from CI with provenance), not by production qualification. Security review, observability, a demonstrated rollback and agreed correctness, compatibility and performance gates for production use remain unperformed; the packages are 0.x. |
 | FIX-001 | Structural Layer/Replace-ref blank-frame readmission, native editor caret/composition recovery, root/enrolled clipping and unavailable initial admission proof were corrected in [cfa9df73](https://github.com/RaananW/underglass/commit/cfa9df73f98e075de0559a18fe42e9fb75c13a79), independently accepted with limits. Same-root complete publication and fresh owning paint replace healthy structural readmission. | Closed for the measured current-API subset, not physical-display continuity, every CSS layout or universal text fidelity. Historical Phase12 verdicts and four v7 frames remain unchanged. See [architecture](architecture.md#gpu-first-contract) and HIST-001. |
 | FIX-002 | Ordinary document/external axis-aligned scroll projection and native border/padding origin were independently accepted and persisted in [ab598c00](https://github.com/RaananW/underglass/commit/ab598c00c320dec383377b78b29a328a82e26d84). Original focus/locator/editing workflow and pixel/native-hit checks passed. | Not arbitrary transformed ancestors, RTL/zoom/writing modes or future browser qualification. Actual157 replaced owning canvas observed scroll0; nonzero owner-canvas scrolling is inapplicable to that qualified case, not a missing capture feature or simulated success. |
 | FIX-003 | Phase13 selected task workspace and actionable diagnostics are qualified-accepted at `12f13661`. Three-file diagnostic repair: `src/apps/todo/diagnostics.ts`, `tests/todo.test.mjs`, `tests/todo.unit.test.mjs`. Actual offscreen reason containing "explicitly enable again" now reports admission, not lifecycle; explicit disable still reports lifecycle. | Native workflow proof is inherited from the unchanged bounded application checks; fresh repair proof covers classification, actual peer-qualified status/native state/refusal/reentry/disposal, not a rerun of every workflow or 300-frame interval. INT-002 remains a permanent exception. See [task workspace](archive/task-workspace.md). |
@@ -188,9 +188,18 @@ pixels, a native click, no recapture in 120 idle frames), which fails on the pre
 `5d9d970ebc06d1903aa0f4b99ac78655b9922804` (2026-10-30), which defines `getElementImageDefaultSize` in canvas grid
 coordinates; Chromium hotlist 6783002 not readable without sign-in. What is left:
 
-- **The output bitmap is not exactly the canvas's device pixels at these scales.** It is sized from the frame's
-  `clientWidth`, a whole number of CSS pixels, so it can be a device pixel larger or smaller than the canvas's box, and
-  the browser stretches it to fit (by about 0.05%). Sizing it from `devicePixelContentBoxSize` would end that; not done.
+- **The output bitmap is the canvas's device pixels only once the browser reports them.** It used to be sized from the
+  frame's `clientWidth`, a whole number of CSS pixels, so it could be a device pixel larger or smaller than the canvas's
+  box and the browser stretched it to fit (about 0.05%). It is now the canvas's `devicePixelContentBoxSize`, from the
+  runtime's resize observer (2026-12-03). Until that is reported (a canvas still hidden, a DPR just changed), in a
+  browser without that box, and under emulated DPR, where the tested build reports the CSS size as the device-pixel box
+  and the runtime therefore ignores it, the bitmap is still the rounded size. Covered by the real-DPR cases of
+  `core-fractional-dpr.test.mjs` (`--force-device-scale-factor` 1.25, 1.5 and 1.75, a frame inset by a fraction of a
+  pixel and then moved on the GPU), which fail on the previous core; headful in Canary 161.0.8197.0 at 1.25, 1.5 and
+  1.75 in 1281 and 1366 px windows with and without a 0.4 px inset, all 12 exact on the GPU with fresh pixels, a native
+  click and no idle recapture, where rounding was off in 6 (two of them plain 175% windows). Scrolling and moving the
+  frame by fractions of a pixel did not resize the bitmap. The shader still converts output pixels to CSS pixels by the
+  DPR rather than by the bitmap-to-CSS ratio, which is at most half a device pixel at the far edge.
 - **Layers are unaffected but take one extra paint.** A layer's first texture is sized by the DPR too; a paint that
   finds the browser's image a pixel larger prepares a new one and draws on the next paint, as before this change.
 

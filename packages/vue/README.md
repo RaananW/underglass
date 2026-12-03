@@ -1,8 +1,7 @@
-# Underglass for Vue (experimental)
+# Underglass for Vue
 
 `@underglass/vue` is the Vue 3 adapter of Underglass, over the framework-neutral
-`@underglass/core` runtime, with a `vue@^3.5` peer. It is experimental and
-not release-qualified for production.
+`@underglass/core` runtime, with a `vue@^3.5` peer. The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
 Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
 

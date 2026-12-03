@@ -1,7 +1,7 @@
 /**
  * Library build for `@underglass/core` (`npm run build` in this package, followed by `tsc` for
  * declarations). The main build emits the root entry `dist/library/index.js`; a plugin then runs
- * separate Vite library builds for the other package exports (`build`, `experimental-worker` and
+ * separate Vite library builds for the other package exports (`build`, `worker` and
  * `worker-thread`) into the same directory, so each entry is its own ES module file.
  */
 import { build, defineConfig } from "vite";
@@ -25,7 +25,7 @@ export default defineConfig({
           lib: { entry: `${import.meta.dirname}/src/build.ts`, formats: ["es"], fileName: "build" },
         },
       });
-      for (const [name, source] of [["experimental-worker", "experimental-worker.ts"], ["worker-thread", "worker-thread.ts"]] as const) {
+      for (const [name, source] of [["worker", "worker.ts"], ["worker-thread", "worker-thread.ts"]] as const) {
         await build({
           configFile: false, root: import.meta.dirname, publicDir: false, logLevel: "warn",
           build: {

@@ -48,7 +48,7 @@ applyHead(pageExample());
 /** True for a click the browser should handle itself: another button, or a modifier that opens a new tab or window. */
 const ownClick = (event: MouseEvent) => event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 // A visitor who presses **Use ordinary DOM** keeps ordinary DOM in this tab: the page then doesn't turn GPU mode on
-// by itself, even after a reload. **Enable experimental GPU** clears the choice. Blocked storage just forgets it.
+// by itself, even after a reload. **GPU** clears the choice. Blocked storage just forgets it.
 const domChoiceKey = "underglass-showcase-dom";
 function prefersDom() {
   try { return sessionStorage.getItem(domChoiceKey) === "1"; } catch { return false; }
@@ -342,7 +342,7 @@ function Studio({ opening }: { opening: ExampleId }) {
           <a href={pageURL(next.id)} aria-label={`Next example: ${next.title}`} title={`Next: ${next.title}`} onClick={event => follow(event, next.id)}><span aria-hidden="true">&#8250;</span></a>
         </span>
         <div className="mode-switch" role="group" aria-label="Presentation">
-          <button type="button" aria-pressed={gpu} aria-describedby="gpu-requirement" title="Draw the stage on the GPU (experimental)"
+          <button type="button" aria-pressed={gpu} aria-describedby="gpu-requirement" title="Draw the stage on the GPU"
             disabled={!usable || !!polyfillRefused} onClick={() => void action("enable")}>GPU</button>
           <button type="button" aria-pressed={!gpu && !disposed} title="Draw the stage as ordinary DOM" disabled={!usable} onClick={() => void action("disable")}>DOM</button>
         </div>

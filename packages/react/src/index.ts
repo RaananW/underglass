@@ -3,7 +3,7 @@
  * `mountCanvasApp` bootstrap, plus the framework-neutral host helpers, enrollment errors, trusted
  * local module adapter and public authoring, motion and effect types re-exported from
  * `@underglass/core`. Anything not re-exported here is internal. Build-time generators (`./build`)
- * and the experimental worker backend (`./experimental-worker`, `./experimental-worker/thread`)
+ * and the worker backend (`./worker`, `./worker/thread`)
  * are separate package entries.
  */
 export { GPUHost, Surface, Box, NativeScroll, NativeOverlay, Presence, useSurfaceRef, useNativeOverlayHost, useGPUHost, mountCanvasApp, prerenderCanvasApp } from "./react.js";

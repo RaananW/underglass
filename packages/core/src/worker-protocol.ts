@@ -1,6 +1,6 @@
 /**
  * Message and validation types shared by the main-thread controller (`worker-controller.ts`) and
- * the worker (`worker-thread.ts`) of the experimental worker compositor (see `docs/worker.md`).
+ * the worker (`worker-thread.ts`) of the worker compositor (see `docs/worker.md`).
  * The controller validates the prebuilt program when it is mounted; the worker validates the program on
  * `init` and each frame, so a malformed message is refused before it reaches the GPU.
  */
@@ -23,7 +23,7 @@ export interface WorkerProgram {
 }
 /** Decorative animation presets the worker can run on a layer. */
 export type WorkerAnimation = "none" | "opacity" | "ripple";
-// The experimental transferable ElementImage is not in TypeScript's Transferable union.
+// The transferable ElementImage (HTML-in-Canvas) is not yet in TypeScript's Transferable union.
 export type WorkerSnapshot = ElementSnapshot & Transferable;
 /**
  * One frame sent to the worker. `uniforms` is the compositor uniform block (4 header floats plus

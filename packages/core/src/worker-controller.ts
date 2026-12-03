@@ -1,5 +1,5 @@
 /**
- * Main-thread side of the experimental worker compositor (see `docs/worker.md`), framework-neutral: layout and native
+ * Main-thread side of the worker compositor (see `docs/worker.md`), framework-neutral: layout and native
  * capture stay on the main thread. The controller captures each enrolled surface as an element snapshot, transfers the
  * snapshots to an application-owned module worker (`worker-thread.ts`) that uploads and composites them on an
  * `OffscreenCanvas`, and keeps native hit geometry fixed on the original elements. Messages are defined in
@@ -79,7 +79,7 @@ export class WorkerCanvasController {
   private canvas: DrawableCanvas | undefined;
   private worker: Worker | undefined;
   private mode: "dom" | "admitting" | "gpu" | "restoring" | "disposed" = "dom";
-  private reason = "Experimental worker backend; explicit enable required";
+  private reason = "Worker backend; explicit enable required";
   private readonly layers = new Map<string, Enrollment>();
   private readonly fixedLayouts = new Map<string, Enrollment["layout"]>();
   private readonly pending = new Map<number, { type: WorkerRequest["type"]; resolve(response: WorkerResponse): void; reject(error: Error): void; timer?: ReturnType<typeof setTimeout> }>();
@@ -556,7 +556,7 @@ export class WorkerCanvasController {
         await waitForPaint(canvas);
         await this.settle();
         if (epoch !== this.epoch || this.mode !== "admitting") throw new Error("Worker admission interrupted");
-        this.mode = "gpu"; this.reason = "Experimental worker GPU; fixed native geometry; decorative animation only";
+        this.mode = "gpu"; this.reason = "Worker GPU; fixed native geometry; decorative animation only";
         this.clock(); this.status();
       } catch (error) {
         this.reason = `Worker admission refused: ${String(error)}`;

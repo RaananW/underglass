@@ -2,7 +2,7 @@
  * Typed authoring styles for layers and boxes. `compileStyle` turns the narrow `Layout` and
  * `Appearance` props into an ordinary inline style object, so layout stays browser HTML/CSS layout
  * rather than a custom layout engine. Framework adapters (the React `Surface` and `Box`, the
- * experimental worker surface) bind it as their element's inline style.
+ * worker surface) bind it as their element's inline style.
  * Not to be confused with the opt-in build-time CSS compiler in `packages/css-compiler`.
  */
 

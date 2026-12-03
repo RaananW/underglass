@@ -7,7 +7,7 @@ remain tracked; [archive access, hashes and reproduction](archive/archive-catalo
 This describes the supported **bounded Phase 2/3 runtime plus Phase 4/5
 ownership/module/decorative additions, the bounded Phase 6 matrix and implemented
 Phase7 integration and Phase8 effects independently accepted with explicit limits**, not arbitrary
-React application compatibility. The library packages are experimental and published on npm
+React application compatibility. The library packages are 0.x and published on npm
 ([releasing](releasing.md)). Historical alternatives and evidence are in [feasibility.md](archive/feasibility.md);
 contributor commands are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -18,7 +18,7 @@ The root npm workspace is private tooling (never published), not a second librar
 shared engine, renderer, mount boundary, enrollment, motion, effects, typed
 style compiler, build generators and the worker protocol/thread. It imports no
 UI framework. `packages/react` (`@underglass/react`) is the React adapter:
-it owns the React bindings and the experimental worker's React controller,
+it owns the React bindings and the worker compositor's React controller,
 depends on `@underglass/core` (never bundles it, so every adapter on a page
 shares one core and one engine) and re-exports its public root, build and
 worker-thread entries unchanged. `packages/vue` (`@underglass/vue`) is the Vue 3
@@ -172,7 +172,7 @@ not reinterpret8098/8099 acceptance or establish physical/universal qualificatio
 
 ## Opt-in build-time CSS adapter
 
-**Implemented experimental subset:** `packages/css-compiler` consumes an
+**Implemented subset:** `packages/css-compiler` consumes an
 explicit versioned JSON configuration and produces literal compositor WGSL,
 bindings and matching native-geometry samplers through production Vite and
 bounded webpack adapters. This is separate from the current
@@ -221,7 +221,7 @@ ordinary-CSS and compiled-GPU measurements.
 
 ## Module boundaries
 
-The separate [experimental worker backend](worker.md) transfers owning native
+The separate [worker backend](worker.md) transfers owning native
 snapshots and the associated OffscreenCanvas to a public Lite compositor.
 React, DOM/layout and capture remain on the main thread. Essential/control
 geometry is fixed; asynchronous worker presentation is not an atomic native-hit
@@ -446,7 +446,12 @@ out-of-frame layers; capture rechecks current sizes before transfer. Captured
 pixel budgets and a four-times-budget output-pixel safety limit are explicit,
 and output dimensions respect the configured public device limit.
 
-Output bitmap size is CSS frame size times DPR. Direct native captures use
+Output bitmap size is the output canvas's `devicePixelContentBoxSize`, which the
+runtime's resize observer reports with the resize itself, so the browser presents
+the bitmap without scaling. Until it is reported (a canvas still hidden, a DPR
+just changed) or where the browser lacks that box, it is the CSS frame size times
+DPR, rounded, which at a fractional DPR can be a device pixel off and is
+stretched to fit. A change of that box alone reconciles like a resize. Direct native captures use
 `getElementImageDefaultSize` and omit a downsampling `size` argument. Allocation
 and valid content grid are distinct; resize/DPR reconcile prepared successors
 without healthy DOM recovery. Actual grid metadata is obtained inside native

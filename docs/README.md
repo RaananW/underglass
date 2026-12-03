@@ -22,7 +22,7 @@ Start here if you are using Underglass or writing components for it.
 
 - [API reference](api.md): every export, option and contract.
 - [Effects contract](effects.md): effect validation, time and fallback rules in detail.
-- [Worker compositor](worker.md): the experimental worker path.
+- [Worker compositor](worker.md): the worker path.
 - [Distribution](distribution.md): packing and installing the library.
 - [Showcase](showcase.md): the example gallery and its deployment.
 

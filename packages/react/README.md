@@ -1,9 +1,8 @@
-# Underglass for React (experimental)
+# Underglass for React
 
 `@underglass/react` is the React adapter of Underglass, an ESM library with React 18.3 or
 React 19 peers, over the framework-neutral `@underglass/core` runtime (which owns the GPU
-engine and depends on public Babylon Lite). It is experimental and not release-qualified for
-production.
+engine and depends on public Babylon Lite). The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
 Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
 
@@ -25,12 +24,13 @@ Pass one to `mountCanvasApp` and explicitly call `ownCompiledAnimation` after
 original-element enrollment. Existing runtime CSS/WAAPI APIs remain available
 for noncompiled applications.
 
-The opt-in `@underglass/react/experimental-worker` adapter and
-`@underglass/react/experimental-worker/thread` entry move shared WebGPU
+The opt-in `@underglass/react/worker` adapter and
+`@underglass/react/worker/thread` entry (the former `/experimental-worker` paths
+remain as deprecated aliases) move shared WebGPU
 composition/upload and decorative clocks to an app-owned module worker.
 Generate its literal program with `workerCompositorProgram` from `/build`.
 React/DOM/layout/capture remain on the main thread; essential controls have
-fixed geometry. This is a separate bounded experiment, not a CSS speedup,
+fixed geometry. This is a separate bounded route, not a CSS speedup,
 arbitrary-component worker adapter or replacement for the default runtime.
 
 React retains the original controls and state. GPU admission requires

@@ -16,7 +16,7 @@
       "@underglass/react": ["../../packages/react/src/index.ts"],
       "@underglass/vue": ["../../packages/vue/src/index.ts"],
       "@underglass/core": ["../../packages/core/src/index.ts"],
-      "@underglass/core/experimental-worker": ["../../packages/core/src/experimental-worker.ts"],
+      "@underglass/core/worker": ["../../packages/core/src/worker.ts"],
       "@underglass/ui/tokens": ["../../packages/ui/src/tokens/index.ts"],
       "@underglass/ui/dom": ["../../packages/ui/src/dom/index.ts"],
       "@underglass/ui/gpu": ["../../packages/ui/src/gpu/index.ts"],
