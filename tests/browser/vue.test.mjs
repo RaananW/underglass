@@ -10,8 +10,11 @@ import { test, expect } from "../helpers/current-browser.mjs";
 import { developmentURL } from "../helpers/urls.mjs";
 import { evidenceDirectory } from "../helpers/evidence.mjs";
 import { frameworkContract, frameworkCases } from "../helpers/framework-contract.mjs";
+import { readFileSync } from "node:fs";
 
 const directory = evidenceDirectory("frameworks");
+// The exact Vue the playground pins; a dependency update changes it there, not here.
+const pinnedVue = JSON.parse(readFileSync(new URL("../../examples/playground/package.json", import.meta.url), "utf8")).dependencies.vue;
 for (const dpr of [1, 2]) test(`Vue adapter keeps GPU presentation, fresh pixels and native hits DPR${dpr}`, async ({ browser }) => {
   await frameworkContract(browser, { path: "/vue.html", framework: "vue", dpr, directory });
 });
@@ -24,7 +27,8 @@ test("Vue Surface renders the original drawable section with compiled styles", a
   await page.goto("/vue.html");
   await page.waitForFunction(() => window.frameworkProbe);
   const state = await page.evaluate(() => window.frameworkProbe.state());
-  expect(state.vue).toBe("3.5.45");
+  expect(pinnedVue).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(state.vue).toBe(pinnedVue);
   const panel = await page.locator("#panel").evaluate(node => ({
     tag: node.tagName, drawable: node.getAttribute("drawable"), parent: node.parentElement === window.frameworkProbe.controller.container,
     left: node.style.left, width: node.style.width, origin: node.style.transformOrigin, background: getComputedStyle(node).backgroundColor,
