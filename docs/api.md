@@ -43,8 +43,8 @@ handling, not forced DOM restoration before worker acknowledgement.
 See the [compiler configuration/enrollment/subset guide](../packages/css-compiler/README.md),
 [worker setup/lifecycle guide](worker.md) and
 [measurement limits](archive/verification.md#experimental-worker-compositor).
-Chrome Canary with HTML-in-Canvas enabled is required for GPU operation;
-ordinary DOM remains the initial/fallback presentation.
+GPU operation needs HTML-in-Canvas, which Chrome and Edge ship without flags from
+version 157; ordinary DOM remains the initial/fallback presentation.
 
 ## GPU presentation policy
 

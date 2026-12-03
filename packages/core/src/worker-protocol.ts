@@ -23,7 +23,7 @@ export interface WorkerProgram {
 }
 /** Decorative animation presets the worker can run on a layer. */
 export type WorkerAnimation = "none" | "opacity" | "ripple";
-// The experimental transferable ElementImage is not in TypeScript's Transferable union.
+// The transferable ElementImage (HTML-in-Canvas) is not yet in TypeScript's Transferable union.
 export type WorkerSnapshot = ElementSnapshot & Transferable;
 /**
  * One frame sent to the worker. `uniforms` is the compositor uniform block (4 header floats plus

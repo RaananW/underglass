@@ -811,7 +811,7 @@ not reinterpret8098/8099 acceptance or establish physical/universal qualificatio
 
 | Area | Current bounded evidence | Remaining boundary |
 | --- | --- | --- |
-| Initial native capture, public texture upload, shared GPU composition and affine native hits | Independently qualified actual Canary157 current-API route and bounded React18/19 specimens | Required experimental capture/geometry APIs are not general browser support |
+| Initial native capture, public texture upload, shared GPU composition and affine native hits | Independently qualified actual Canary157 current-API route and bounded React18/19 specimens | The capture/geometry APIs ship in Chrome and Edge 157 and later only; other engines lack them |
 | Content invalidation and numeric GPU motion | Bounded complete publication/current native-hit and settled motion proof accepted | Not every content/layout or a physical-display transaction; genuine live native paints still occur |
 | Layer/ref/membership/layout/DPR updates | Same renderer/root, synchronous current geometry, prepared textures and complete-frame publication accepted at `cfa9df73` | Decoded source frames are not physical refresh proof; arbitrary layouts remain unqualified |
 | Visibility/reduced motion | Current scheduling/cancellation policies | Pause/resume and reduced motion must preserve GPU ownership rather than treat the preference as missing capability |
