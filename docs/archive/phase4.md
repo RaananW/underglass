@@ -1,7 +1,7 @@
 # Strata Phase 4: GPU presentation design
 
 **Status:** accepted (2026-10-16): all five recommendations below, plus an engine-neutral standard for the look
-(the Strata Rendering Model). It turns the [plan's contract changes](plan.md#contract-changes) into
+(the Strata Rendering Model). It turns the [plan's contract changes](../ui-library/plan.md#contract-changes) into
 concrete changes to `@underglass/core`, based on a read of the current effect pipeline, before any core code changes.
 Phases 1 to 3 are done: tokens, CSS, and the 19 Tier A components in React, Vue and Astro, all CSS-presented.
 
@@ -31,7 +31,7 @@ Decision 3 makes Strata's look data, not shader code. That data, and what it mea
 names no engine, shading language or graphics API. Underglass's WGSL is then one implementation of it, and a later
 engine (WebGL, a native renderer, a different WebGPU engine) can be another, judged by the same tests.
 
-The standard is [`rendering-model.md`](rendering-model.md) (version 1, Relief; step 0). It has four parts:
+The standard is [`rendering-model.md`](../ui-library/rendering-model.md) (version 1, Relief; step 0). It has four parts:
 
 1. **The scene format:** a versioned JSON description of one layer, validated by a JSON Schema. It holds:
    - the layer extent;
@@ -80,14 +80,14 @@ correct. Each also gets a headful Canary check, and a changeset for `@underglass
 
 ### 0. The Strata Rendering Model
 
-Before any core change: [`rendering-model.md`](rendering-model.md), the scene JSON Schema, the reference
+Before any core change: [`rendering-model.md`](../ui-library/rendering-model.md), the scene JSON Schema, the reference
 implementation and the conformance suite, with unit tests. Docs and `@underglass/ui/tokens` only, so core is
 untouched. Step 2 then implements it in WGSL and runs the suite against decoded GPU pixels.
 
 Writing it settled one detail of step 1's contrast guard. A per-channel clamp to the captured colour is not enough:
 it lets a glyph brighten while the face around it darkens, which takes some default pairs under 4.5:1. The guard is
 therefore one factor per point, computed from geometry and state and never from the captured colour
-([rendering model 2.9](rendering-model.md#29-the-contrast-guard)). The token validator now checks text and face
+([rendering model 2.9](../ui-library/rendering-model.md#29-the-contrast-guard)). The token validator now checks text and face
 scaled together.
 
 ### 1. Material interaction and a second chain

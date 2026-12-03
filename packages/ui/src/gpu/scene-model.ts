@@ -35,7 +35,7 @@ export interface StrataSceneOptions {
   peaks?: WeakMap<Element, PeakState>;
   /**
    * At the Instrument level, glBs for named parts of the built-in components (`parts: { knobCap }`, the plan's custom slot):
-   * the part is replaced by core's custom part (`docs/ui-library/instrument-phase2.md`, item 5). Absent, every component
+   * the part is replaced by core's custom part (`docs/archive/instrument-phase2.md`, item 5). Absent, every component
    * looks as it always did. While the file loads (and if it fails or does not fit its box) the part is not drawn.
    */
   parts?: { knobCap?: CustomPartSource };

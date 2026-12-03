@@ -1,5 +1,5 @@
 /**
- * Unit tests for emitters (`packages/core/src/emitters.ts`, Rendering Model 2D.4, `docs/ui-library/instrument-phase2.md`
+ * Unit tests for emitters (`packages/core/src/emitters.ts`, Rendering Model 2D.4, `docs/archive/instrument-phase2.md`
  * item 2): the scene fields on every level (version 4 only), the budget (64 per layer, the farthest by reach dropped),
  * the tile masks, the guard's bounds of the relief factor per protected rect, the packed emitter block and the cheap
  * `setEmitters` path (`withEmitters`). Pure data, no browser; `tests/browser/core-emitters.test.mjs` proves the decoded

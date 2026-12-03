@@ -1,6 +1,6 @@
 /**
  * Core's Instrument glass and capture probe on plain DOM (no UI framework), for `tests/browser/core-glass.test.mjs` and a
- * headful look (`docs/ui-library/instrument-phase2.md`, core work item 4). One enrolled panel over a patterned face:
+ * headful look (`docs/archive/instrument-phase2.md`, core work item 4). One enrolled panel over a patterned face:
  * - a **display**: a read-only text `<input>` over stripes, with a glass window over it (its text is the capture, exact);
  * - three **glass lens knobs** (`<input type="range">`) over printed target rings: clear with dispersion, clear without, amber;
  * - a **chrome knob** whose reflection of the page comes from the capture probe;

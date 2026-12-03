@@ -208,8 +208,8 @@ npm run test:browser -- --all
 ```
 
 The probe and prototype suites (`tests/browser/ui-probe-*.test.mjs`, `ui-proto-*.test.mjs`) are the
-evidence behind the UI library's design decisions ([phase0.md](docs/ui-library/phase0.md),
-[instrument-phase0.md](docs/ui-library/instrument-phase0.md)); the core and component suites cover what they
+evidence behind the UI library's design decisions ([phase0.md](docs/archive/phase0.md),
+[instrument-phase0.md](docs/archive/instrument-phase0.md)); the core and component suites cover what they
 proved. They would lengthen an already long run, so `npm run test:browser` and CI skip them. Run
 `npm run test:browser:probes` when you change a probe page or its harness, or name the file
 (`npm run test:browser -- ui-probe-instrument-post.test.mjs`); `--all` runs the regression suite and the probes

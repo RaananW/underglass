@@ -630,7 +630,7 @@ No reusable module destroys a device; only diagnostic fixtures induce loss.
 The installed Lite public scene/sprite/text recovery enablers require each
 registered context kind to have a strategy; its force-loss helper requires
 registration. The shipped declarations and source-map entries are identified
-in [the architecture/public-contract section](../architecture.md#public-gpu-contracts-and-loss-mechanism).
+in [the architecture/public-contract section](verification.md#public-gpu-contracts-and-loss-mechanism).
 There is no public effect-only enabler in this release. Browser observation
 provides DOM recovery without claiming automatic in-engine restoration.
 Explicit reentry admits a fresh engine and regenerates textures/geometry.

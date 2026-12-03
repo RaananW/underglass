@@ -16,7 +16,7 @@ import { resolve } from "node:path";
 const isolated = !!process.env.CANVAS_TEST_DEV_URL;
 
 // Probe and prototype suites (`ui-probe-*`, `ui-proto-*`) are the evidence behind design decisions
-// (docs/ui-library/phase0.md, docs/ui-library/instrument-phase0.md), not regression coverage: the core and
+// (docs/archive/phase0.md, docs/archive/instrument-phase0.md), not regression coverage: the core and
 // component suites cover what they proved, and they would lengthen a regression run that already takes about
 // 1.3 hours. The default run skips them. `CANVAS_BROWSER_PROBES=only` (`npm run test:browser:probes`) runs only them and
 // `CANVAS_BROWSER_PROBES=all` runs everything; naming a probe file on the command line runs it

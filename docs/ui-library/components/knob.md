@@ -27,7 +27,7 @@ the face around it. Labels are printed on the face, never on the cap (design lan
 | Pointer | Engraved line, 2.2 px wide, from 0.28 to 0.86 of the cap's radius | On the cap | Turns through `knob.sweep` (270°) with the value, 0° at the top |
 
 - **Only the pointer turns.** The skirt and the cap keep their boxes at every value, so their faces never change size
-  ([I0.7](../instrument-phase0.md#i07-interaction-and-accessibility), finding 3); the pointer is captured content on
+  ([I0.7](../../archive/instrument-phase0.md#i07-interaction-and-accessibility), finding 3); the pointer is captured content on
   the cap. Every part lies inside the dial, the input's box, at every value.
 - **At the Instrument level** (`data-strata-level="instrument"`) the panel is drawn with core's `instrument` material
   and the knob is the [Instrument object table](../design-language.md#instrument-object-table)'s Knob, built by

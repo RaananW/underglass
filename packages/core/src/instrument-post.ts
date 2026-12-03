@@ -1,6 +1,6 @@
 /**
  * The Instrument post chain's settings and the pure parts of it (Rendering Model 2D.7 and 2D.8,
- * `docs/ui-library/instrument-phase2.md`, core work item 3): the `post` flags and the shadow map a scene resolves to,
+ * `docs/archive/instrument-phase2.md`, core work item 3): the `post` flags and the shadow map a scene resolves to,
  * the map's depth window and its bias in Lite's units, the glow colour a lens draws into the emitter target, the
  * rectangle a layer's composite covers and the world box of one placed part. No Babylon Lite and no DOM:
  * `instrument-pass.ts` builds the chain from these.

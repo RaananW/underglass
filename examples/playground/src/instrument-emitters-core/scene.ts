@@ -1,5 +1,5 @@
 /**
- * Scenes for `instrument-emitters-core.html` (core work item 2, `docs/ui-library/instrument-phase2.md`): each enrolled
+ * Scenes for `instrument-emitters-core.html` (core work item 2, `docs/archive/instrument-phase2.md`): each enrolled
  * panel's real controls at the Relief, Objects or Instrument level, as version 4 scenes with their emitters and
  * protected text rects, for core's `relief`, `objects` and `instrument` materials. Native state drives the light: a
  * checked lamp, the LED and a pressed ring button are emitters; the pointer light is one more, written by the page.

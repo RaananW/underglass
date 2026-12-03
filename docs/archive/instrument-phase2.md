@@ -1,6 +1,6 @@
 # Instrument Phase I2, core work item 1: the `instrument` material
 
-**Status:** design note for [core work item 1](instrument.md#core-work-additive) of the Instrument plan, written
+**Status:** design note for [core work item 1](../ui-library/instrument.md#core-work-additive) of the Instrument plan, written
 before the code (2026-10-17), then implemented in the same PR ([results](#results-canary-15808110-windows-11-rtx-3080)). It
 follows [`phase4-objects.md`](phase4-objects.md) in form. Each decision has a recommendation and an alternative; the
 [decisions table](#decisions) collects them.
@@ -368,7 +368,7 @@ kept (S1):** any change of light or environment rebuilds the layer's scene, so o
 
 # Core work item 2: emitters and the pointer light
 
-**Status:** design note for [core work item 2](instrument.md#core-work-additive), written before the code (2026-10-18),
+**Status:** design note for [core work item 2](../ui-library/instrument.md#core-work-additive), written before the code (2026-10-18),
 then implemented in the same PR ([results](#results-item-2)). One concern: lamps, LEDs, lit rings and the pointer light
 as **light sources** in core, at every GPU level. Not in it: bloom (item 3), shadows from emitters (never, design
 language section 3), and the Strata helper's pointer tracking and preferences (`pointermove`, `pointer: fine`,
@@ -762,7 +762,7 @@ saturate their own emissive pucks (the lamp's light falls on its own dome); one 
 
 # Core work item 3: shadows and the post chain
 
-**Status:** design note for [core work item 3](instrument.md#core-work-additive), written before the code (2026-10-18),
+**Status:** design note for [core work item 3](../ui-library/instrument.md#core-work-additive), written before the code (2026-10-18),
 then implemented in the same PR ([results](#results-item-3)). One concern: the per-layer **offscreen mesh target** and its
 **clipped composite**, **SMAA**, **emitter bloom**, the **PCF shadow map** for parts on parts, **captured caps after the
 chain**, **exact group opacity** (the blended twins of item 1 go), and TAA, contact shadows and SSGI as options, off by
@@ -1026,7 +1026,7 @@ against the code without the fix:
 
 # Core work item 4: the capture probe and glass
 
-**Status:** design note for [core work item 4](instrument.md#core-work-additive), written before the code (2026-10-18),
+**Status:** design note for [core work item 4](../ui-library/instrument.md#core-work-additive), written before the code (2026-10-18),
 then implemented in the same PR ([results](#results-item-4)). One concern: **the capture probe** (the layer's own capture, plus the
 studio, as a reflection source for Lite's PBR parts) and **the glass material** (`glass: "lens" | "window"` parts, which
 items 1 to 3 validated and did not draw). Not in it: custom parts (item 5), the Strata helper's wiring, and true group
@@ -1229,7 +1229,7 @@ throughout.
 | Typing into the display: uploads / probe refreshes | 1 / 1 | 1 / 1 |
 | Moving the layer once: probe refreshes (within 300 ms) | 1 | 1 |
 
-**The plain layer pass is exact (issue #159, resolved).** The Meter wave once reported numerals under a window as "about one level off, up to 22" against the layer drawn without objects (243 of 2,431 px at DPR 1, 635 of 9,108 at DPR 2). Those pixels were the window's own bottom bevel inside the numerals' text boxes (every one exactly +22 levels, faceplate pixels), not text. A captured texel passes through the layer pass unchanged: plain layer, face pass and text under a window are the same pixels with the chain off, SMAA only, bloom only, by default and with every stage, 0 mismatches at DPR 1 and 2, light and dark (`core-layer-exactness`; [rendering model 2D.9](rendering-model.md#2d9-geometric-guarantees) item 7).
+**The plain layer pass is exact (issue #159, resolved).** The Meter wave once reported numerals under a window as "about one level off, up to 22" against the layer drawn without objects (243 of 2,431 px at DPR 1, 635 of 9,108 at DPR 2). Those pixels were the window's own bottom bevel inside the numerals' text boxes (every one exactly +22 levels, faceplate pixels), not text. A captured texel passes through the layer pass unchanged: plain layer, face pass and text under a window are the same pixels with the chain off, SMAA only, bloom only, by default and with every stage, 0 mismatches at DPR 1 and 2, light and dark (`core-layer-exactness`; [rendering model 2D.9](../ui-library/rendering-model.md#2d9-geometric-guarantees) item 7).
 
 The lens knobs differ from the lacquer by about 18% of their box because the lens fills 46 of 100 px; the plate and the
 display differ almost entirely, since the lacquer hides the capture.
@@ -1402,7 +1402,7 @@ without the fix where a test is possible (before / after on the same page, Canar
 
 # Core work item 5: custom parts
 
-**Status:** design note for [core work item 5](instrument.md#core-work-additive), written before the code (2026-10-18), then
+**Status:** design note for [core work item 5](../ui-library/instrument.md#core-work-additive), written before the code (2026-10-18), then
 implemented in the same PR (results follow it). One concern: **custom parts in core's instrument scene format**,
 validated, contained and budgeted like the parametric ones. Item 4 (the capture probe and glass) merged while this was
 being written, and the work was merged onto it: a custom part may be glass (below). Not in it: the helper-side anchor fitting of the design language (`fitCustomPart`, below), textures, animation, skinning, and the
@@ -1421,7 +1421,7 @@ Strata components' use of custom parts (the helper only gains the ability to dec
 
 ## What the plan fixed and what this note decides
 
-The plan ([decision 6](instrument.md#rendering-decisions), [Core work 5](instrument.md#core-work-additive)) says: a glTF for
+The plan ([decision 6](../ui-library/instrument.md#rendering-decisions), [Core work 5](../ui-library/instrument.md#core-work-additive)) says: a glTF for
 a named part, fitted to documented anchors (base, pivot, cap, pointer, travel axis) and checked against `bounds`; core never
 fetches at render time, the helper loads and hands core mesh data. The design language adds: a custom part carries no
 captured content, counts as one part kind in the budgets and takes its material from its role; a part that fails the
