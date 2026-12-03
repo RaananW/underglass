@@ -1,5 +1,25 @@
 # @underglass/vue
 
+## 0.7.0
+
+### Patch Changes
+
+- f34ee42: Underglass no longer calls itself experimental; the README of each package is updated. The packages stay 0.x, so the API may still change between minor versions.
+- b84c7e9: `enable({ whenVisible: true })` waits until enough of the stage is in the viewport for the admission probe (96 CSS pixels per axis, or all of a smaller stage), admits then, and waits again if the stage leaves the viewport while the probe runs. While it waits, `state().admission.waiting` is `"visible"`, and `disable()`, `dispose()` or another `enable()` end the wait. An admission refused because the stage is off screen now carries `state().admission.reasonCode: "offscreen"`, so a page no longer has to match the reason's text. The new `EnableOptions` and `AdmissionReasonCode` types are exported from core and both adapters.
+- Updated dependencies [f0ea56b]
+- Updated dependencies [5d07ff0]
+- Updated dependencies [f489a7c]
+- Updated dependencies [080e759]
+- Updated dependencies [f34ee42]
+- Updated dependencies [b84c7e9]
+- Updated dependencies [24b6ae7]
+- Updated dependencies [d74ea00]
+- Updated dependencies [56c77d2]
+- Updated dependencies [af7d540]
+- Updated dependencies [47b6eb2]
+- Updated dependencies [e1cf0f3]
+  - @underglass/core@0.7.0
+
 ## 0.6.2
 
 ### Patch Changes

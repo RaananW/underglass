@@ -1,6 +1,6 @@
 {
   "name": "@underglass/react",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "React adapter for Underglass: GPU-presented layers over ordinary React controls and state.",
   "keywords": [
     "react",
@@ -62,7 +62,7 @@
     "prepack": "npm run build && node scripts/prepare-package.mjs"
   },
   "dependencies": {
-    "@underglass/core": "0.6.2"
+    "@underglass/core": "0.7.0"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0",
