@@ -1,5 +1,12 @@
 # @underglass/css-compiler
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [0f1e4ff]
+  - @underglass/core@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes
