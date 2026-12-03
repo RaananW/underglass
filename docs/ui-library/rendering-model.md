@@ -28,7 +28,7 @@ names. Colours come from the **captured content** (the layer's own pixels), neve
 edge, the backdrop and ring arcs.
 
 - **Schema:** [`strata-scene.schema.json`](../../packages/ui/src/tokens/strata-scene.schema.json) (JSON Schema
-  2020-12), exported as `@underglass/ui/scene.schema.json`. `validateScene` in `@underglass/ui/tokens` checks the
+  2020-12), exported as `@underglass/ui/scene.schema.json`. `validateScene` in `@underglass/ui/reference` checks the
   same rules without a schema library.
 - **Units:** lengths are layer-local CSS px, with the origin at the layer's top-left corner, x to the right and y
   down. Angles are degrees. Colours are sRGB `#rrggbb`.
@@ -1035,9 +1035,11 @@ checks parts at named points within a tolerance, and checks the layers it does n
 
 ## 3. The reference implementation
 
-`@underglass/ui/tokens` exports the model as plain TypeScript, with no GPU and no DOM
+`@underglass/ui/reference` exports the model as plain TypeScript, with no GPU and no DOM
 ([`shade.ts`](../../packages/ui/src/tokens/shade.ts), [`scene.ts`](../../packages/ui/src/tokens/scene.ts)). It is
 the oracle: written to be read next to this document, not to be fast. Its comments carry the section numbers.
+`sceneSettings` and `instrumentSettings` derive settings from the tokens, so `@underglass/ui/tokens` exports them
+too (`instrumentSettings` only there); the generators of the conformance suites are `@underglass/ui/conformance`.
 
 | Export | Purpose |
 | --- | --- |

@@ -27,8 +27,16 @@
       "types": "./dist/tokens/index.d.ts",
       "import": "./dist/tokens/index.js"
     },
+    "./reference": {
+      "types": "./dist/reference/index.d.ts",
+      "import": "./dist/reference/index.js"
+    },
+    "./conformance": {
+      "types": "./dist/conformance/index.d.ts",
+      "import": "./dist/conformance/index.js"
+    },
     "./tokens.json": "./dist/tokens.json",
-    "./scene.schema.json": "./src/tokens/strata-scene.schema.json",
+    "./scene.schema.json": "./dist/scene.schema.json",
     "./conformance/relief-1.json": "./conformance/relief-1.json",
     "./conformance/objects-2.json": "./conformance/objects-2.json",
     "./conformance/scene-3.json": "./conformance/scene-3.json",
@@ -50,30 +58,26 @@
       "import": "./dist/vue/index.js"
     },
     "./astro": {
-      "types": "./dist/astro/astro/index.d.ts",
-      "import": "./dist/astro/astro/index.js"
+      "types": "./dist/astro/index.d.ts",
+      "import": "./dist/astro/index.js"
     },
     "./css": "./dist/css/strata.css",
     "./css/tokens.css": "./dist/css/tokens.css",
     "./css/components.css": "./dist/css/components.css"
   },
   "files": [
-    "dist/tokens/*.js",
-    "dist/tokens/*.d.ts",
-    "dist/dom/*.js",
-    "dist/dom/*.d.ts",
-    "dist/gpu/*.js",
-    "dist/gpu/*.d.ts",
-    "dist/react/*.js",
-    "dist/react/*.d.ts",
-    "dist/vue/*.js",
-    "dist/vue/*.d.ts",
-    "dist/shared/*.d.ts",
-    "dist/*.js",
-    "dist/tokens.json",
-    "dist/css/*.css",
+    "dist/tokens",
+    "dist/reference",
+    "dist/conformance",
+    "dist/dom",
+    "dist/gpu",
+    "dist/react",
+    "dist/vue",
+    "dist/shared",
     "dist/astro",
-    "src/tokens/strata-scene.schema.json",
+    "dist/tokens.json",
+    "dist/scene.schema.json",
+    "dist/css/*.css",
     "conformance/*.json",
     "CHANGELOG.md"
   ],

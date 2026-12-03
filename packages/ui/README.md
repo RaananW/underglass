@@ -17,8 +17,8 @@ It ships:
 - **Components** for React (`/react`), Vue (`/vue`) and Astro (`/astro`), each rendering the same markup, and the
   DOM behaviour they share (`/dom`).
 - **GPU presentation** through Underglass (`/gpu`), in four levels: Relief, Objects, Scene and Instrument.
-- The **rendering model**: the scene format (`/scene.schema.json`), a reference implementation and its conformance
-  suites (`/conformance/*`).
+- The **rendering model**: the scene format (`/scene.schema.json`), a reference implementation (`/reference`), its
+  conformance suites (`/conformance/*.json`) and their generators (`/conformance`).
 
 The tokens and the stylesheet:
 
@@ -108,7 +108,8 @@ The Relief and Objects looks are specified independently of any engine in the
 implementation and its conformance suite:
 
 ```ts
-import { sceneSettings, shadePoint, strataTokens, validateScene } from "@underglass/ui/tokens";
+import { sceneSettings, strataTokens } from "@underglass/ui/tokens";
+import { shadePoint, validateScene } from "@underglass/ui/reference";
 
 const scene = { format: "strata-scene", version: 1, extent: { width: 200, height: 120 },
   ...sceneSettings(strataTokens, { depth: 0.5, theme: "light" }),
@@ -117,6 +118,9 @@ validateScene(scene);                                                       // [
 const colour = shadePoint(scene, () => [0.91, 0.92, 0.94, 1], 100, 60);    // sRGB, 0–1
 ```
 
+- **`@underglass/ui/reference`:** the reference implementation: the scene format's validation and the shading of every
+  level, as plain TypeScript with no GPU and no DOM. An application that only presents components does not need it.
+- **`@underglass/ui/conformance`:** the generators of the suites below, with their cases and tolerances.
 - **`@underglass/ui/scene.schema.json`:** the scene format as a JSON Schema.
 - **`@underglass/ui/conformance/relief-1.json`:** scenes, sample points and expected colours. A renderer conforms
   when its decoded pixels are within 3 (of 255) on every channel.

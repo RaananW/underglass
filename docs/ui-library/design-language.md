@@ -1224,6 +1224,8 @@ packages are thin bindings that render the same markup and wire the same behavio
 | Layer | Subpath | Contents | Depends on |
 | --- | --- | --- | --- |
 | Tokens | `@underglass/ui/tokens` | The token JSON, the typed token runtime, theme creation, validation | Nothing |
+| Reference | `@underglass/ui/reference` | The rendering model's scene format, validation and reference shading, for tools and tests | Nothing |
+| Conformance | `@underglass/ui/conformance` | The generators of the conformance suites (the suites ship as `conformance/*.json`) | Nothing |
 | HTML + CSS | `@underglass/ui/css` | The stylesheet: class names, custom properties, relief and face modes. Works with no JavaScript. | Nothing |
 | Behaviour | `@underglass/ui/dom` | Plain-DOM behaviour where native elements need help (tabs, menus, dialogs, roving focus), state sync, scope attributes | Nothing |
 | GPU | `@underglass/ui/gpu` | Relief, Objects and Scene levels, adjust policy | `@underglass/core` (optional peer) |

@@ -1,12 +1,13 @@
 /**
  * Writes the stylesheets and `dist/tokens.json` from the token source, after validating it against the design
- * language's invariants. Any broken invariant fails the build. Runs from `npm run build` in this package.
+ * language's invariants, and copies the scene schema to `dist/scene.schema.json` (`@underglass/ui/scene.schema.json`).
+ * Any broken invariant fails the build. Runs from `npm run build` in this package.
  *
  * - `dist/css/tokens.css`: the token custom properties (`strata.tokens` layer) and the characters (`strata.theme` layer).
  * - `dist/css/components.css`: the Tier A components (`strata.components` layer).
  * - `dist/css/strata.css`: both; the token stylesheet declares the layer order first.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { segmentsFontFace, segmentsGhostUrl } from "../src/shared/segments.ts";
 import { charactersToCss, layerOrder, strataTokens, tokensToCss, validateTokens } from "../src/tokens/index.ts";
 
@@ -31,4 +32,5 @@ await writeFile(new URL("css/tokens.css", dist), tokens);
 await writeFile(new URL("css/components.css", dist), components);
 await writeFile(new URL("css/strata.css", dist), `${tokens}\n${components}`);
 await writeFile(new URL("tokens.json", dist), `${JSON.stringify(strataTokens, null, 2)}\n`);
-console.log("strata tokens: valid; wrote dist/css/strata.css, tokens.css, components.css and dist/tokens.json");
+await copyFile(new URL("../src/tokens/strata-scene.schema.json", import.meta.url), new URL("scene.schema.json", dist));
+console.log("strata tokens: valid; wrote dist/css/strata.css, tokens.css, components.css, dist/tokens.json and dist/scene.schema.json");
