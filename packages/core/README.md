@@ -1,9 +1,8 @@
-# Underglass core (experimental)
+# Underglass core
 
 `@underglass/core` is the framework-neutral runtime of Underglass: the shared
 GPU engine, the adapter-owned mount boundary, original-element enrollment, motion,
-effects and the typed style compiler. It imports no UI framework. It is
-experimental and not release-qualified for production.
+effects and the typed style compiler. It imports no UI framework. The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
 Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
 

@@ -82,7 +82,7 @@ export function ShaderLab() {
     if (!result.ok) { setFeedback(`Effect unavailable: ${result.error}`); return; }
     setLab(next);
     const text = message ?? summary(next);
-    setFeedback(scene.mode() !== "gpu" ? `${text} Ordinary DOM shows the static original artwork; enable experimental GPU to see the shader.`
+    setFeedback(scene.mode() !== "gpu" ? `${text} Ordinary DOM shows the static original artwork; switch to GPU to see the shader.`
       : result.customDropped && next.aurora ? `${text} Aurora needs a fresh GPU admission: use ordinary DOM, then enable GPU again.` : text);
   }
   // Number of enabled operations; once it reaches `MAX_OPERATIONS`, unchecked boxes are disabled.

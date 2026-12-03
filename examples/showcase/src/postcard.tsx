@@ -107,7 +107,7 @@ export function PostcardStudio() {
         </fieldset>
         <label className="check riso"><input type="checkbox" checked={riso} onChange={event => {
           setRiso(event.target.checked);
-          setFeedback(event.target.checked ? (scene.mode() === "gpu" ? "Riso print on: the landscape's colour channels are printed slightly out of register." : "Riso print is a GPU effect; enable experimental GPU to see it.") : "Riso print off.");
+          setFeedback(event.target.checked ? (scene.mode() === "gpu" ? "Riso print on: the landscape's colour channels are printed slightly out of register." : "Riso print is a GPU effect; switch to GPU to see it.") : "Riso print off.");
         }} />Riso print (GPU effect)</label>
         <button type="submit" className="primary">Save postcard</button>
       </form>

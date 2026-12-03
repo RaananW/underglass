@@ -4,8 +4,7 @@ Every export, option and contract of Underglass. React applications import from
 `@underglass/react` and Vue 3 applications from `@underglass/vue`; both re-export the
 framework-neutral helpers and types of `@underglass/core`, which plain-DOM applications
 and new adapters use directly. Only the package entries named on this page are public:
-do not import internal modules or renderer classes. Underglass is experimental (0.x) and
-not production-ready; each package's `CHANGELOG.md` records what changed, and
+do not import internal modules or renderer classes. Underglass is 0.x, so the API may still change between minor versions; each package's `CHANGELOG.md` records what changed, and
 [distribution](distribution.md) covers installing, peers and browser requirements.
 
 The [guide](guide/getting-started.md) walks through the same API step by step, and the

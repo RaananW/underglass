@@ -355,7 +355,7 @@ export function Stage({ base, assets = base }: { base: string; assets?: string }
           <tr><th scope="row">Your code</th><td colSpan={2}>The same components, state and event handlers</td></tr>
         </tbody>
       </table>
-      <p className="note">Underglass is experimental. Screen-reader testing, physical devices and wider browser qualification are still open.</p>
+      <p className="note">Underglass is 0.x. Screen-reader testing, physical devices and wider browser qualification are still open.</p>
     </>}>
       <h2 id="everywhere-title">One codebase. Two ways to draw it.</h2>
       <p className="lede">The GPU is a presentation, not a platform. Without it the same tree is ordinary DOM, in every browser.</p>

@@ -1,6 +1,6 @@
 # Underglass
 
-Underglass is an experimental UI layer for React and Vue that presents your **original
+Underglass is a UI layer for React and Vue that presents your **original
 DOM controls** through Chrome's HTML-in-Canvas API and WebGPU (via `@babylonjs/lite`)
 while keeping native interaction: real inputs, focus, selection, forms and
 hit-testing keep working on the same elements React created. The GPU draws
@@ -47,7 +47,7 @@ on an opt-in polyfill; in other browsers it runs as ordinary DOM with the same c
 
 ## Status
 
-Experimental and not production-ready. The packages are on npm, released together
+The packages are 0.x, so the API may still change between minor versions; known limits and unperformed validation are in [open issues](docs/open-issues.md). The packages are on npm, released together
 under one version (see each package's `CHANGELOG.md` and [releasing](docs/releasing.md)):
 
 | Package | What it is |
@@ -229,7 +229,7 @@ selection; axis-aligned affine motion with explicit CSS/WAAPI ownership;
 declarative numeric transitions and single-subtree `Presence`; inert decorative
 effects; `NativeScroll` and ordinary axis-aligned scrolling; one real Radix
 Dialog integration through its public portal-container API; and opt-in
-experimental [CSS compiler](packages/css-compiler/README.md) and
+[CSS compiler](packages/css-compiler/README.md) and
 [worker compositor](docs/worker.md) routes.
 
 Not qualified (see [open issues](docs/open-issues.md), SCOPE entries):

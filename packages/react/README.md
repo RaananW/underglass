@@ -1,9 +1,8 @@
-# Underglass for React (experimental)
+# Underglass for React
 
 `@underglass/react` is the React adapter of Underglass, an ESM library with React 18.3 or
 React 19 peers, over the framework-neutral `@underglass/core` runtime (which owns the GPU
-engine and depends on public Babylon Lite). It is experimental and not release-qualified for
-production.
+engine and depends on public Babylon Lite). The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
 Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
 

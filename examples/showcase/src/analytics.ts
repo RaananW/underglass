@@ -24,7 +24,7 @@ export const analyticsEnabled = __VERCEL_ANALYTICS__;
  *   line's headline), with the up-front browser guess (`support`), whether the browser's own API or the
  *   polyfill was admitted (`api`), so polyfilled runs never count as native ones, and what started it
  *   (`trigger`): `auto` when the stage came into view on a `likely` browser, `button` for a press of
- *   **Enable experimental GPU** (or **Run GPU mode on the polyfill**). On the home page (`example: "home"`) `auto` is
+ *   **GPU** (or **Run GPU mode on the polyfill**). On the home page (`example: "home"`) `auto` is
  *   the deck starting by itself (at load, after a lost GPU, or when a window grows) and `button` the header's switch;
  *   an automatic attempt that ends as the one before it did is not sent again.
  * - `GPU Lost`: GPU mode ended without the visitor asking (a revocation or fallback), with its headline and `api`.
