@@ -179,19 +179,28 @@ export function validateEffects(values: readonly EffectDescriptor[]): EffectDesc
  * `displacement`: the index of its definition among those the pass was built with, or -1 (the
  * custom color function's index is in the layer block itself). An empty chain yields all zeros,
  * which the shader treats as no effect.
+ *
+ * It writes into `out` at `offset` (a layer block, every frame) and allocates nothing then (#275); without `out` it
+ * returns a new array.
  */
-export function effectUniforms(values: readonly EffectDescriptor[] = [], displacement = -1) {
-  const result = new Float32Array(24);
-  values.forEach((value, index) => {
-    // Custom parameters follow the definition's declared order, not the descriptor's key order.
-    // Seconds wrap at 1000 so the f32 uniform keeps sub-frame resolution in long sessions.
-    const parameters = value.kind === "custom" ? Object.keys(value.definition.parameters).map(name => value.parameters[name]!) : Object.values(value.parameters);
+export function effectUniforms(values: readonly EffectDescriptor[] = [], displacement = -1, out: Float32Array<ArrayBufferLike> = new Float32Array(24), offset = 0) {
+  out.fill(0, offset, offset + 24);
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index]!, at = offset + index * 8;
     const displaces = value.kind === "custom" && value.definition.geometry === "displacement";
-    result.set([displaces ? 5 : { ripple: 1, chromatic: 2, dissolve: 3, custom: 4 }[value.kind], value.time.seconds % 1000, displaces ? displacement : 0, 0,
-      ...parameters, ...Array(4 - parameters.length).fill(0)], index * 8);
-  });
-  return result;
+    out[at] = displaces ? 5 : EFFECT_CODES[value.kind];
+    // Seconds wrap at 1000 so the f32 uniform keeps sub-frame resolution in long sessions.
+    out[at + 1] = value.time.seconds % 1000;
+    out[at + 2] = displaces ? displacement : 0;
+    // Custom parameters follow the definition's declared order, not the descriptor's key order.
+    let parameter = 0;
+    if (value.kind === "custom") { for (const name in value.definition.parameters) if (parameter < 4) out[at + 4 + parameter++] = value.parameters[name]!; }
+    else for (const name in value.parameters) if (parameter < 4) out[at + 4 + parameter++] = (value.parameters as Record<string, number>)[name]!;
+  }
+  return out;
 }
+/** Kind codes of `effectUniforms`; a custom displacement is 5. */
+const EFFECT_CODES = { ripple: 1, chromatic: 2, dissolve: 3, custom: 4 } as const;
 /**
  * A persistent material on an enrolled layer, interactive or decorative. A material changes how the layer's
  * pixels are lit and never moves them, so the layer's content stays fully interactive. Inside the layer the
@@ -327,14 +336,16 @@ export function validateMaterial(value: MaterialDescriptor): MaterialDescriptor 
  * Packs a material into the 8 floats (two vec4s) of a layer's uniform block: control `(kind code, interior max,
  * definition slot, 0)` with codes custom 1 and relief or objects 2 (0 is no material), then up to four parameters,
  * zero-padded. `slot` is the index of the material's definition among those the pass was built with, or -1. A
- * relief material's scene goes in its own binding (`reliefUniforms`).
+ * relief material's scene goes in its own binding (`reliefUniforms`). Like `effectUniforms`, it writes into `out` at
+ * `offset` without allocating (#275), or returns a new array.
  */
-export function materialUniforms(value: MaterialDescriptor | undefined, slot: number) {
-  const result = new Float32Array(8);
-  if (!value) return result;
-  if (value.kind === "stage") { result.set([2, 0, 0, 0]); return result; }
-  if (isSceneMaterial(value)) { result.set([2, value.scene.interior.max, 0, 0]); return result; }
-  const parameters = Object.keys(value.definition.parameters).map(name => value.parameters[name]!);
-  result.set([1, Math.min(value.interior.max, MATERIAL_INTERIOR_CEILING), slot, 0, ...parameters, ...Array(4 - parameters.length).fill(0)]);
-  return result;
+export function materialUniforms(value: MaterialDescriptor | undefined, slot: number, out: Float32Array<ArrayBufferLike> = new Float32Array(8), offset = 0) {
+  out.fill(0, offset, offset + 8);
+  if (!value) return out;
+  if (value.kind === "stage") { out[offset] = 2; return out; }
+  if (isSceneMaterial(value)) { out[offset] = 2; out[offset + 1] = value.scene.interior.max; return out; }
+  out[offset] = 1; out[offset + 1] = Math.min(value.interior.max, MATERIAL_INTERIOR_CEILING); out[offset + 2] = slot;
+  let parameter = 0;
+  for (const name in value.definition.parameters) if (parameter < 4) out[offset + 4 + parameter++] = value.parameters[name]!;
+  return out;
 }
