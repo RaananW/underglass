@@ -1,7 +1,7 @@
 /**
  * Small rectangle and offset helpers used for viewport clipping of GPU layers: content-box origin,
- * intersection, containment under an affine transform, and scroll-aware element origin. Pure
- * functions with no GPU state; used by `runtime.ts`.
+ * canvas pixel scale, intersection, containment under an affine transform, and scroll-aware element
+ * origin. Pure functions with no GPU state; used by `runtime.ts` and `renderer.ts`.
  */
 import type { Point } from "./affine.js";
 
@@ -14,6 +14,21 @@ export interface ViewportRect { x: number; y: number; width: number; height: num
 export function canvasContentOrigin(canvas: Pick<HTMLElement, "clientLeft" | "clientTop">,
   style: Pick<CSSStyleDeclaration, "paddingLeft" | "paddingTop">): Point {
   return { x: canvas.clientLeft + parseFloat(style.paddingLeft), y: canvas.clientTop + parseFloat(style.paddingTop) };
+}
+/**
+ * Device pixels per CSS pixel on each axis of a canvas: its bitmap size over its CSS content box. The browser
+ * sizes an element's image by this ratio, not by `devicePixelRatio`, and the two differ at fractional DPRs: a
+ * bitmap rounded from `cssSize * dpr` is up to half a device pixel larger (DPR 1.5, 1281 CSS px: 1922 / 1281).
+ * `box` is the border box (`getBoundingClientRect`, fractional). An empty content box yields `fallback`.
+ */
+export function canvasPixelScale(bitmap: { width: number; height: number }, box: { width: number; height: number },
+  style: Pick<CSSStyleDeclaration, "borderLeftWidth" | "borderRightWidth" | "borderTopWidth" | "borderBottomWidth"
+    | "paddingLeft" | "paddingRight" | "paddingTop" | "paddingBottom">, fallback: number): Point {
+  const width = box.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
+    - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = box.height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
+    - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  return { x: width > 0 ? bitmap.width / width : fallback, y: height > 0 ? bitmap.height / height : fallback };
 }
 /** Intersection of two rectangles; width and height clamp to 0 when they do not overlap. */
 export function intersectViewport(a: ViewportRect, b: ViewportRect): ViewportRect {

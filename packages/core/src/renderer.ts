@@ -34,6 +34,7 @@ import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, p
 import { swapUnderCover, type SwapCover } from "./swap-cover.js";
 import { describeAdmissionError } from "./engine-failure.js";
 import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds } from "./admission.js";
+import { canvasPixelScale } from "./viewport.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
 import type { CompiledMotion, CompiledProgramSet } from "./compiled.js";
@@ -1578,8 +1579,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       metrics.admission.attempts++;
       probe = createAdmissionProbe(nativeHost());
       resources.probeElements += 2;
-      // Probe texture size in device pixels.
-      const grid = { width: Math.ceil(probe.extent * options.size().dpr), height: Math.ceil(probe.extent * options.size().dpr) };
+      // Probe texture size in device pixels. The browser scales the probe by the canvas's bitmap-to-CSS ratio, which a
+      // fractional DPR rounds slightly above the DPR on an axis (DPR 1.5, 721 CSS px: 1082 px, so a 32 px probe is 48.02).
+      const dpr = options.size().dpr;
+      const scale = canvasPixelScale(output, output.getBoundingClientRect(), getComputedStyle(output), dpr);
+      const grid = { width: Math.ceil(probe.extent * Math.max(dpr, scale.x)), height: Math.ceil(probe.extent * Math.max(dpr, scale.y)) };
       const texture = createDynamicTexture(engine, Math.ceil(grid.width), Math.ceil(grid.height), { minFilter: "nearest", magFilter: "nearest" });
       const contentExtent = { width: probe.extent, height: probe.extent, pixelWidth: grid.width, pixelHeight: grid.height };
       const probeLayer = { id: "admission-probe", element: probe.element, matrix: () => probe!.matrix, clip: () => probe!.clip, opacity: () => 1, extent: { width: probe.extent, height: probe.extent }, texture,

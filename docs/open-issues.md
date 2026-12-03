@@ -141,10 +141,6 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   (a fixed header's link) fails the proof (`projective: "failed"`), and every tilt is then refused for the session.
   The home page moves its header out of the way while the check runs. Closure in core: tell a covered witness from a
   failed one, and place the probe where the stage is not covered.
-- **A canvas whose size is not a whole number of device pixels can be refused.** In emulation at 412 px wide and
-  2.625 device pixels per pixel, `enable()` fails with "Functional probe native grid exceeds prepared texture": the
-  probe's texture is sized from the device pixel ratio, and the browser's grid for it from the canvas, which rounds
-  up. Not known to happen on a device, whose screen is a whole number of device pixels.
 - **One browser test fails now and then on `main`.** `ui-structural-forms.test.mjs` ("two Dialogs, a plate and a
   flush one", DPR 2) failed 1 of 24 runs on `main`'s core and 1 of 48 after the change to when writes are drawn, each
   time with one to five pixels outside the plate's box at its top or left edge. Not investigated.
@@ -176,6 +172,27 @@ observer steps of the same rendering update; Chromium hotlist 6783002 not readab
   with its old canvas transform if it is put back into the canvas without being enrolled again was not checked.
 - **`z-index` and content beyond the capture bounds stay immediate:** a contract exit and a safety guard
   ([api](api.md#transient-structure)).
+
+## Fractional display scaling (2026-12-03)
+
+`enable()` used to fail with "Functional probe native grid exceeds prepared texture" at 125%, 150% and 175% whenever
+the output bitmap, `Math.round(frame size * DPR)`, rounded up on an axis: the browser sizes an element's image in canvas
+grid coordinates (the bitmap-to-CSS ratio), and the probe's texture was sized by the DPR alone. In emulation that was
+every odd window width or height at 150% and about half of all sizes at 125% and 175%; in a real window, a frame whose
+CSS size is not whole (a flex child, a `calc()`), whose `clientWidth` rounds away from its 1/64-pixel layout size. The
+probe's texture now follows the canvas's own scale (`canvasPixelScale` in `viewport.ts`). Covered by
+`tests/browser/core-fractional-dpr.test.mjs` (DPR 1.25, 1.5 and 1.75 at window sizes that round up: admission, fresh
+pixels, a native click, no recapture in 120 idle frames), which fails on the previous core; and headful in Canary
+161.0.8196.0 on Windows 11 at `--force-device-scale-factor` 1.25, 1.5 and 1.75 with a frame inset by 0.4 and 0.7 px
+(the previous core fell back in 4 of those 6, the new one in none). Upstream check: WICG proposal
+`5d9d970ebc06d1903aa0f4b99ac78655b9922804` (2026-10-30), which defines `getElementImageDefaultSize` in canvas grid
+coordinates; Chromium hotlist 6783002 not readable without sign-in. What is left:
+
+- **The output bitmap is not exactly the canvas's device pixels at these scales.** It is sized from the frame's
+  `clientWidth`, a whole number of CSS pixels, so it can be a device pixel larger or smaller than the canvas's box, and
+  the browser stretches it to fit (by about 0.05%). Sizing it from `devicePixelContentBoxSize` would end that; not done.
+- **Layers are unaffected but take one extra paint.** A layer's first texture is sized by the DPR too; a paint that
+  finds the browser's image a pixel larger prepares a new one and draws on the next paint, as before this change.
 
 ## Unsupported or untargeted scope
 
