@@ -45,11 +45,11 @@ export type PublicTypes = [
 export const publicFunctions = [mountApplicationModule, defineEffect, workerCompositorProgram,
   mountWorkerCanvasApp, WorkerSurface, startWorkerCompositor, CanvasRuntime, createCanvasHosts, coreWorkerProgram];
 export const frameworkNeutralWorker = [coreWorker.WorkerCanvasController, coreThread.startWorkerCompositor];
-// `AdmissionPolicy` accepts only the documented value; `"automatic"` was removed in 0.7.0.
+// `AdmissionPolicy` accepts only the documented value; `"automatic"` was removed in 0.8.0.
 export const explicit: AdmissionPolicy = "explicit";
-// @ts-expect-error Removed in 0.7.0.
+// @ts-expect-error Removed in 0.8.0.
 export const automatic: AdmissionPolicy = "automatic";
-// @ts-expect-error The always-false `admission.pending` was removed in 0.7.0.
+// @ts-expect-error The always-false `admission.pending` was removed in 0.8.0.
 export const removedPending = (controller: CanvasController) => controller.state().admission.pending;
 // @ts-expect-error Automatic admission is a closed, explicit policy.
 export const invalidPolicy: AdmissionPolicy = "always";

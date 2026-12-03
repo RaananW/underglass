@@ -33,7 +33,7 @@ const STAGE_VISIBLE_PX = 96;
 function enoughOfStage(visible: number, size: number) { return visible >= Math.min(size, STAGE_VISIBLE_PX) - 0.5; }
 /**
  * How GPU admission starts. Only `"explicit"` exists: initial entry and reentry after a diagnosed fallback both
- * require `enable()`. `"automatic"` was removed in 0.7.0 (it had behaved exactly like `"explicit"` since #269).
+ * require `enable()`. `"automatic"` was removed in 0.8.0 (it had behaved exactly like `"explicit"` since #269).
  */
 export type AdmissionPolicy = "explicit";
 
@@ -292,7 +292,7 @@ export class CanvasRuntime {
   constructor(private readonly options: RuntimeOptions) {
     if (options.admissionPolicy !== undefined && options.admissionPolicy !== "explicit") {
       throw new Error(options.admissionPolicy === "automatic"
-        ? 'Admission policy "automatic" was removed in 0.7.0; it behaved like "explicit": omit the option'
+        ? 'Admission policy "automatic" was removed in 0.8.0; it behaved like "explicit": omit the option'
         : "Admission policy must be explicit");
     }
     if (options.overlayHost && (!options.overlayHost.isConnected

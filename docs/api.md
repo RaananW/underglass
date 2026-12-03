@@ -76,7 +76,7 @@ the same renderer and output owner.
 Create an empty output canvas and ordinary/overlay hosts as connected,
 same-document siblings **outside all React roots**. Put them inside a sized,
 positioned frame. The output canvas must fill that frame at the same
-origin; native capture happens on `outputCanvas` (the unused `captureHost` option was removed in 0.7.0), and the GPU output owns original native hit testing when enabled. Supply the ordinary host at the
+origin; native capture happens on `outputCanvas` (the unused `captureHost` option was removed in 0.8.0), and the GPU output owns original native hit testing when enabled. Supply the ordinary host at the
 same layout origin. `createCanvasHosts(frame)` creates all three with the required
 styles ([Getting started](guide/getting-started.md#your-first-layer)); the playground's
 `runtime.html` shows the same scaffolding by hand. Those styles are host integration,
@@ -179,7 +179,7 @@ diagnosed fallback leaves GPU (with the reason in `state().admission.reason`), a
 `dispose()`.
 
 `admissionPolicy` accepts only `"explicit"`, the default, so the option can be omitted. `"automatic"`, which had
-behaved exactly like `"explicit"` since #269, was removed in 0.7.0 and now throws, together with the always-`false`
+behaved exactly like `"explicit"` since #269, was removed in 0.8.0 and now throws, together with the always-`false`
 `state().admission.pending` and the always-`0` `state().admission.attempts` and
 `state().runtimeResources.readmissionFrames`. Admission attempts are counted in `state().metrics.admission.attempts`.
 
@@ -1261,7 +1261,7 @@ Changes made before releases were versioned with Changesets; since then, each pa
 - **Stylesheet scan:** `!important` pre-scan skips uninspectable sheets/rules instead of throwing.
 - **Admission:** probe sits in the visible part of the output canvas; fully offscreen is still refused.
 - **Status:** new `onStatusChange(status: CanvasStatus)`; `onStatus` (JSON string) is optional and kept for compatibility.
-- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is deprecated (same as `"explicit"`, #269). Both were removed in 0.7.0.
+- **Options:** `captureHost` optional and deprecated; `admissionPolicy: "automatic"` is deprecated (same as `"explicit"`, #269). Both were removed in 0.8.0.
 - **Unchanged:** `playback.release()` without options returns the shared surface to DOM (see 2026-10-14 for `{ freeze: true }`).
 - **CSS compiler:** numeric easing comparison, selector-boundary overlap check,
   shorthand resets longhands, whole-token CSS-wide keyword guards, `-webkit-`

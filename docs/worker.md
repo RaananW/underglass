@@ -14,7 +14,7 @@ adapter has a worker mount yet.
 
 The entries are `@underglass/core/worker`, `@underglass/core/worker/thread`,
 `@underglass/react/worker` and `@underglass/react/worker/thread`. The former
-`/experimental-worker` paths were removed in 0.7.0.
+`/experimental-worker` paths were removed in 0.8.0.
 
 The worker needs HTML-in-Canvas, including a transferable `ElementImage`, which
 Chrome and Edge ship without flags from version 157 (an `ElementImage` captured
