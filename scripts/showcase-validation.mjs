@@ -141,9 +141,9 @@ try {
       const path = join(directory, entry.name), name = `${prefix}${entry.name}`;
       if (entry.isDirectory()) { assert.ok(name === "assets" || name === "examples" || name === "thumbs", name); await checkAssets(path, `${name}/`); }
       else {
-        // The pages and site files `seo.ts` writes, the icons and social card, hashed JS/CSS and the JPEG
-        // previews of GPU mode shown to browsers that cannot run it.
-        assert.ok(/^(?:(?:index|examples|404)\.html|robots\.txt|sitemap\.xml|favicon\.svg|og\.jpg|apple-touch-icon\.png|examples\/[\w-]+\.html|thumbs\/[\w-]+\.jpg|assets\/[\w.-]+\.(?:js|css|jpg))$/.test(name),
+        // The pages and site files `seo.ts` writes, the IndexNow key file (`<32 hex>.txt`), the icons and social
+        // card, hashed JS/CSS and the JPEG previews of GPU mode shown to browsers that cannot run it.
+        assert.ok(/^(?:(?:index|examples|404)\.html|robots\.txt|[0-9a-f]{32}\.txt|sitemap\.xml|favicon\.svg|og\.jpg|apple-touch-icon\.png|examples\/[\w-]+\.html|thumbs\/[\w-]+\.jpg|assets\/[\w.-]+\.(?:js|css|jpg))$/.test(name),
           `Unexpected public asset: ${name}`);
         const bytes = await readFile(path);
         if (name.endsWith(".jpg")) assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8, `Public image is not a JPEG: ${name}`);
