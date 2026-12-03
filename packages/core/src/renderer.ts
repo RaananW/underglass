@@ -215,6 +215,28 @@ export interface RendererSample {
 
 /** After this many milliseconds a pending engine request is diagnosed as slow (a transient `reason`); it is never abandoned for being slow. */
 const SLOW_ENGINE_MS = 5000;
+// The renderer's other bounded waits. Each error message names its own constant, so the text stays what it was.
+/** A requested owning native paint must arrive within this time, or the renderer recovers to DOM. */
+const PAINT_TIMEOUT_MS = 1500;
+/** A successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM. */
+const PREPARATION_TIMEOUT_MS = 1500;
+/**
+ * The wait for GPU idle before retired resources are destroyed: after it the teardown returns and keeps waiting for
+ * safe completion in the background (pending cleanup); a timeout is not treated as device loss.
+ */
+const TEARDOWN_FENCE_MS = 1500;
+/** Each wait of functional admission (the probe's paint, geometry and hits) must finish within this time. */
+const ADMISSION_STEP_TIMEOUT_MS = 1500;
+/** The functional GPU readback of the probe must return within this time. */
+const READBACK_TIMEOUT_MS = 1500;
+/** `settle()` gives scheduled frames, lifecycle work, preparation and the requested paint this long to finish. */
+const SETTLE_TIMEOUT_MS = 3000;
+/** Custom or precompiled application shaders must compile within this time at admission. */
+const EFFECT_COMPILE_TIMEOUT_MS = 5000;
+/** Admission waits this long for a pressed pointer to be released before it goes on (a release outside the window never arrives). */
+const POINTER_RELEASE_WAIT_MS = 1000;
+/** After the first GPU draw, admission waits this long for the GPU to finish it and for one more frame. */
+const FIRST_FRAME_WAIT_MS = 250;
 /**
  * Creates the renderer for one surface and mounts the React root in ordinary DOM through
  * `createMountBoundary`. GPU mode starts only on `enable()`. The returned object is driven by `CanvasRuntime`:
@@ -762,7 +784,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // `publicationGeneration` counts reconciles; `submittedGeneration` is the one last drawn, so lag is observable.
   let publicationGeneration = 0;
   let submittedGeneration = -1;
-  // A native paint has been requested and not yet delivered; guarded by a 1500 ms watchdog in `requestPaint`.
+  // A native paint has been requested and not yet delivered; guarded by the `PAINT_TIMEOUT_MS` watchdog in `requestPaint`.
   let paintRequested = false;
   // What core asked the next paint for (#349): `attributedRequest` when it asked for layers it marked dirty itself
   // (`queueCapture` with an element, event or layer id), `unattributedRequest` when it asked for any other reason. A
@@ -1031,7 +1053,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     })).catch(reportFailure);
   }
   /**
-   * Full fallback to ordinary DOM: presents DOM, waits for work and preparation, fences the GPU queue (1500 ms)
+   * Full fallback to ordinary DOM: presents DOM, waits for work and preparation, fences the GPU queue (`TEARDOWN_FENCE_MS`)
    * and destroys GPU resources. If the fence is not confirmed on a healthy device, resources are retained
    * instead. Throws if a recovery is already running.
    */
@@ -1046,7 +1068,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (preparation) await preparation;
       if (engine) {
        const outstanding = Promise.all([...retirements, ...(instrument?.retirements() ?? []), ...(probeReadback?.active ? [probeReadback.completion] : [])]).then(() => undefined);
-       const { outcome, completion } = await waitForTeardown(engine, observer?.lost, 1500, outstanding);
+       const { outcome, completion } = await waitForTeardown(engine, observer?.lost, TEARDOWN_FENCE_MS, outstanding);
         sample(metrics.fenceOutcomes, outcome);
         metrics.fenceCount++;
         if (outcome.kind === "rejected" || outcome.kind === "timeout") {
@@ -1219,15 +1241,15 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   /**
    * Waits until scheduled frames, lifecycle work, successor preparation and the paint already requested are done
-   * (3000 ms cap). Once a paint has completed during the wait, a still-requested paint is newer work from content
+   * (`SETTLE_TIMEOUT_MS` cap). Once a paint has completed during the wait, a still-requested paint is newer work from content
    * that keeps changing (a requestAnimationFrame loop, a video): it does not hold settling, or a page that never
    * stops updating could never admit.
    */
   async function settle() {
-    const deadline = performance.now() + 3000;
+    const deadline = performance.now() + SETTLE_TIMEOUT_MS;
     const paints = completedPaints;
     while (scheduled || work || preparation || pending || paintRequested && completedPaints === paints) {
-      if (performance.now() > deadline) throw new Error("Native refresh did not settle within 3000 ms");
+      if (performance.now() > deadline) throw new Error(`Native refresh did not settle within ${SETTLE_TIMEOUT_MS} ms`);
       if (work) await work;
       else if (preparation) await preparation;
       else await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -1252,7 +1274,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       layer.id === current[index]!.id && completeCoverage(layer.coverage, required(current[index]!)));
   }
   /**
-   * Asks the browser for a native paint; if none arrives within 1500 ms the renderer falls back to DOM. `attributed`:
+   * Asks the browser for a native paint; if none arrives within `PAINT_TIMEOUT_MS` the renderer falls back to DOM. `attributed`:
    * core asks only for the layers it already marked dirty. Requests coalesce into one paint, and that paint counts as
    * attributed only when every request since the last paint was.
    */
@@ -1265,8 +1287,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     resources.paintWaits = 1;
     paintTimer = setTimeout(() => {
       paintRequested = false; resources.paintWaits = 0;
-      void recover("Required owning native paint timed out after 1500 ms").catch(reportFailure);
-    }, 1500);
+      void recover(`Required owning native paint timed out after ${PAINT_TIMEOUT_MS} ms`).catch(reportFailure);
+    }, PAINT_TIMEOUT_MS);
     nativeHost().requestPaint();
   }
   /**
@@ -1410,7 +1432,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       queueCapture();
       return true;
     };
-    // Preparation (error scope and shader compilation) is limited to 1500 ms; a timeout recovers to DOM. While an
+    // Preparation (error scope and shader compilation) is limited to `PREPARATION_TIMEOUT_MS`; a timeout recovers to DOM. While an
     // instrument scene builds (registration to its first frame on the GPU), the GPU process is compiling its pipelines
     // one at a time, so the deadline starts when that build is done and counts core's own work (the compile policy,
     // `docs/ui-library/instrument-phase2.md`).
@@ -1419,7 +1441,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const preparationTimeout = new Promise<never>((_, reject) => {
       const start = () => {
         if (preparationSettled) return;
-        preparationTimer = setTimeout(() => reject(new Error("Successor composition preparation timed out after 1500 ms")), 1500);
+        preparationTimer = setTimeout(() => reject(new Error(`Successor composition preparation timed out after ${PREPARATION_TIMEOUT_MS} ms`)), PREPARATION_TIMEOUT_MS);
       };
       const gate = instrument?.gate();
       if (!gate) { start(); return; }
@@ -1431,7 +1453,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         begun = true;
         clearTimeout(ceiling);
         controller.deferred(performance.now() - waiting);
-        if (byCeiling) console.warn(`Underglass successor composition stopped waiting for an instrument scene build after ${INSTRUMENT_SUCCESSOR_DEFERRAL_MS} ms; its 1500 ms deadline runs from now`);
+        if (byCeiling) console.warn(`Underglass successor composition stopped waiting for an instrument scene build after ${INSTRUMENT_SUCCESSOR_DEFERRAL_MS} ms; its ${PREPARATION_TIMEOUT_MS} ms deadline runs from now`);
         start();
       };
       ceiling = setTimeout(() => begin(true), INSTRUMENT_SUCCESSOR_DEFERRAL_MS);
@@ -1535,7 +1557,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     }
   }
     /**
-     * Compiles any custom or precompiled shaders (5000 ms cap) and builds and presents one pass per layer in
+     * Compiles any custom or precompiled shaders (`EFFECT_COMPILE_TIMEOUT_MS` cap) and builds and presents one pass per layer in
      * `layers`. Used by functional admission.
      */
     async function createComposition(name: string) {
@@ -1548,7 +1570,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([compileShaders(admittedCustom), new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("Application effect compilation timed out after 5000ms")), 5000);
+            timer = setTimeout(() => reject(new Error(`Application effect compilation timed out after ${EFFECT_COMPILE_TIMEOUT_MS}ms`)), EFFECT_COMPILE_TIMEOUT_MS);
           })]);
         } finally {
           clearTimeout(timer);
@@ -1582,7 +1604,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     /**
      * Proves the GPU path end to end on a probe element before any real layer is shown: native upload, GPU
      * readback pixels, hit geometry, frame bounds and viewport clip. Releases the probe and its GPU resources
-     * after a confirmed fence. Throws on any mismatch or timeout (1500 ms per wait).
+     * after a confirmed fence. Throws on any mismatch or timeout (`ADMISSION_STEP_TIMEOUT_MS` per wait).
      */
     async function functionalAdmission() {
       if (!engine) throw new Error("Functional admission requires an engine");
@@ -1604,7 +1626,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       await createComposition("native-functional-admission");
       const abort = new AbortController();
       captureAbort = abort;
-      const deadline = setTimeout(() => abort.abort(new Error("Functional admission timed out after 1500 ms")), 1500);
+      const deadline = setTimeout(() => abort.abort(new Error(`Functional admission timed out after ${ADMISSION_STEP_TIMEOUT_MS} ms`)), ADMISSION_STEP_TIMEOUT_MS);
       try {
         resources.paintWaits++;
         try {
@@ -1665,7 +1687,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         // A public screenshot request needs rendered frames even after presentation
         // cancellation. Drain it while hidden; never orphan a healthy queued copy.
         const readbackFrames = new AbortController();
-        const readbackDeadline = setTimeout(() => readbackFrames.abort(new Error("Functional GPU readback timed out after 1500 ms")), 1500);
+        const readbackDeadline = setTimeout(() => readbackFrames.abort(new Error(`Functional GPU readback timed out after ${READBACK_TIMEOUT_MS} ms`)), READBACK_TIMEOUT_MS);
         try {
           while (!result && !failed) {
             await admissionFrame(readbackFrames.signal);
@@ -1695,7 +1717,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
           throw new Error(`Functional GPU viewport clip probe failed: the point outside the clip read ${JSON.stringify(clippedPixel)}, expected black (transparent, premultiplied)`);
         }
         metrics.admission.last = { nativePixels: [], gpuPixels, geometry: geometryResult, frameBounds: frameResult, projective: projectiveResult };
-        const { outcome } = await waitForTeardown(engine, observer?.lost, 1500, pending.completion);
+        const { outcome } = await waitForTeardown(engine, observer?.lost, TEARDOWN_FENCE_MS, pending.completion);
         sample(metrics.fenceOutcomes, outcome);
         metrics.fenceCount++;
         if (outcome.kind !== "completed" || lostInfo) throw new Error(`Functional probe cleanup fence did not complete: ${outcome.kind}`);
@@ -1887,7 +1909,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         await awaitVisible();
         if (pressed.size) {
           const press = new AbortController();
-          const pressDeadline = setTimeout(() => press.abort(new Error("Pointer still pressed")), 1000);
+          const pressDeadline = setTimeout(() => press.abort(new Error("Pointer still pressed")), POINTER_RELEASE_WAIT_MS);
           try { while (pressed.size) await admissionFrame(press.signal); }
           catch { pressed.clear(); /* a release that never arrived (outside the window): go on */ }
           finally { clearTimeout(pressDeadline); }
@@ -1943,9 +1965,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         // The first draw is presented once the GPU has finished it and one more frame has passed.
         const submitted = queue!.onSubmittedWorkDone();
         submitted.catch(() => undefined);
-        await Promise.race([submitted, cancelled, new Promise<void>(resolve => setTimeout(resolve, 250))]);
+        await Promise.race([submitted, cancelled, new Promise<void>(resolve => setTimeout(resolve, FIRST_FRAME_WAIT_MS))]);
         const presented = new AbortController();
-        const presentedDeadline = setTimeout(() => presented.abort(new Error("No frame after the first GPU draw")), 250);
+        const presentedDeadline = setTimeout(() => presented.abort(new Error("No frame after the first GPU draw")), FIRST_FRAME_WAIT_MS);
         try { await admissionFrame(presented.signal); }
         catch { /* no frame (hidden document): the checks below decide */ }
         finally { clearTimeout(presentedDeadline); }
