@@ -13,13 +13,14 @@ import { moduleExports, exportLists, wildcardExports } from "../helpers/module-e
 const root = resolve(import.meta.dirname, "../..");
 const core = {
   "@underglass/core": "index.ts", "@underglass/core/build": "build.ts",
-  "@underglass/core/experimental-worker": "experimental-worker.ts", "@underglass/core/experimental-worker/thread": "worker-thread.ts",
+  "@underglass/core/worker": "worker.ts", "@underglass/core/worker/thread": "worker-thread.ts",
+  "@underglass/core/experimental-worker": "worker.ts", "@underglass/core/experimental-worker/thread": "worker-thread.ts",
 };
 const resolveCore = specifier => core[specifier] && resolve(root, "packages/core/src", core[specifier]);
 const entries = {
   react: resolve(root, "packages/react/src/index.ts"),
   reactBuild: resolve(root, "packages/react/src/build.ts"),
-  reactWorker: resolve(root, "packages/react/src/experimental-worker.tsx"),
+  reactWorker: resolve(root, "packages/react/src/worker.tsx"),
   reactThread: resolve(root, "packages/react/src/worker-thread.ts"),
   vue: resolve(root, "packages/vue/src/index.ts"),
 };

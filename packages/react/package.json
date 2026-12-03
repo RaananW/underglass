@@ -33,9 +33,17 @@
       "types": "./dist/library/build.d.ts",
       "import": "./dist/library/build.js"
     },
+    "./worker": {
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
+    },
+    "./worker/thread": {
+      "types": "./dist/library/worker-thread.d.ts",
+      "import": "./dist/library/worker-thread.js"
+    },
     "./experimental-worker": {
-      "types": "./dist/library/experimental-worker.d.ts",
-      "import": "./dist/library/experimental-worker.js"
+      "types": "./dist/library/worker.d.ts",
+      "import": "./dist/library/worker.js"
     },
     "./experimental-worker/thread": {
       "types": "./dist/library/worker-thread.d.ts",

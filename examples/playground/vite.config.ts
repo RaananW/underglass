@@ -47,7 +47,7 @@ export default defineConfig({
       { find: /^@underglass\/react$/, replacement: resolve(root, "../../packages/react/src/index.ts") },
       { find: /^@underglass\/vue$/, replacement: resolve(root, "../../packages/vue/src/index.ts") },
       { find: /^@underglass\/core$/, replacement: resolve(root, "../../packages/core/src/index.ts") },
-      { find: /^@underglass\/core\/experimental-worker$/, replacement: resolve(root, "../../packages/core/src/experimental-worker.ts") },
+      { find: /^@underglass\/core\/worker$/, replacement: resolve(root, "../../packages/core/src/worker.ts") },
       // Strata's modules from source too; its CSS (`@underglass/ui/css`) is the built stylesheet.
       { find: /^@underglass\/ui\/(tokens|dom|gpu|react|vue)$/, replacement: resolve(root, "../../packages/ui/src/$1/index.ts") },
       // The built stylesheets by path, so the React 18 run copy (which has no workspace symlinks) resolves them too.

@@ -1,14 +1,14 @@
 /**
  * Fixture app for the worker compositor validation (`scripts/worker-validation.mjs`). One page serves
  * several variants chosen by `?variant=`: `css` (plain CSS animation), `main` and `main-ripple` (main-thread
- * GPU), `worker` and `worker-ripple` (experimental worker). Tests use `window.workerFixture`; `?fault=`
+ * GPU), `worker` and `worker-ripple` (worker compositor). Tests use `window.workerFixture`; `?fault=`
  * injects a worker construction failure (`factory`) or a delayed shutdown reply (`stop-delay`). `firstRender` mounts a
  * second application, whose first render throws, into hosts of its own.
  */
 import { Component, Profiler, useState, version, type ReactNode } from "react";
 import { flushSync, version as domVersion } from "react-dom";
 import { mountCanvasApp, Surface, Box } from "@underglass/react";
-import { mountWorkerCanvasApp, WorkerSurface, type WorkerProgram } from "@underglass/react/experimental-worker";
+import { mountWorkerCanvasApp, WorkerSurface, type WorkerProgram } from "@underglass/react/worker";
 import program from "./program.json";
 
 // Variant and fault are read from the page URL so one build covers every case.
@@ -48,7 +48,7 @@ function App() {
 }
 const status = (message: string) => { document.getElementById("status")!.textContent = message; };
 const originalHost = document.getElementById("ordinary")!;
-// Worker variants mount through the experimental worker entry; the others use the regular main-thread mount.
+// Worker variants mount through the worker entry; the others use the regular main-thread mount.
 const controller = isWorker ? mountWorkerCanvasApp({
   ordinaryHost: originalHost, canvasHost: document.getElementById("worker-host")!,
   width: 640, height: 320, program: program as WorkerProgram, strict: true, onStatus: status,
@@ -56,7 +56,7 @@ const controller = isWorker ? mountWorkerCanvasApp({
     if (params.get("fault") === "factory") throw new Error("Injected worker construction failure");
     const worker = new Worker(new URL("./thread.ts", import.meta.url), { type: "module" });
     // Fault injection: hold back the first `stop` message for 11 seconds, longer than the controller's 10 second
-    // reply timeout (`request` in `experimental-worker.tsx`), so the first disable() fails with a timeout.
+    // reply timeout (`request` in `worker.tsx`), so the first disable() fails with a timeout.
     if (params.get("fault") === "stop-delay") {
       const post = worker.postMessage.bind(worker);
       let delayed = false;

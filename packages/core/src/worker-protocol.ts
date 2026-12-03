@@ -1,6 +1,6 @@
 /**
  * Message and validation types shared by the main-thread controller (`worker-controller.ts`) and
- * the worker (`worker-thread.ts`) of the experimental worker compositor (see `docs/worker.md`).
+ * the worker (`worker-thread.ts`) of the worker compositor (see `docs/worker.md`).
  * The controller validates the prebuilt program when it is mounted; the worker validates the program on
  * `init` and each frame, so a malformed message is refused before it reaches the GPU.
  */

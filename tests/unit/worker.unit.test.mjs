@@ -1,5 +1,5 @@
 /**
- * Unit tests for the experimental worker compositor's program builder (`build.ts`), its protocol
+ * Unit tests for the worker compositor's program builder (`build.ts`), its protocol
  * validators and the layer block writer (`worker-protocol.ts`). Run with `npm run test:unit`.
  */
 import test from "node:test";

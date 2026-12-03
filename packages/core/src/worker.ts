@@ -1,9 +1,9 @@
 /**
- * `@underglass/core/experimental-worker`: the framework-neutral main-thread primitives of the
- * experimental worker compositor (see `docs/worker.md`): `WorkerCanvasController`, which an adapter's mount
- * (`@underglass/react/experimental-worker`) creates and enrolls its surfaces with, the worker message protocol and its
+ * `@underglass/core/worker`: the framework-neutral main-thread primitives of the
+ * worker compositor (see `docs/worker.md`): `WorkerCanvasController`, which an adapter's mount
+ * (`@underglass/react/worker`) creates and enrolls its surfaces with, the worker message protocol and its
  * validators, and the native capture and geometry helpers the controller uses to snapshot original elements.
- * The worker side is the separate `./experimental-worker/thread` entry.
+ * The worker side is the separate `./worker/thread` entry.
  */
 export { decorative } from "./ripple.js";
 export { capabilities, enableDrawable, validateAppliedGeometry, waitForPaint } from "./native.js";

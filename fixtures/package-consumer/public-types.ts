@@ -15,8 +15,15 @@ import {
 import { workerCompositorProgram } from "@underglass/react/build";
 import { mountWorkerCanvasApp, WorkerSurface,
   type WorkerMountOptions, type WorkerSurfaceProps, type WorkerProgram, type WorkerAnimation, type WorkerStats,
-} from "@underglass/react/experimental-worker";
-import { startWorkerCompositor } from "@underglass/react/experimental-worker/thread";
+} from "@underglass/react/worker";
+import { startWorkerCompositor } from "@underglass/react/worker/thread";
+// The deprecated `experimental-worker` aliases resolve to the very same modules as `worker`.
+import * as reactWorkerAlias from "@underglass/react/experimental-worker";
+import * as reactThreadAlias from "@underglass/react/experimental-worker/thread";
+import * as coreWorker from "@underglass/core/worker";
+import * as coreWorkerAlias from "@underglass/core/experimental-worker";
+import * as coreThread from "@underglass/core/worker/thread";
+import * as coreThreadAlias from "@underglass/core/experimental-worker/thread";
 // The framework-neutral runtime that framework adapters build on.
 import { CanvasRuntime, compileStyle, createCanvasHosts, type CompiledStyle, type CanvasController as CoreController } from "@underglass/core";
 import { workerCompositorProgram as coreWorkerProgram } from "@underglass/core/build";
@@ -42,6 +49,10 @@ export type PublicTypes = [
 // Referenced values keep the runtime exports of every public entry point imported.
 export const publicFunctions = [mountApplicationModule, defineEffect, workerCompositorProgram,
   mountWorkerCanvasApp, WorkerSurface, startWorkerCompositor, CanvasRuntime, createCanvasHosts, coreWorkerProgram];
+// Each deprecated alias exports the same values and types as its `worker` path (one module, so one class).
+export const aliasesMatch: [typeof reactWorkerAlias.mountWorkerCanvasApp, typeof reactThreadAlias.startWorkerCompositor,
+  typeof coreWorkerAlias.WorkerCanvasController, typeof coreThreadAlias.startWorkerCompositor] =
+  [mountWorkerCanvasApp, startWorkerCompositor, coreWorker.WorkerCanvasController, coreThread.startWorkerCompositor];
 // `AdmissionPolicy` accepts only the documented values.
 export const automatic: AdmissionPolicy = "automatic";
 // @ts-expect-error Automatic admission is a closed, explicit policy.
