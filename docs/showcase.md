@@ -622,13 +622,8 @@ while Chrome stable 156.0.8078.80 did not have the API. For a visitor's Chromium
 browser without the API, the help panel says to update, and keeps the
 `chrome://flags` entries for older builds.
 
-The native validation route (`npm run test:showcase`) still launches Canary with
-these switches:
-
-```text
---enable-blink-features=CanvasDrawElement,ElementCanvasTransform
---enable-experimental-web-platform-features
-```
+The native validation route (`npm run test:showcase`) launches Canary without
+feature flags, as visitors run it.
 
 In either browser GPU mode starts by itself when the stage comes into view (above);
 **GPU** starts it again after **DOM**. A version

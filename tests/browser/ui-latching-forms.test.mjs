@@ -893,7 +893,7 @@ const instrument = () => {
   window.feedbackLog = { contexts: 0, resumes: 0, played: 0, pulses: [] };
   const Real = window.AudioContext;
   window.AudioContext = class extends Real {
-    constructor(...args) { super(...args); window.feedbackLog.contexts++; }
+    constructor(...args) { super(...args); window.feedbackLog.contexts++; window.feedbackContext = this; }
     resume() { window.feedbackLog.resumes++; return super.resume(); }
     createBufferSource() {
       const source = super.createBufferSource(), start = source.start.bind(source);
@@ -935,7 +935,9 @@ test("with sound on, audio waits for the first gesture on a latching key, then e
   await click(page, "cb-phantom");
   let now = await log(page);
   expect(now.contexts, "the first gesture on a key creates the context").toBe(1);
-  expect(now.resumes).toBeGreaterThanOrEqual(1);
+  // Created in a real gesture, the context runs: it starts "running" in Chrome as shipped, and is resumed where it
+  // starts "suspended" (as with --enable-experimental-web-platform-features).
+  await expect.poll(() => page.evaluate(() => window.feedbackContext.state), "the context runs after the gesture").toBe("running");
   expect(now.played, "its change plays once").toBe(1);
   await click(page, "r-strings");
   expect((await log(page)).played, "a selection plays once").toBe(2);

@@ -20,8 +20,8 @@ which ran.
 ## Set up a runner (one machine with a GPU)
 
 1. Install Chrome Canary and Node 24 on the machine. The tests launch the installed Canary
-   (Playwright channel `chrome-canary`) with the HTML-in-Canvas flags; no browser flags
-   need to be set manually.
+   (Playwright channel `chrome-canary`) without feature flags, as Chrome ships HTML-in-Canvas
+   from 157; no browser flags need to be set manually.
 2. On GitHub: **Settings → Actions → Runners → New self-hosted runner**. Follow the commands
    for your OS, and when `config` asks for labels, add **`gpu`**.
 3. Run the runner **as your logged-in user** (`run.cmd` / `./run.sh`, or a service that runs

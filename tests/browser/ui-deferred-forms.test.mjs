@@ -212,7 +212,8 @@ test("the segments displays print the digits in the Strata Segments face with th
   const info = await page.evaluate(() => Object.fromEntries(["clock", "readout", "freq", "plainout"].map(id => {
     const text = document.getElementById(id), root = text.closest(".ug-display"), window_ = root.querySelector(".ug-display__window");
     const ghost = getComputedStyle(window_, "::before");
-    return [id, { family: getComputedStyle(text).fontFamily.split(",")[0], segments: root.dataset.strataSegments ?? null, size: getComputedStyle(text).fontSize, spacing: getComputedStyle(text).letterSpacing,
+    // Chrome as shipped serializes a family name quoted (`"Strata Segments"`); the quotes are not part of the name.
+    return [id, { family: getComputedStyle(text).fontFamily.split(",")[0].trim().replace(/^"(.*)"$/, "$1"), segments: root.dataset.strataSegments ?? null, size: getComputedStyle(text).fontSize, spacing: getComputedStyle(text).letterSpacing,
       ghostOpacity: ghost.opacity, ghostMask: (ghost.maskImage || ghost.webkitMaskImage || "").slice(0, 40), ghostContent: ghost.content, value: text.value ?? text.textContent }];
   })));
   console.log(`segments: ${JSON.stringify(info)}`);

@@ -1,18 +1,18 @@
 /**
  * Launch options shared by every browser harness. Used by the Playwright config and by scripts that
- * start Chrome Canary directly, so the HTML-in-Canvas flags are defined in one place.
+ * start Chrome Canary directly, so the HTML-in-Canvas launch flags are defined in one place.
  */
 // Single source of truth for how the harness launches Chrome Canary.
 // CANVAS_BROWSER_EXECUTABLE wins; otherwise Playwright's installed "chrome-canary" channel is used.
-// Flags that turn on the HTML-in-Canvas draw API and the ElementCanvasTransform extension.
-export const nativeFlags = Object.freeze([
-  "--enable-blink-features=CanvasDrawElement,ElementCanvasTransform",
-  "--enable-experimental-web-platform-features",
-]);
-// Explicitly switches the same features off, for tests that need the unsupported-browser path.
+// Chrome ships HTML-in-Canvas from 157, so the native route launches without feature flags: tests see the
+// browser users have. `--enable-experimental-web-platform-features` once hid a dependency on an API only that
+// flag exposes (`KeyframeEffect.iterationComposite`). To test a build before 157, pass
+// `--enable-blink-features=CanvasDrawElement,ElementCanvasTransform` through CANVAS_BROWSER_EXTRA_ARGS.
+export const nativeFlags = Object.freeze([]);
+// Explicitly switches the features off, for tests that need the unsupported-browser path.
 export const disabledNativeFlags = Object.freeze(["--disable-blink-features=CanvasDrawElement,ElementCanvasTransform"]);
 
-// native: true -> enable HTML-in-Canvas flags; false -> explicitly disable them; "none" -> pass neither.
+// native: true -> the browser's own defaults; false -> HTML-in-Canvas explicitly disabled; "none" -> no flags.
 // CANVAS_BROWSER_EXTRA_ARGS adds space-separated flags, e.g. software WebGPU on GPU-less CI runners.
 const extraFlags = (process.env.CANVAS_BROWSER_EXTRA_ARGS ?? "").split(/\s+/).filter(Boolean);
 /**

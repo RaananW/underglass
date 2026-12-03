@@ -141,9 +141,11 @@ otherwise the actual queried build is recorded. Keyboard shortcuts in tests use
 used155.0.8059.40 on macOS; see [history](docs/archive/history.md) and
 [verification](docs/archive/verification.md).
 **Do not install/download a Playwright browser or switch builds
-to make tests pass.** Tests launch clean temporary profiles with explicit
-`CanvasDrawElement,ElementCanvasTransform` and experimental-web-platform flags.
-They neither modify nor establish the flags of an everyday user profile.
+to make tests pass.** Tests launch clean temporary profiles without HTML-in-Canvas or
+experimental-web-platform flags, the way Chrome 157 and later ship, so a dependency on a flagged
+API fails the suite. Tests of the unsupported path switch HTML-in-Canvas off explicitly. For a
+build before 157, pass `--enable-blink-features=CanvasDrawElement,ElementCanvasTransform` in
+`CANVAS_BROWSER_EXTRA_ARGS`.
 Run `npm run typecheck` for all three TypeScript projects. `npm run test:browser`
 builds first, then runs Playwright.
 The configuration uses one worker and DPR 1, except native-only and integrated-runtime geometry tests that also exercise
