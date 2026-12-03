@@ -1,5 +1,5 @@
 /**
- * The asset store of custom parts (core work item 5, `docs/ui-library/instrument-phase2.md`): one per engine. It loads the
+ * The asset store of custom parts (core work item 5, `docs/archive/instrument-phase2.md`): one per engine. It loads the
  * glB/glTF files that `mesh` profiles reference (a URL it fetches, or bytes it is given), reads them with
  * `instrument-gltf.ts`, and keeps the parsed triangles in a cache by the profile's identity (`url`, `mesh`, `scale`,
  * `offset`) under a byte budget. It never runs inside a frame: the controller's frame only calls `bind`, which starts a

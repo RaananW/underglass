@@ -1,6 +1,6 @@
 /**
  * The Phase I1 Instrument prototype page, `ui-proto-instrument.html` (`window.instrumentProto`; see
- * docs/ui-library/instrument.md, Phase I1, and docs/ui-library/instrument-phase0.md, "I1 prototype, second iteration"):
+ * docs/ui-library/instrument.md, Phase I1, and docs/archive/instrument-phase0.md, "I1 prototype, second iteration"):
  * one chassis panel of native controls in the premium character, presented as Instrument meshes, Strata Objects and CSS
  * side by side. At 1600 × 900, DPR 2, the test checks what makes its screenshots valid:
  * - GPU presentation stays on through every variant and interaction (core reports `gpu`, no fallback reason);

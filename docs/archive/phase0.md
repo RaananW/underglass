@@ -1,6 +1,6 @@
 # Strata Phase 0 report
 
-Results of the feasibility probes in the [plan](plan.md#phase-0-upstream-check-and-feasibility-probes).
+Results of the feasibility probes in the [plan](../ui-library/plan.md#phase-0-upstream-check-and-feasibility-probes).
 Each probe is a playground page plus a browser test. A probe answers what the installed browser
 does; it is not Underglass runtime support, which still has to be built and tested in core.
 
@@ -60,7 +60,7 @@ Chrome Canary 158.0.8106.0 on Windows 11, emulated DPR 1 and 2, headless and in 
 
 - Panels may be **tilted at rest**, not only during transitions: the browser supports exact
   projective hit geometry for a planar face.
-- Core work item 6 in [Contract changes](plan.md#contract-changes) (projective canonical matrix,
+- Core work item 6 in [Contract changes](../ui-library/plan.md#contract-changes) (projective canonical matrix,
   admission check and native hit witnesses) is unblocked.
 
 ### Limits
@@ -144,7 +144,7 @@ Headful runs gave the same pattern (DPR 2: 4.9 / 7.6 ms at 261 primitives, 9.5 /
 ### What this settles for the plan
 
 - **Material class:** the colour-only `"material"` effect class in
-  [Contract changes](plan.md#contract-changes) is feasible as specified. Interiors only change by a
+  [Contract changes](../ui-library/plan.md#contract-changes) is feasible as specified. Interiors only change by a
   bounded factor, and nothing moves.
 - **Primitive budget:** **256 relief primitives per panel**. Every primitive is evaluated for every
   pixel, so cost grows with primitives times pixels. At DPR 2, 1,024 primitives doubles the frame

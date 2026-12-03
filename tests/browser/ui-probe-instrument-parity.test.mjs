@@ -6,7 +6,7 @@
  * knob at min, mid and max, fader low, mid and high, each switch form off and on, push button at rest, latched and
  * held), in light and dark, at depth 50% (and 0% and 100% for the knobs), and measures:
  * - the P0.6 metric (mean and 95th percentile absolute luminance difference, 8-bit levels, comparable with the Relief
- *   budget of docs/ui-library/phase0.md), plus SSIM on luminance as a structural measure;
+ *   budget of docs/archive/phase0.md), plus SSIM on luminance as a structural measure;
  * - three regions per control: the object (its element plus shadow room), the box (the control's box with its printed
  *   scale) and the control with its legend and marks (printed text, which is the same DOM text in every copy);
  * - Instrument against CSS and Instrument against Objects.
@@ -25,12 +25,12 @@ const directory = evidenceDirectory("ui-probes/instrument-i0-parity");
 const DPR = 2;
 const initial = { volume: 62, input: 4, level: 72, mute: false, power: true, phono: false, lights: true, rec: false };
 const pads = { object: 8, box: 10, labels: 6, legend: 2 };
-// Relief's budget (P0.6, docs/ui-library/phase0.md): mean <= 2, p95 <= 10 luminance levels over the whole stage.
+// Relief's budget (P0.6, docs/archive/phase0.md): mean <= 2, p95 <= 10 luminance levels over the whole stage.
 const relief = { mean: 2, p95: 10 };
 // The Instrument parity budget per component, over the control's box: mean and 95th percentile luminance levels, and the
 // lowest SSIM, for the worst state in light and dark at any depth (see parity.json `proposedBudget`). Re-derived by the
 // same rule for the I1 prototype's second iteration (studio, capture probe, glass, crowned and flagged paddles); the first
-// iteration's budgets are in docs/ui-library/instrument-phase0.md, I0.6.
+// iteration's budgets are in docs/archive/instrument-phase0.md, I0.6.
 const budgets = {
   volume: { mean: 18.5, p95: 87, ssim: 0.82 }, input: { mean: 18.5, p95: 77, ssim: 0.83 }, level: { mean: 11.5, p95: 58, ssim: 0.84 },
   mute: { mean: 23, p95: 137, ssim: 0.68 }, power: { mean: 61, p95: 237, ssim: 0.29 }, phono: { mean: 22.5, p95: 81, ssim: 0.81 },

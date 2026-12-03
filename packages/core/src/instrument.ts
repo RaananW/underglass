@@ -3,7 +3,7 @@
  * This module has no GPU and no DOM: it validates a scene, builds each profile's triangles, poses parts as rigid
  * transforms, resolves face casters, checks containment over the whole travel (2D.9) and derives the face's relief
  * scene, with the objects that cannot be drawn as parts stepped down to their Relief primitives. `instrument-pass.ts`
- * draws the parts with Babylon Lite; `renderer.ts` runs both. Design: `docs/ui-library/instrument-phase2.md`.
+ * draws the parts with Babylon Lite; `renderer.ts` runs both. Design: `docs/archive/instrument-phase2.md`.
  *
  * Coordinates are layer-local CSS px: x to the right, y down, z up from the face towards the viewer (the scene's own
  * axes, 2D.2). A part's profile is built in part-local px with its origin at the centre of the part's base.
@@ -215,7 +215,7 @@ const known = (value: Record<string, unknown>, path: string, allowed: readonly s
 /**
  * Validates a scene for the `instrument` material and returns a deep, normalized copy (defaults filled in, `t`
  * clamped to its stops). Throws on the first problem with its path, so an invalid scene changes nothing. Fields of
- * later core work items (custom parts) are validated and kept but not drawn yet (`docs/ui-library/instrument-phase2.md`).
+ * later core work items (custom parts) are validated and kept but not drawn yet (`docs/archive/instrument-phase2.md`).
  */
 export function validateInstrumentScene(input: InstrumentScene): InstrumentScene {
   const scene = record(input, "");

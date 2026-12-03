@@ -27,7 +27,7 @@ disposal remain caller lifecycle. Normal layout/DPR updates, visibility pauses
 and reduced motion are not failure classifications. The persisted bounded
 correction implements same-owner successors (`cfa9df73`, `ab598c00`,
 independently accepted with limits); the Phase13 application still requires
-fresh independent acceptance. See the [capability matrix](../architecture.md#capability-versus-implementation-matrix).
+fresh independent acceptance. See the [capability matrix](verification.md#capability-versus-implementation-matrix).
 Component GPU support should layer over the standard native React implementation
 with a small typed declarative CSS/JS fallback and the same controls/state,
 not a second tree or an automatic arbitrary-library/CSS adapter.

@@ -1,6 +1,6 @@
 # Instrument Phase I0 report
 
-Results of the feasibility probes in the [Instrument plan](instrument.md#phase-i0-feasibility-probes), and of the
+Results of the feasibility probes in the [Instrument plan](../ui-library/instrument.md#phase-i0-feasibility-probes), and of the
 Phase I1 prototype page built on the same harness. Each probe is a playground page plus a browser test. A probe
 answers what the installed browser and Babylon Lite do; it is not Underglass runtime support, which Phase I2 still
 has to build and test in core. The only core change is an internal prototype hook (`InstrumentProbeHook` in
@@ -126,7 +126,7 @@ mismatches, 0 label mismatches; 250 controls with 0 captures, work p95 9.1 ms, G
   an offscreen target per layer instead, composited over the face ([I0.8](#i08-post-chain-and-reflections)).
 - **Camera:** `D = max(2400, max over part envelopes of r · h / inset + h)`; at 1920×1080 it is 2,400, and the
   pointer's drift (6.83 px) stays inside its 9 px inset.
-- **Budgets** for [core work item 1](instrument.md#core-work-additive): **2,048 parts per layer and 6,000 per stage**
+- **Budgets** for [core work item 1](../ui-library/instrument.md#core-work-additive): **2,048 parts per layer and 6,000 per stage**
   (5,920 parts ≈ 3 ms GPU p95 here), with the budget counted in **part kinds** (draw calls), **about 16 per layer**.
 - **Live meters are poses,** not DOM writes: a `<meter value>` write recaptures its layer every frame. A meter driven
   at frame rate needs a low-rate DOM sync of its value for assistive technology.
@@ -517,7 +517,7 @@ and highlight.
 
 **Question.** Does a per-layer PCF map give a clean lever-on-plate shadow without touching the face?
 
-**Answer: yes,** headless and headful at DPR 1 and 2. [Decision 4](instrument.md#rendering-decisions) holds with
+**Answer: yes,** headless and headful at DPR 1 and 2. [Decision 4](../ui-library/instrument.md#rendering-decisions) holds with
 three amendments:
 - **Clean on parts, never on the face:** the map darkens every bat's plate under its lever and ball, keeps a 2 px thin
   plate's shadow whole, and changes 0 face pixels outside the analytic footprints.
@@ -743,7 +743,7 @@ The rocker and push-button SSIM floors say little; tightening them means improvi
 
 - **The Instrument parity budget is per component** over the control's box, with 1.5× headroom over the worst
   observed state, recorded above. Relief's whole-stage budget (mean ≤ 2, p95 ≤ 10) does not apply: the difference is
-  reflections, perspective and lit facets, which CSS cannot draw by design ([decision 9](instrument.md#rendering-decisions)).
+  reflections, perspective and lit facets, which CSS cannot draw by design ([decision 9](../ui-library/instrument.md#rendering-decisions)).
 - **Objects against Instrument** needs its own budget: for the switches Objects is further from Instrument than CSS
   is, so one panel would change character when the adjust policy steps down (the plan's first risk).
 - **The CSS recipe needs explicit `forced-colors` rules** (borders, `CanvasText` fills) and a `prefers-contrast`
@@ -979,7 +979,7 @@ at DPR 2). Cost: DPR 1 recommended 3.59 / 4.11, full 5.48 / 5.99; DPR 2 recommen
 
 ## I1 prototype
 
-**Question** (the plan's [Phase I1](instrument.md#phase-i1-prototypes-and-the-spec)): what do a knob, a detented
+**Question** (the plan's [Phase I1](../ui-library/instrument.md#phase-i1-prototypes-and-the-spec)): what do a knob, a detented
 knob, a fader, the four switch forms and a push button look like in the premium character on one chassis panel, at
 Instrument and Objects next to the CSS rendering?
 
@@ -1071,7 +1071,7 @@ do not):
   about 12 px, so the bat stays available but small); the **theme picks the default faceplate** (brushed on light,
   gunmetal on dark; an explicit plate overrides); **metals take direct light ×0.2** and read from the studio; a
   "Reflections" control (environment intensity); the lit ring is a plain emissive.
-- The numbers above are the starting tokens for [Phase I1's spec work](instrument.md#phase-i1-prototypes-and-the-spec)
+- The numbers above are the starting tokens for [Phase I1's spec work](../ui-library/instrument.md#phase-i1-prototypes-and-the-spec)
   once the look is accepted.
 
 ### Limits
@@ -1430,7 +1430,7 @@ Each is a fact measured on Canary 158.0.8110.0, with the probe that found it.
    materials and glass (rebuilt as capture refraction with its reflection built in), 2 px chamfers, a larger bat lever,
    visible paddle and push-button travel, I0.5's map, I0.8's chain, I0.3's pointer light and round knobs. Its own list of
    what still looks wrong is in its [limits](#limits-9).
-2. **PR 3:** the design-language sections, version 4 of the [Rendering Model](rendering-model.md), `premium.json` and
+2. **PR 3:** the design-language sections, version 4 of the [Rendering Model](../ui-library/rendering-model.md), `premium.json` and
    the reference implementation, from the accepted numbers.
 3. **PR 4:** core, the `instrument` material and the mesh pass, replacing `InstrumentProbeHook`, with the
    [findings](#findings-for-later-phases) above as its first test cases.

@@ -1,5 +1,5 @@
 /**
- * Core's Instrument glass and capture probe (core work item 4, `docs/ui-library/instrument-phase2.md`) on
+ * Core's Instrument glass and capture probe (core work item 4, `docs/archive/instrument-phase2.md`) on
  * `instrument-glass-core.html` (`window.glassCore`, from `examples/playground/src/instrument-glass-core/page.ts`): a display
  * window over stripes and text, three glass lens knobs over printed target rings, a chrome knob that reflects the page, a
  * glass plate over a checkerboard and a lamp with a glass lens, on one enrolled panel. At DPR 1 and 2 it checks that:

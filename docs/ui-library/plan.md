@@ -2,7 +2,7 @@
 
 **Status:** complete (2026-10-17). Accepted 2026-10-15; phases 0 to 5 were implemented on 2026-10-16: the design language and tokens,
 Tier A components with Dialog and Drawer, and the GPU presentation at the Relief, Objects and Scene levels with the
-adjust policy ([Phase 4](phase4.md), [Objects](phase4-objects.md), [Phase 5](phase5.md)). Tier B is done (Dialog, Drawer,
+adjust policy ([Phase 4](../archive/phase4.md), [Objects](../archive/phase4-objects.md), [Phase 5](../archive/phase5.md)). Tier B is done (Dialog, Drawer,
 [Tabs](components/tabs.md), [Accordion](components/accordion.md), [List](components/list.md), [Table](components/table.md), [Breadcrumb](components/breadcrumb.md), [Avatar](components/avatar.md), [Chip](components/chip.md), [Skeleton](components/skeleton.md), [MessageBar](components/message-bar.md), [Pagination](components/pagination.md), [Toolbar](components/toolbar.md), [AppBar](components/app-bar.md), [Tooltip](components/tooltip.md) and [Toast](components/toast.md)), and the showcase has a component gallery ([`#/strata`](../showcase.md)); Tier C is done ([SegmentedControl](components/segmented-control.md), [Rating](components/rating.md), [Stepper](components/stepper.md), [NavigationRail](components/navigation-rail.md), [Popover](components/popover.md), [TreeView](components/tree-view.md), [Carousel](components/carousel.md), [Menu](components/menu.md), [Combobox](components/combobox.md) and [DatePicker](components/date-picker.md)). Later phases may refine it through their own PRs. A fourth presentation level, **Instrument** (3D-first hardware components), is proposed in [instrument.md](instrument.md).
 
 **Names:** the design language is **Strata**; the package is `@underglass/ui`.
@@ -178,7 +178,7 @@ controls". This is written as an architecture note in the first core PR.
 
 Required by [AGENTS.md](../../AGENTS.md) before any capture, geometry or presentation
 work. Each probe is a playground page plus a browser test; results are in the
-[Phase 0 report](phase0.md). Phase 0 runs **alongside**
+[Phase 0 report](../archive/phase0.md). Phase 0 runs **alongside**
 the Phase 1 prototypes, which share its pages.
 
 | Probe | Question | Pass condition |
@@ -299,7 +299,7 @@ Underglass, its WAI-ARIA Authoring Practices pattern, and the automated
 
 ## Phase 4: GPU presentation (T4)
 
-The [Phase 4 design](phase4.md) turns these steps into concrete core changes, with the decisions for review. Its
+The [Phase 4 design](../archive/phase4.md) turns these steps into concrete core changes, with the decisions for review. Its
 step 0, the [Strata Rendering Model](rendering-model.md), specifies the Relief look independently of any engine.
 
 1. The core features from [Contract changes](#contract-changes), each its own PR with
@@ -322,7 +322,7 @@ step 0, the [Strata Rendering Model](rendering-model.md), specifies the Relief l
 Decorative 3D around the UI on the shared engine: particles, physics flourishes (for
 example confetti on submit, cards settling), environment light and backdrops.
 Decorative only, so it never affects hits or controls. Scoped after Tier A ships at
-both Relief and Objects levels. The [Phase 5 design](phase5.md) turns it into steps.
+both Relief and Objects levels. The [Phase 5 design](../archive/phase5.md) turns it into steps.
 
 ## Accessibility
 
@@ -432,10 +432,10 @@ These are design questions the spec or a phase answers, not open plan decisions:
 - The adjust policy's default thresholds, from measurements on a low-end GPU (P0.4 found no pressure
   on a fast machine).
 - The draw-call budget per panel, once the Tier A objects exist. P0.4 showed instances are cheap
-  ([report](phase0.md#p04-object-pass)). (Relief primitives: settled at 256 per panel by P0.3,
-  [Phase 0 report](phase0.md#p02-p03-and-p05-relief-material-pass-its-cost-and-the-shadow-outset).)
+  ([report](../archive/phase0.md#p04-object-pass)). (Relief primitives: settled at 256 per panel by P0.3,
+  [Phase 0 report](../archive/phase0.md#p02-p03-and-p05-relief-material-pass-its-cost-and-the-shadow-outset).)
 - ~~Whether panel tilt at rest is allowed, settled by P0.1.~~ Settled: allowed. P0.1 passed
-  on Canary 158 ([Phase 0 report](phase0.md#p01-projective-hits)).
+  on Canary 158 ([Phase 0 report](../archive/phase0.md#p01-projective-hits)).
 
 ## Pull request sequence
 
