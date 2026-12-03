@@ -1,9 +1,9 @@
 /**
  * `@underglass/ui/tokens`: the Strata design tokens and their framework-neutral runtime. The token source is
  * W3C Design Tokens JSON (also exported as `@underglass/ui/tokens.json`); the stylesheet generated from it is
- * `@underglass/ui/css/tokens.css`.
- * It also holds the Strata rendering model (`docs/ui-library/rendering-model.md`): the scene format, its reference
- * implementation and the conformance suite.
+ * `@underglass/ui/css/tokens.css`. Themes, characters and the scene settings the tokens resolve to are here too.
+ * The Strata rendering model's reference implementation is `@underglass/ui/reference`, and the generators of its
+ * conformance suites are `@underglass/ui/conformance` (the suites themselves ship as `conformance/*.json`).
  */
 import { strataSource } from "./source.ts";
 import type { TokenGroup } from "./model.ts";
@@ -23,31 +23,9 @@ export { finish, finishGradient, finishRecipes } from "./finish.ts";
 export type { FinishRecipe } from "./finish.ts";
 export { StrataThemeError, createStrataTheme, loadStrataTheme, themeTokenPaths } from "./theme.ts";
 export type { CreateThemeOptions, StrataTheme, StrataThemeInput, ThemedColour } from "./theme.ts";
-export { sceneFaces, sceneObjects, bevelProfiles, isSceneObject, scenePrimitiveBudget, sceneSettings, validateScene } from "./scene.ts";
-export type { BevelProfile, SceneEntry, SceneFace, SceneIssue, SceneMaterial, SceneObject, SceneObjectKind, ScenePrimitive, SceneSettings, SceneState, StrataReliefScene, StrataScene } from "./scene.ts";
-export { cameraOf, domeHit, domeObjects, environmentTerm, objectDistance, objectDrawable, reliefEquivalent, resolveObject, sideNormal, solidObjects, studio } from "./objects.ts";
-export type { DomeHit, ResolvedObject } from "./objects.ts";
-export { bevelSlopeMax, drawnArea, guardRamp, lightVector, profileAngle, renderScene, roundedBoxDistance, shadePoint, shadingTerms } from "./shade.ts";
-export type { CapturedColour, Rgb01, Rgba, ShadingTerms } from "./shade.ts";
-export { buildConformance, buildObjectsConformance, buildSceneConformance, capturedFrom, conformanceCases, conformanceTolerance, objectsCases, sceneCases } from "./conformance.ts";
-export { backdropColour, environmentColumns, environmentRows, environmentSample, particleAt, particleOrder, shadeStage, stageParticleBudget, validateEnvironmentMap, validateStageScene } from "./stage.ts";
-export type { EnvironmentMap, StageIssue, StageParticle, StageScene } from "./stage.ts";
-export type { CapturePaint, ConformanceCase, ConformanceSample, ConformanceSuite } from "./conformance.ts";
-export {
-  BOUNDS_TOLERANCE, CAMERA_FLOOR, CONTAINMENT_MARGIN, DIELECTRIC_F0, ENVIRONMENT_SAMPLES, INSTRUMENT_EMITTERS, PART_CONTRAST, PART_EXPOSURE, PREFILTER_MIPS,
-  encodePart, environmentTurn, reflectanceTable, specularEnvironment, studioIrradiance, INSTRUMENT_MATERIALS, INSTRUMENT_MATERIALS_CEILING, INSTRUMENT_OBJECTS, INSTRUMENT_OBJECT_PARTS,
-  INSTRUMENT_PARTS_PER_LAYER, INSTRUMENT_PROFILES, INSTRUMENT_PROTECTED, INSTRUMENT_SCENE_PARTS, InstrumentSceneError, REFERENCE_STAGE, STUDIO_DEFAULTS,
-  bindingVertex, boxDistance, boxForTravel, cameraDistance, capColour, captureTexture, drift, emitterTerm, enc, faceEmitters, faceFactor, glassSample,
-  instrumentFaceScene, lin, mapShadowed, multiply, objectContained, partCaster, partColour, partHit, partKinds, partMatrix, partShadow, partTerms,
-  posedVertices, poseAt, poseMatrix, profileBounds, profileHeight, profileMesh, project, protectedDistance, rotate, shadeFace, shadeInstrument, shadePart,
-  steppedDown, studioHdr, studioRadiance, studioRotation, transform, travelFootprint, travelSteps, validateInstrumentScene,
-} from "./instrument.ts";
-export type {
-  Box, FaceFactor, GlassSample, InstrumentCaster, InstrumentEmitter, InstrumentObject, InstrumentPart, InstrumentPoint, InstrumentPose, InstrumentProfile,
-  InstrumentRecipe, InstrumentScene, Matrix, ObjectContainment, PartHit, PartKind, PartMesh, PartShadingOptions, PartTerms, StudioTokens, TravelVertex, Vec2, Vec3,
-} from "./instrument.ts";
-export { applyVariant, buildInstrumentConformance, instrumentCases, instrumentExpectations, instrumentScales, instrumentTolerance } from "./instrument-conformance.ts";
-export type { ExactSample, InstrumentCase, InstrumentCheck, InstrumentSuite, InstrumentVariant, RatioSample, SampledSeed, ScaledColour } from "./instrument-conformance.ts";
 export { charactersToCss } from "./character-css.ts";
 export { applyCharacter, characterNames, characterOf, defaultCharacter, instrumentSettings, isProvisional } from "./character.ts";
 export type { AppliedCharacter, CharacterInfo, InstrumentSettings, StrataCharacter } from "./character.ts";
+// The scene settings the tokens resolve to (the rendering model's own types are in `@underglass/ui/reference`).
+export { sceneSettings } from "./scene.ts";
+export type { SceneSettings } from "./scene.ts";

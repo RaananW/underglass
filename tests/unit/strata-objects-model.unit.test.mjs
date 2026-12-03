@@ -1,6 +1,6 @@
 /**
  * Unit tests for the Objects part of the Strata rendering model (`docs/ui-library/rendering-model.md`, part 2B,
- * version 2) as `@underglass/ui/tokens` ships it: version 2 scenes validate as the format and the JSON Schema say,
+ * version 2) as `@underglass/ui/reference` ships it: version 2 scenes validate as the format and the JSON Schema say,
  * the reference implementation gives the values the standard states at key points (side normals, caps, domes and
  * the hit-safety rule, computed here by hand), a version 2 scene without objects shades as version 1, and the
  * committed `objects-2.json` is what the reference implementation produces. Run with `npm run test:unit`.
@@ -9,8 +9,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  buildObjectsConformance, capturedFrom, conformanceCases, domeHit, environmentTerm, objectDrawable, objectsCases, parseHex,
-  resolveObject, shadePoint, shadingTerms, sideNormal, strataTokens, toHex, validateScene,
+  buildObjectsConformance, capturedFrom, conformanceCases, objectsCases,
+} from "../../packages/ui/src/conformance/index.ts";
+import {
+  domeHit, environmentTerm, objectDrawable, resolveObject, shadePoint, shadingTerms, sideNormal, validateScene,
+} from "../../packages/ui/src/reference/index.ts";
+import {
+  parseHex, strataTokens, toHex,
 } from "../../packages/ui/src/tokens/index.ts";
 
 const schema = JSON.parse(readFileSync(new URL("../../packages/ui/src/tokens/strata-scene.schema.json", import.meta.url), "utf8"));

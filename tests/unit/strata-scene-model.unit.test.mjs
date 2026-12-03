@@ -1,6 +1,6 @@
 /**
  * Unit tests for the Scene part of the Strata rendering model (`docs/ui-library/rendering-model.md`, part 2C,
- * version 3) as `@underglass/ui/tokens` ships it: stage scenes and environment maps validate, the reference
+ * version 3) as `@underglass/ui/reference` ships it: stage scenes and environment maps validate, the reference
  * implementation gives the values the standard states at key points (computed here by hand), and the committed
  * `scene-3.json` is what the reference implementation produces. Run with `npm run test:unit`.
  */
@@ -8,8 +8,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  backdropColour, buildSceneConformance, environmentSample, environmentTerm, parseHex, particleAt, sceneCases, shadeStage, validateEnvironmentMap,
-  validateScene, validateStageScene,
+  backdropColour, environmentSample, environmentTerm, particleAt, shadeStage, validateEnvironmentMap, validateScene, validateStageScene,
+} from "../../packages/ui/src/reference/index.ts";
+import {
+  buildSceneConformance, sceneCases,
+} from "../../packages/ui/src/conformance/index.ts";
+import {
+  parseHex,
 } from "../../packages/ui/src/tokens/index.ts";
 
 const committed = JSON.parse(readFileSync(new URL("../../packages/ui/conformance/scene-3.json", import.meta.url), "utf8"));

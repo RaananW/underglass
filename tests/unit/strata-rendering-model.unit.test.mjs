@@ -1,5 +1,5 @@
 /**
- * Unit tests for the Strata rendering model (`docs/ui-library/rendering-model.md`) as `@underglass/ui/tokens` ships
+ * Unit tests for the Strata rendering model (`docs/ui-library/rendering-model.md`) as `@underglass/ui/reference` ships
  * it: the scene format and its JSON Schema agree, scene settings resolve from the tokens, the reference
  * implementation gives the values the standard states at key points (computed here by hand, not by the
  * implementation), the contrast guard changes text and face by one factor, and the committed conformance suite is
@@ -8,7 +8,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConformance, capturedFrom, conformanceCases, lightVector, parseHex, renderScene, sceneSettings, shadePoint, shadingTerms, strataTokens, toHex, validateScene } from "../../packages/ui/src/tokens/index.ts";
+import { buildConformance, capturedFrom, conformanceCases } from "../../packages/ui/src/conformance/index.ts";
+import { lightVector, renderScene, shadePoint, shadingTerms, validateScene } from "../../packages/ui/src/reference/index.ts";
+import { parseHex, sceneSettings, strataTokens, toHex } from "../../packages/ui/src/tokens/index.ts";
 
 const schema = JSON.parse(readFileSync(new URL("../../packages/ui/src/tokens/strata-scene.schema.json", import.meta.url), "utf8"));
 const committed = JSON.parse(readFileSync(new URL("../../packages/ui/conformance/relief-1.json", import.meta.url), "utf8"));

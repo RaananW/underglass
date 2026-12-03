@@ -1,6 +1,6 @@
 /**
  * Unit tests for the reference implementation of the Strata Rendering Model's Instrument part (part 2D, version 4) as
- * `@underglass/ui/tokens` ships it (`instrument.ts`), its conformance suite (`instrument-4.json`) and the premium
+ * `@underglass/ui/reference` ships it (`instrument.ts`), its conformance suite (`instrument-4.json`) and the premium
  * character (`characters/premium.json`): validation accepts core's scenes and refuses the documented bad ones with
  * their paths; containment follows the box rule, the stage-corner drift case and the mid-travel binding of I0.2; glass
  * keeps a flat pane's texel, magnifies on the dome and leaves protected text alone; the studio's softbox lies at the key
@@ -13,10 +13,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import {
-  boxForTravel, buildInstrumentConformance, capturedFrom, createStrataTheme, drift, emitterTerm, faceFactor, glassSample, instrumentCases,
-  instrumentFaceScene, instrumentSettings, lightVector, encodePart, environmentTurn, specularEnvironment, studioIrradiance, reflectanceTable, objectContained, partHit, partShadow, partTerms, posedVertices, profileMesh, project,
-  shadeFace, shadePoint, studioHdr, studioRadiance, studioRotation, validateInstrumentScene, applyVariant, bindingVertex, cameraDistance, shadePart,
-  strataTokens,
+  boxForTravel, drift, emitterTerm, faceFactor, glassSample, instrumentFaceScene, lightVector, encodePart, environmentTurn, specularEnvironment, studioIrradiance, reflectanceTable, objectContained, partHit, partShadow, partTerms, posedVertices, profileMesh, project, shadeFace, shadePoint, studioHdr, studioRadiance, studioRotation, validateInstrumentScene, bindingVertex, cameraDistance, shadePart,
+} from "../../packages/ui/src/reference/index.ts";
+import {
+  buildInstrumentConformance, capturedFrom, instrumentCases, applyVariant,
+} from "../../packages/ui/src/conformance/index.ts";
+import {
+  createStrataTheme, instrumentSettings, strataTokens,
 } from "../../packages/ui/src/tokens/index.ts";
 
 const committed = JSON.parse(readFileSync(new URL("../../packages/ui/conformance/instrument-4.json", import.meta.url), "utf8"));
