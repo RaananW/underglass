@@ -198,6 +198,8 @@ Run from the repository root.
 | `npm run build:site` | Build the showcase and the documentation site into one output, as Vercel deploys it |
 | `npm run typecheck` | Type-check library, playground and showcase |
 | `npm run test:unit` | Node unit tests |
+| `npm run test:compiler:unit` | The CSS compiler's unit tests |
+| `npm run test:browser:smoke` | Build, then one browser suite per main area (about 7 minutes) |
 | `npm run test:browser` | Build, then Playwright browser tests (Chrome Canary) |
 | `npm run test:browser:probes` | Build, then the `ui-probe-*`/`ui-proto-*` evidence suites the default run skips |
 | `npm run test:showcase` | Build the showcase in an isolated copy and drive it in Canary, in DOM and GPU |

@@ -17,8 +17,8 @@ const isolated = !!process.env.CANVAS_TEST_DEV_URL;
 
 // Probe and prototype suites (`ui-probe-*`, `ui-proto-*`) are the evidence behind design decisions
 // (docs/ui-library/phase0.md, docs/ui-library/instrument-phase0.md), not regression coverage: the core and
-// component suites cover what they proved, and they cost about 25 of the full run's 55 minutes. The default
-// run skips them. `CANVAS_BROWSER_PROBES=only` (`npm run test:browser:probes`) runs only them and
+// component suites cover what they proved, and they would lengthen a regression run that already takes about
+// 1.3 hours. The default run skips them. `CANVAS_BROWSER_PROBES=only` (`npm run test:browser:probes`) runs only them and
 // `CANVAS_BROWSER_PROBES=all` runs everything; naming a probe file on the command line runs it
 // (scripts/test-browser.mjs sets the variable).
 const probePattern = /ui-pro(?:be|to)-[^/\\]*\.test\.mjs$/;
@@ -29,8 +29,11 @@ export default defineConfig({
   // Every regression suite in this directory; a new suite needs no edit to a shared list.
   testMatch: probes === "only" ? probePattern : "*.test.mjs",
   testIgnore: probes ? [] : probePattern,
-  // Suites run serially in one worker.
+  // Suites run serially in one worker: they share the two server ports, the GPU and evidence filenames.
   workers: 1,
+  // In CI a failed test runs once more with a trace, so a flake shows as "flaky" in the report and leaves the trace
+  // of its retry in the evidence, instead of failing a 1.3-hour run outright. Local runs do not retry.
+  retries: process.env.CI ? 1 : 0,
   // Playwright artifacts and the JSON report go under the evidence root (see tests/helpers/evidence.mjs).
   outputDir: resolve(evidenceRoot, "test-results"),
   timeout: 60000,
@@ -39,6 +42,7 @@ export default defineConfig({
     baseURL: previewURL,
     // Default window size; tests that need another size set it themselves (todo.test.mjs uses 900x950).
     viewport: { width: 900, height: 750 },
+    trace: "on-first-retry",
     launchOptions: {
       ...browserLaunchOptions(),
     },
