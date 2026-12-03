@@ -1,7 +1,6 @@
-# Strata for Underglass (experimental)
+# Strata for Underglass
 
-`@underglass/ui` is **Strata**, the 3D design language and component library for Underglass. It is
-experimental and not release-qualified for production. The design language is specified in
+`@underglass/ui` is **Strata**, the 3D design language and component library for Underglass. The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md). The design language is specified in
 [docs/ui-library](https://github.com/RaananW/underglass/blob/main/docs/ui-library/design-language.md).
 
 Live examples: [underglass.dev](https://underglass.dev/examples/strata) (Strata) and

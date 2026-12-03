@@ -7,7 +7,7 @@ remain tracked; [archive access, hashes and reproduction](archive/archive-catalo
 This describes the supported **bounded Phase 2/3 runtime plus Phase 4/5
 ownership/module/decorative additions, the bounded Phase 6 matrix and implemented
 Phase7 integration and Phase8 effects independently accepted with explicit limits**, not arbitrary
-React application compatibility. The library packages are experimental and published on npm
+React application compatibility. The library packages are 0.x and published on npm
 ([releasing](releasing.md)). Historical alternatives and evidence are in [feasibility.md](archive/feasibility.md);
 contributor commands are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -172,7 +172,7 @@ not reinterpret8098/8099 acceptance or establish physical/universal qualificatio
 
 ## Opt-in build-time CSS adapter
 
-**Implemented experimental subset:** `packages/css-compiler` consumes an
+**Implemented subset:** `packages/css-compiler` consumes an
 explicit versioned JSON configuration and produces literal compositor WGSL,
 bindings and matching native-geometry samplers through production Vite and
 bounded webpack adapters. This is separate from the current

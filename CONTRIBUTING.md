@@ -78,7 +78,7 @@ not silent legacy compatibility or property detection alone.
 
 Underglass is open-source software under the [Apache License 2.0](LICENSE)
 (selected 2026-10-14). Contributions are accepted under the same license.
-The five library packages are experimental and published on npm; CI releases them
+The five library packages are 0.x and published on npm; CI releases them
 ([docs/releasing.md](docs/releasing.md)). Report a vulnerability privately as
 [SECURITY.md](SECURITY.md) describes.
 Keep the existing package names and the Apache-2.0 license. Never run `npm publish` from a change

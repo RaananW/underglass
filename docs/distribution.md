@@ -4,7 +4,7 @@ How Underglass is packaged: the npm packages and their entries, what each archiv
 contains, peers and dependencies, the browser contract, and building the packages from
 source. This file also ships inside `@underglass/react` as `docs/distribution.md`.
 
-Underglass is **experimental and not production-ready**. The packages are published on
+The packages are 0.x, so the API may still change between minor versions; known limits are in [open issues](open-issues.md). The packages are published on
 npm under the Apache-2.0 license (each archive includes `LICENSE`), versioned together
 and released only by the repository's Release workflow, with npm provenance
 ([releasing](releasing.md)). Each package's `CHANGELOG.md` records what changed.
