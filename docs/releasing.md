@@ -68,7 +68,7 @@ Once enabled, every push to `main` runs the Release workflow, which picks one mo
    - **Pack** (hosted runner): build, typecheck, unit and compiler tests,
      `release-validation.mjs build-only` for both React peers, then pack the archives.
    - **GPU** (self-hosted GPU runner, **only when the repository variable `GPU_RUNNER` is `true`**): the
-     full browser suite and `test:package`, with React 18 and 19, the HTML-in-Canvas flags on and off, at DPR
+     full browser suite and `test:package`, with React 18 and 19, HTML-in-Canvas on (the browser default) and switched off, at DPR
      1 and 2. The default suite takes about 1.3 to 1.6 hours, so the job's timeout is 150 minutes. With no
      runner the job is skipped. A failed or cancelled GPU job blocks publishing.
    - **Publish** (`npm` environment): runs when Pack succeeded and the GPU job passed or was skipped, and

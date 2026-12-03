@@ -84,8 +84,8 @@ components, and `@underglass/css-compiler` only for its build-time route.
   Dependencies are exact-pinned.
 - For GPU mode: Chrome or Edge 157 or later, which ship HTML-in-Canvas without flags
   (tested unflagged: Edge 157.0.4341.42 on Windows 11). Older builds can turn it on
-  with flags; the browser tests still launch Chrome Canary (most recently tested:
-  159.0.8134.0 on Windows 11) this way. Either launch with
+  with flags. The browser tests launch Chrome Canary without them (most recently tested:
+  161.0.8197.0 on Windows 11), as users have it. On an older build, either launch with
 
   ```sh
   --enable-blink-features=CanvasDrawElement,ElementCanvasTransform --enable-experimental-web-platform-features

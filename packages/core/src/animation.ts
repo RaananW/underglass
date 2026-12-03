@@ -157,6 +157,14 @@ function readable(sheet: CSSStyleSheet | null) {
 }
 
 /**
+ * The effect's `iterationComposite`. Chrome exposes the property only with
+ * `--enable-experimental-web-platform-features`; without it (every shipped Chrome, 158 included) the property is
+ * absent and every effect behaves as the spec default, `"replace"`.
+ */
+const iterationComposite = (effect: KeyframeEffect): IterationCompositeOperation =>
+  (effect as { iterationComposite?: IterationCompositeOperation }).iterationComposite ?? "replace";
+
+/**
  * Validates `source` for GPU ownership and returns a lease for it. Throws when the animation is not
  * a single live replace-composite effect on `element` with document timing, rate 1, a top-left
  * origin, neutral inline transform/opacity and complete transform/opacity keyframes. With
@@ -166,7 +174,7 @@ function readable(sheet: CSSStyleSheet | null) {
  */
 export function prepareAnimation(element: HTMLElement, source: Animation, host: OwnershipHost, compiled?: CompiledAnimation) {
   if (!(source.effect instanceof KeyframeEffect) || source.effect.target !== element || source.effect.pseudoElement
-    || source.playbackRate !== 1 || source.effect.composite !== "replace" || source.effect.iterationComposite !== "replace"
+    || source.playbackRate !== 1 || source.effect.composite !== "replace" || iterationComposite(source.effect) !== "replace"
     || source.timeline !== document.timeline || source.playState === "idle" || source.currentTime === null || typeof source.currentTime !== "number") {
     throw new Error("Animation requires one live direct-target replace effect, numeric document timing and playbackRate 1");
   }
@@ -234,7 +242,7 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
       throw new Error("Live individual transform/origin dependency requires ordinary DOM");
     }
     if (source.effect !== effect || effect.target !== null || source.playbackRate !== 1 || source.currentTime !== expectedSourceTime
-      || effect.composite !== "replace" || effect.iterationComposite !== "replace"
+      || effect.composite !== "replace" || iterationComposite(effect) !== "replace"
       || signature(effect.getKeyframes()) !== frameSignature || JSON.stringify(effect.getTiming()) !== timingSignature) {
       throw new Error(`Source effect/target/timing was modified while GPU-owned: ${JSON.stringify({
         effectChanged: source.effect !== effect, targetDetached: effect.target === null,
