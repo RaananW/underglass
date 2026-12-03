@@ -26,7 +26,11 @@ import { validateCompiledPrograms, verifyCompiledAnimation, type CompiledAnimati
 
 /** Upper bound for `budgets.layers`; each layer is one blended pass, so this only bounds per-frame work. */
 const MAX_LAYERS = 64;
-/** `"automatic"` is accepted for compatibility and behaves like `"explicit"`: initial and diagnosed reentry both require `enable()`. */
+/**
+ * How GPU admission starts. Only `"explicit"` exists: initial entry and reentry after a diagnosed fallback both
+ * require `enable()`. `"automatic"` is deprecated: it is still accepted and behaves exactly like `"explicit"`
+ * (#269); omit the option instead.
+ */
 export type AdmissionPolicy = "explicit" | "automatic";
 
 /**
@@ -80,7 +84,7 @@ export interface RuntimeOptions extends Omit<MountBoundaryOptions, "mount"> {
   onStatusChange?: SurfaceRendererOptions["onStatusChange"];
   /** Per-operation timing samples (capture, upload, frame work); the runtime retains none of them. */
   onMeasure?: SurfaceRendererOptions["onMeasure"];
-  /** `"explicit"` (default) or `"automatic"`; both currently require `enable()` for entry and reentry. */
+  /** `"explicit"` (default). `"automatic"` is deprecated and behaves the same; see `AdmissionPolicy`. */
   admissionPolicy?: AdmissionPolicy;
   /**
    * Called once, synchronously during construction, with the stable adapter-owned container. It mounts one
@@ -178,13 +182,12 @@ export class CanvasRuntime {
   private membershipCommitPending = false;
   /** `sizeSignature()` last reconciled by the renderer; an unchanged signature only needs a redraw. */
   private admittedSize = "";
-  // Admission bookkeeping reported by `state().admission`. No automatic retry runs in the current core, so
-  // `readmissionPending` stays false and `automaticAttempts` stays 0; `admissionEpoch` lets `enable()`
-  // ignore a result that a later `enable`/`disable`/`dispose` superseded.
+  // Admission intent reported by `state().admission`: `enabled` after `enable()`, `blocked` once admission is refused or a
+  // diagnosed fallback leaves GPU (only a new `enable()` reenters), `disabled` after `disable()`/`dispose()`. This is the
+  // one record of intent; the renderer only counts cancellations. `admissionEpoch` lets `enable()` ignore a result that a
+  // later `enable`/`disable`/`dispose` superseded.
   private admissionIntent: "disabled" | "enabled" | "blocked" = "disabled";
-  private readmissionPending = false;
   private admissionEpoch = 0;
-  private automaticAttempts = 0;
   private admissionReason = "Explicit enable required";
   /** The adapter-owned `app-container`; root-relative layer geometry is measured against it. */
   private rootContainer: HTMLElement | undefined;
@@ -253,7 +256,7 @@ export class CanvasRuntime {
   /** Environment inputs mirrored from listeners; reported as `state().environment`. */
   private readonly environment = { visible: !document.hidden, reducedMotion: this.reduced.matches, forcedColors: this.forced.matches };
   /** Ledger of runtime-owned observers, listeners, frames and owners; reported as `state().runtimeResources`. */
-  private readonly resources = { mutationObservers: 1, resizeObservers: 1, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0, readmissionFrames: 0 };
+  private readonly resources = { mutationObservers: 1, resizeObservers: 1, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0 };
 
   /**
    * Validates options, creates the renderer (which validates the hosts and calls `options.mount`
@@ -373,7 +376,6 @@ export class CanvasRuntime {
     // Hiding pauses scheduling and motion without revoking GPU; showing resumes it and refreshes captures.
     this.listen(document, "visibilitychange", () => {
       this.environment.visible = !document.hidden;
-      if (!this.environment.visible) this.cancelReadmissionFrame();
       if (!this.environment.visible && this.drawFrame) {
         cancelAnimationFrame(this.drawFrame);
         this.drawFrame = 0;
@@ -392,14 +394,12 @@ export class CanvasRuntime {
         for (const transition of [...this.transitions.values()]) transition.resume();
         this.requestDraw();
         this.startClock();
-        this.scheduleReadmission();
       }
     });
     // Reduced motion keeps GPU: controller motion stops, transitions jump to their end state, and owned
     // playback and effect time pause.
     this.listen(this.reduced, "change", () => {
       this.environment.reducedMotion = this.reduced.matches;
-      if (this.reduced.matches) this.cancelReadmissionFrame();
       if (this.reduced.matches) this.cancelMotion();
       if (this.reduced.matches) for (const transition of [...this.transitions.values()]) {
         try { transition.finish("completed", "Reduced motion"); }
@@ -410,7 +410,6 @@ export class CanvasRuntime {
         for (const effect of this.effects.values()) for (const value of effect.values) value.time.playing = false;
       }
       this.requestDraw();
-      this.scheduleReadmission();
     });
     // Forced colors changes painted content only, so every layer is recaptured.
     this.listen(this.forced, "change", () => {
@@ -1080,25 +1079,14 @@ export class CanvasRuntime {
     const policy = this.policy();
     if (policy) this.recover(policy);
   }
-  /** Clears the pending-readmission flag; no readmission frame is scheduled by the current core. */
-  private cancelReadmissionFrame() {
-    this.readmissionPending = false;
-  }
   /**
-   * Renderer callback after a diagnosed recovery. Under the `"automatic"` policy it records the reason and
-   * marks admission blocked until an explicit `enable()`; otherwise it does nothing.
+   * Renderer callback after a diagnosed recovery: records the reason and marks admission blocked until an explicit
+   * `enable()`, under either policy. An explicit `disable()`/`dispose()` has already set its own intent.
    */
   private recovered(reason: string) {
-    if (this.options.admissionPolicy !== "automatic" || this.admissionIntent !== "enabled"
-      || this.stopped || this.disposalRequested) return;
+    if (this.admissionIntent !== "enabled" || this.stopped || this.disposalRequested) return;
     this.admissionReason = reason;
     this.admissionIntent = "blocked";
-    this.readmissionPending = false;
-    this.cancelReadmissionFrame();
-  }
-  private scheduleReadmission() {
-    // Kept as a lifecycle compatibility hook: healthy updates reconcile in the
-    // existing engine; diagnosed failures always require explicit reentry.
   }
   /** Starts a diagnosed fallback to ordinary DOM without awaiting it; a failing recovery is logged and reported. */
   private recover(reason: string) {
@@ -1510,7 +1498,7 @@ export class CanvasRuntime {
         ticked();
         if (progress >= 1) break;
       }
-    } finally { this.moving = false; this.scheduleReadmission(); }
+    } finally { this.moving = false; }
     return { before, after: this.state() };
   }
   /**
@@ -1524,15 +1512,12 @@ export class CanvasRuntime {
     this.invalidatePolicy();
     const epoch = ++this.admissionEpoch;
     this.admissionIntent = "enabled";
-    this.readmissionPending = false;
-    this.cancelReadmissionFrame();
     this.cancelTransitions("Fresh admission");
     this.admittedSize = this.sizeSignature();
     const result = await this.renderer().enable();
     if (epoch !== this.admissionEpoch) return this.state();
     if (result.mode === "gpu") { this.admittedSize = this.sizeSignature(); this.watchDPR(); }
-    else if (!this.readmissionPending) { this.admissionIntent = "blocked"; this.admissionReason = result.reason; }
-    this.scheduleReadmission();
+    else { this.admissionIntent = "blocked"; this.admissionReason = result.reason; }
     this.startClock();
     return this.state();
   }
@@ -1540,9 +1525,7 @@ export class CanvasRuntime {
   async disable() {
     this.admissionEpoch++;
     this.admissionIntent = "disabled";
-    this.readmissionPending = false;
     this.admissionReason = "Explicit disable; fresh enable required";
-    this.cancelReadmissionFrame();
     this.cancelTransitions("Disabled");
     this.cancelMotion();
     await this.renderer().disable();
@@ -2245,11 +2228,16 @@ export class CanvasRuntime {
   state() {
     const renderer = this.renderer().state();
     return { ...renderer, metrics: { ...renderer.metrics, ...this.checks }, environment: { ...this.environment }, registryRevision: this.revision,
-      admission: { policy: this.options.admissionPolicy ?? "explicit", intent: this.admissionIntent,
-        pending: this.readmissionPending, attempts: this.automaticAttempts, reason: this.admissionReason },
+      admission: { policy: this.options.admissionPolicy ?? "explicit", intent: this.admissionIntent, reason: this.admissionReason,
+        /** @deprecated Always `false`: no automatic readmission exists (#269). */
+        pending: false as const,
+        /** @deprecated Always `0`: no automatic readmission exists (#269). Admission attempts are `metrics.admission.attempts`. */
+        attempts: 0 as const },
       layers: this.ordered().map(layer => ({ id: layer.id, width: layer.element.offsetWidth, height: layer.element.offsetHeight,
         matrix: this.matrix(layer), transform: { ...layer.transform }, ...(layer.origin ? { origin: layer.origin } : {}) })),
       runtimeResources: { ...this.resources, presentationOverrides: this.relinquishedDeclarations.size,
+        /** @deprecated Always `0`: no automatic readmission exists (#269). */
+        readmissionFrames: 0 as const,
         cssReplacementSources: [...this.ownership.values()].reduce((sum, owner) => sum + (owner.resources?.() ?? 0), 0) }, moving: this.moving,
       animationOwnership: [...this.ownership].map(([id, owner]) => ({ id, ...owner.lease.playback.state() })),
       declarativeMotion: [...this.transitions].map(([id, motion]) => ({ id, start: motion.start, end: motion.end })),
@@ -2281,8 +2269,6 @@ export class CanvasRuntime {
     if (this.stopped) return this.state();
     this.admissionEpoch++;
     this.admissionIntent = "disabled";
-    this.readmissionPending = false;
-    this.cancelReadmissionFrame();
     this.cancelTransitions("Disposed");
     this.cancelMotion();
     this.releaseStructure();

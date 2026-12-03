@@ -96,8 +96,8 @@ function App() {
       layout={{ x: 570, y: 10 + index * 30, width: 50, height: 25 }} appearance={{ background: "rgb(38,104,215)" }}>Extra</Surface>)}
   </>;
 }
-// `budgets` caps layers and pixels; `admissionPolicy: "automatic"` is compatibility-only and behaves as
-// "explicit" (see docs/api.md).
+// `budgets` caps layers and pixels. `?auto` passes the deprecated `admissionPolicy: "automatic"`, which behaves as
+// "explicit" (see docs/api.md); `dynamic.test.mjs` checks both behave the same.
 function mount() {
   controller = mountCanvasApp({
     captureHost: document.querySelector<HTMLCanvasElement>("#capture")!,
