@@ -3,7 +3,7 @@
  * re-exported as `@underglass/react/experimental-worker/thread`; see `docs/worker.md`). `startWorkerCompositor` runs in an application-owned module worker: it takes
  * the transferred `OffscreenCanvas`, uploads transferred element snapshots into textures and draws the
  * prebuilt compositor shader. Messages are described in `worker-protocol.ts`; the main-thread
- * controller is in `experimental-worker.tsx`.
+ * controller is in `worker-controller.ts`.
  */
 import {
   createEngine, disposeEngine, createDynamicTexture, releaseTexture, createEffectWrapper, disposeEffectWrapper,

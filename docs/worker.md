@@ -7,6 +7,11 @@ It is **not** worker-side HTML rendering, an arbitrary-app adapter, or a promise
 of better performance than the browser's CSS compositor. The default runtime
 is unchanged.
 
+The main-thread controller, `WorkerCanvasController`, is framework-neutral and
+lives in `@underglass/core/experimental-worker`. The React package builds
+`WorkerSurface` and `mountWorkerCanvasApp` on it and re-exports it; no other
+adapter has a worker mount yet.
+
 Chrome Canary with HTML-in-Canvas enabled is required:
 `--enable-blink-features=CanvasDrawElement,ElementCanvasTransform`
 and `--enable-experimental-web-platform-features`. Functional admission checks

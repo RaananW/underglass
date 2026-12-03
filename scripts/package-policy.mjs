@@ -15,7 +15,7 @@ const coreDeclarations = [
   "admission", "affine", "animation", "build", "compiled", "compiler", "composition", "css-animation",
   "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "module", "motion",
   "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "swap-cover", "timeline", "viewport",
-  "experimental-worker", "worker-thread", "worker-protocol",
+  "experimental-worker", "worker-controller", "worker-thread", "worker-protocol",
 ];
 const reactDeclarations = ["build", "experimental-worker", "first-render", "index", "react", "worker-thread"];
 /** Sorted package-relative paths that every packed `@underglass/react` archive must contain, and nothing else. */

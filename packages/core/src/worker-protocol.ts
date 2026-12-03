@@ -1,14 +1,16 @@
 /**
- * Message and validation types shared by the main-thread controller (`experimental-worker.tsx`) and
+ * Message and validation types shared by the main-thread controller (`worker-controller.ts`) and
  * the worker (`worker-thread.ts`) of the experimental worker compositor (see `docs/worker.md`).
  * The controller validates the prebuilt program when it is mounted; the worker validates the program on
  * `init` and each frame, so a malformed message is refused before it reaches the GPU.
  */
 import type { EffectWrapperOptions } from "@babylonjs/lite";
 import type { ElementSnapshot } from "./native.js";
-import { LAYER_BLOCK_FLOATS } from "./compiled.js";
+import { LAYER_BLOCK_FLOATS, LAYER_CLIP_OFFSET, LAYER_PROJECTIVE_OFFSET } from "./compiled.js";
 
 export { LAYER_BLOCK_FLOATS };
+/** Pixels a worker surface, a worker frame and each of its snapshots may have at most. */
+export const WORKER_MAX_PIXELS = 2_000_000;
 
 /**
  * Prebuilt compositor shader for the worker, generated at build time by `workerCompositorProgram`.
@@ -88,7 +90,7 @@ export function validateWorkerProgram(program: WorkerProgram) {
  */
 export function validateWorkerFrame(frame: WorkerFrame, capacity: number, maxDimension: number) {
   if (![frame.width, frame.height].every(value => Number.isInteger(value) && value > 0 && value <= maxDimension)
-    || frame.width * frame.height > 2_000_000 || !(frame.uniforms instanceof Float32Array)
+    || frame.width * frame.height > WORKER_MAX_PIXELS || !(frame.uniforms instanceof Float32Array)
     || frame.uniforms.length !== 4 + capacity * LAYER_BLOCK_FLOATS || !frame.uniforms.every(Number.isFinite)
     || frame.uniforms[0]! <= 0 || !Array.isArray(frame.images) || frame.images.length > capacity) {
     throw new Error("Invalid bounded worker frame");
@@ -97,7 +99,20 @@ export function validateWorkerFrame(frame: WorkerFrame, capacity: number, maxDim
   for (const image of frame.images) {
     if (!Number.isInteger(image.slot) || image.slot < 0 || image.slot >= capacity || slots.has(image.slot)
       || ![image.width, image.height].every(value => Number.isInteger(value) && value > 0 && value <= maxDimension)
-      || image.width * image.height > 2_000_000 || typeof image.image?.close !== "function") throw new Error("Invalid worker snapshot");
+      || image.width * image.height > WORKER_MAX_PIXELS || typeof image.image?.close !== "function") throw new Error("Invalid worker snapshot");
     slots.add(image.slot);
   }
+}
+/**
+ * Writes one worker layer into the frame's uniform block at `slot` (after the 4 header floats): the inverse of the
+ * translation to (`x`, `y`) with the captured texels per CSS pixel, the extent, opacity 1, the opacity-preset selector
+ * (1, or -1 for none), the ripple amplitude, the captured pixel size, the clip (the whole extent) and the inverse's
+ * projective row. Worker layers are never tilted. The admission probe and every published frame use it.
+ */
+export function writeWorkerLayer(uniforms: Float32Array, slot: number, x: number, y: number, width: number, height: number,
+  capturedWidth: number, capturedHeight: number, preset: number, ripple: number) {
+  const at = 4 + slot * LAYER_BLOCK_FLOATS;
+  uniforms.set([1, 0, -x, capturedWidth / width, 0, 1, -y, capturedHeight / height, width, height, 1, preset, ripple, 0, capturedWidth, capturedHeight], at);
+  uniforms.set([0, 0, width, height], at + LAYER_CLIP_OFFSET);
+  uniforms.set([0, 0, 1, 0], at + LAYER_PROJECTIVE_OFFSET);
 }

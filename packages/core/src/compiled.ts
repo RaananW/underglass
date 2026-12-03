@@ -40,6 +40,10 @@ export interface CompiledAnimation {
  * clip, material, and the inverse's projective row. Shared by the per-layer pass and the worker compositor.
  */
 export const LAYER_BLOCK_FLOATS = 56;
+/** Offset of the clip rectangle (vec4 10) in a layer's uniform block. */
+export const LAYER_CLIP_OFFSET = 40;
+/** Offset of the inverse's projective row (vec4 13) in a layer's uniform block. */
+export const LAYER_PROJECTIVE_OFFSET = 52;
 /** Floats in one per-layer pass uniform buffer: header (12), layer block (56), compiled slot (4). */
 export const LAYER_PASS_FLOATS = 72;
 
