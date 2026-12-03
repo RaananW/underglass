@@ -71,8 +71,8 @@ ship without flags from version 157, WebGPU, and state-preserving
 `Element.moveBefore`; [Getting started](guide/getting-started.md#requirements) has the
 flags for older builds. Feature presence is not enough: admission verifies real native capture pixels,
 uploaded output pixels and native hit geometry before it presents anything, and refuses
-with a diagnosed reason otherwise. This is experimental Chromium support, not a WebGL
-fallback or a promise about Safari, Firefox or other Chromium builds.
+with a diagnosed reason otherwise. The API ships only in Chromium so far; this is not a
+WebGL fallback or a promise about Safari, Firefox or Chromium builds before 157.
 
 Once GPU is on, supported membership, layout, DPR and structure changes, hidden tabs and
 reduced motion keep it on ([GPU-first contract](architecture.md#gpu-first-contract)).
