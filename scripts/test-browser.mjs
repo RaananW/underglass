@@ -13,6 +13,11 @@
  * `--all` runs everything, and naming a probe file runs it; the three set `CANVAS_BROWSER_PROBES` for the
  * Playwright config.
  *
+ * `--smoke` (`npm run test:browser:smoke`) runs only the smoke tier below: one file per main area (core runtime and
+ * admission, input capture, the React and Vue adapters, hydration, the todo app and the UI components), about seven
+ * minutes on a development GPU against the full run's 1.3 hours. It is a quick first check, not a replacement for
+ * the full run.
+ *
  * Output: Playwright results and JSON report under the evidence root (default
  * `evidence/regression/current`). Exits with Playwright's exit status; a sanitizer failure is a failure.
  */
@@ -20,7 +25,10 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const probeFile = /ui-pro(?:be|to)-/;
-const forwarded = process.argv.slice(2).filter(argument => argument !== "--probes" && argument !== "--all");
+const smoke = ["browser", "runtime", "surface", "dynamic", "core-input-capture", "material", "react", "vue", "hydration",
+  "mount-error", "todo", "ui-gpu"].map(name => `tests/browser/${name}.test.mjs`);
+const forwarded = process.argv.slice(2).filter(argument => !["--probes", "--all", "--smoke"].includes(argument));
+if (process.argv.includes("--smoke")) forwarded.unshift(...smoke);
 const probes = process.argv.includes("--probes") ? "only"
   : process.argv.includes("--all") || forwarded.some(argument => probeFile.test(argument)) ? "all"
   : process.env.CANVAS_BROWSER_PROBES;
