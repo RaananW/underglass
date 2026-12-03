@@ -188,9 +188,18 @@ pixels, a native click, no recapture in 120 idle frames), which fails on the pre
 `5d9d970ebc06d1903aa0f4b99ac78655b9922804` (2026-10-30), which defines `getElementImageDefaultSize` in canvas grid
 coordinates; Chromium hotlist 6783002 not readable without sign-in. What is left:
 
-- **The output bitmap is not exactly the canvas's device pixels at these scales.** It is sized from the frame's
-  `clientWidth`, a whole number of CSS pixels, so it can be a device pixel larger or smaller than the canvas's box, and
-  the browser stretches it to fit (by about 0.05%). Sizing it from `devicePixelContentBoxSize` would end that; not done.
+- **The output bitmap is the canvas's device pixels only once the browser reports them.** It used to be sized from the
+  frame's `clientWidth`, a whole number of CSS pixels, so it could be a device pixel larger or smaller than the canvas's
+  box and the browser stretched it to fit (about 0.05%). It is now the canvas's `devicePixelContentBoxSize`, from the
+  runtime's resize observer (2026-12-03). Until that is reported (a canvas still hidden, a DPR just changed), in a
+  browser without that box, and under emulated DPR, where the tested build reports the CSS size as the device-pixel box
+  and the runtime therefore ignores it, the bitmap is still the rounded size. Covered by the real-DPR cases of
+  `core-fractional-dpr.test.mjs` (`--force-device-scale-factor` 1.25, 1.5 and 1.75, a frame inset by a fraction of a
+  pixel and then moved on the GPU), which fail on the previous core; headful in Canary 161.0.8197.0 at 1.25, 1.5 and
+  1.75 in 1281 and 1366 px windows with and without a 0.4 px inset, all 12 exact on the GPU with fresh pixels, a native
+  click and no idle recapture, where rounding was off in 6 (two of them plain 175% windows). Scrolling and moving the
+  frame by fractions of a pixel did not resize the bitmap. The shader still converts output pixels to CSS pixels by the
+  DPR rather than by the bitmap-to-CSS ratio, which is at most half a device pixel at the far edge.
 - **Layers are unaffected but take one extra paint.** A layer's first texture is sized by the DPR too; a paint that
   finds the browser's image a pixel larger prepares a new one and draws on the next paint, as before this change.
 
