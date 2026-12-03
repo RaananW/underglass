@@ -1,5 +1,12 @@
 # @underglass/react
 
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies [7e3da5d]
+  - @underglass/core@0.7.1
+
 ## 0.7.0
 
 ### Minor Changes
