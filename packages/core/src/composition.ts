@@ -287,7 +287,7 @@ const helpers = `
 
 /**
  * One fullscreen pass compositing `count` layers over white. Used by the
- * experimental worker compositor; the main renderer draws one pass per layer.
+ * worker compositor; the main renderer draws one pass per layer.
  */
 export function compositionShader(count: number, custom: readonly (ApplicationEffect | undefined)[] = [], compiledWGSL?: string, decorativeAnimation = false): Pick<EffectWrapperOptions, "bindings" | "fragmentWGSL"> {
   // Per layer: texture and sampler at bindings 2i and 2i+1; the uniform buffer follows at 2*count.

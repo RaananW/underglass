@@ -205,7 +205,7 @@ Run from the repository root.
 | `npm run test:showcase` | Build the showcase in an isolated copy and drive it in Canary, in DOM and GPU |
 | `npm test` | Unit tests, build, then the browser suite |
 | `npm run test:compiler` | Build the library and run CSS compiler validation |
-| `npm run test:worker` | Experimental worker compositor validation |
+| `npm run test:worker` | Worker compositor validation |
 | `npm run measure` | Production measurements (run alone, not beside other suites) |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for focused tests and browser setup.

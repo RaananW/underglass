@@ -13,8 +13,8 @@ and released only by the repository's Release workflow, with npm provenance
 
 | Package | What it is | Entries |
 | --- | --- | --- |
-| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/build`, `/experimental-worker`, `/experimental-worker/thread` |
-| `@underglass/react` | The React adapter over core. | `.`, `/build`, `/experimental-worker`, `/experimental-worker/thread` |
+| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/build`, `/worker`, `/worker/thread` |
+| `@underglass/react` | The React adapter over core. | `.`, `/build`, `/worker`, `/worker/thread` |
 | `@underglass/vue` | The Vue 3 adapter over core ([guide](guide/frameworks.md)). | `.` |
 | `@underglass/css-compiler` | The opt-in build-time CSS compiler, with Vite and webpack adapters ([guide](../packages/css-compiler/README.md)). | `.`, `/vite`, `/webpack`, `/webpack-loader`, `/client`, `/schema.json` |
 | `@underglass/ui` | Strata, the 3D design language: tokens, CSS and components for DOM, React, Vue and Astro ([design language](ui-library/design-language.md)). | `/tokens`, `/css`, `/dom`, `/gpu`, `/react`, `/vue`, `/astro`, schemas and conformance JSON |
@@ -30,7 +30,7 @@ entries are ES modules; CommonJS and internal subpath imports are unsupported.
 
 `/build` holds build-only generators (compositor programs, animation lowering, including
 `workerCompositorProgram(1..8)`): do not import it into the browser runtime. The
-`/experimental-worker` entries are the opt-in worker compositor; see
+`/worker` entries (`/experimental-worker` is a deprecated alias of the same modules) are the opt-in worker compositor; see
 [worker](worker.md) for its setup and limits.
 
 ## What the archives contain

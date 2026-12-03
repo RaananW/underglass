@@ -99,7 +99,7 @@ mountCanvasApp({ ...hosts, hydrate: true,
   React Server Components. Only a complete `renderToString` render is tested.
 - Frameworks that own the React root themselves (Next.js, Remix): `mountCanvasApp`
   creates and owns its root.
-- The Vue adapter and the experimental worker backend.
+- The Vue adapter and the worker backend.
 - React 18: the browser tests run on React 19 only. React 18 also logs its
   "useLayoutEffect does nothing on the server" warning while prerendering.
 - Browsers other than Chrome: nothing here is specific to it, but only Chrome is tested.

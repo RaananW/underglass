@@ -12,7 +12,7 @@ import { compositionShader } from "./composition.js";
 import { validateWorkerProgram, type WorkerProgram } from "./worker-protocol.js";
 
 /**
- * Generates the prebuilt shader program for the experimental worker compositor: one fullscreen
+ * Generates the prebuilt shader program for the worker compositor: one fullscreen
  * pass compositing `capacity` (1..8) layers, with the decorative opacity preset compiled in.
  * Serialize the result to JSON and pass it as `program` to `mountWorkerCanvasApp`; enrolling more
  * worker layers than `capacity` is refused at runtime. Throws for an out-of-range capacity.

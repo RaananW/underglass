@@ -32,9 +32,9 @@ An adapter (or a plain-DOM application) builds on two pieces:
   with complete string values that any framework can bind.
 
 `@underglass/core/build` holds build-only generators (compositor WGSL, animation
-lowering) for Node build scripts. `@underglass/core/experimental-worker` and
-`@underglass/core/experimental-worker/thread` are the framework-neutral parts of
-the bounded experimental worker compositor.
+lowering) for Node build scripts. `@underglass/core/worker` and `@underglass/core/worker/thread` are the
+framework-neutral parts of the bounded worker compositor (the former
+`/experimental-worker` paths remain as deprecated aliases).
 
 GPU admission requires functional native capture, current hit geometry and the
 qualified browser contract; useful default DOM is not proof of GPU support. The

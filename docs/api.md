@@ -16,7 +16,7 @@ layout and appearance compile to browser CSS and whose task events ripple a sepa
 decorative surface, and `/effects.html`, which composes effects with motion while keeping
 essential native controls separate. [Open issues](open-issues.md) lists the known limits.
 
-## Build-time CSS and worker exports (experimental)
+## Build-time CSS and worker exports
 
 These are separate opt-in routes; neither automatically adapts arbitrary components
 or integrates the compiler with the worker backend.
@@ -27,11 +27,12 @@ or integrates the compiler with the worker backend.
 | `virtual:underglass/compiled` | Generated `CompiledProgramSet`: literal WGSL/bindings and matching numeric native-geometry samplers. Pass it as `compiled` to `mountCanvasApp`. |
 | `controller.ownCompiledAnimation(id, animationId)` | Explicit ownership of an enrolled original element's matching CSS animation. Returns the existing playback interface; disable/release/disposal restores native behavior. |
 | `@underglass/react/build` | Build-only compositor/animation generators, including `workerCompositorProgram(1..8)`. Do not import this entry into the compiled browser runtime. |
-| `@underglass/react/experimental-worker` | `mountWorkerCanvasApp`, `WorkerSurface` and public worker types. Essential/native-control geometry is fixed; only inert decoration animates. |
-| `@underglass/react/experimental-worker/thread` | `startWorkerCompositor(self)` for an application-owned module worker. React, DOM/layout and native capture remain main-thread. |
+| `@underglass/react/worker` | `mountWorkerCanvasApp`, `WorkerSurface` and public worker types. Essential/native-control geometry is fixed; only inert decoration animates. |
+| `@underglass/react/worker/thread` | `startWorkerCompositor(self)` for an application-owned module worker. React, DOM/layout and native capture remain main-thread. |
 | `@underglass/core` | The framework-neutral runtime for framework adapters and plain-DOM applications: `CanvasRuntime`, `compileStyle` (typed `Layout`/`Appearance` to a `CompiledStyle` of complete string values), `affine`/`pivot`, plus every helper and type `@underglass/react` re-exports. Imports no UI framework. |
 | `@underglass/vue` | The Vue 3 adapter (`vue@^3.5` peer): `mountCanvasApp(options, RootComponent, rootProps?)`, `Surface`, `Box`, `NativeScroll`, `NativeOverlay`, `Presence` (emits `complete`), `useSurfaceRef`, `useGPUHost`, `useNativeOverlayHost`, plus the same core helpers and types `@underglass/react` re-exports, except `canvasHostsMarkup` (prerendering is React-only). It has no `GPUHost`, `prerenderCanvasApp` or `strict` option, takes `configure(app)` instead, and exports a `SurfaceRef` type instead of props interfaces; `tests/unit/adapter-exports.unit.test.mjs` lists these differences. See the [frameworks guide](guide/frameworks.md). |
-| `@underglass/core/build`, `/experimental-worker`, `/experimental-worker/thread` | Framework-neutral originals of the React package's `/build` and `/experimental-worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
+| `@underglass/core/build`, `/worker`, `/worker/thread` | Framework-neutral originals of the React package's `/build` and `/worker/thread` entries, and the framework-neutral `WorkerCanvasController` (with the worker protocol and capture primitives it builds on), which the React package's `mountWorkerCanvasApp` creates and re-exports. |
+| `/experimental-worker`, `/experimental-worker/thread` (both packages) | Deprecated aliases of `/worker` and `/worker/thread`: the same modules, so one `WorkerCanvasController` class whichever path is imported. They keep working; new code should import `/worker`. |
 
 Compiled and worker runtime routes consume prebuilt shaders; the default
 noncompiled route still generates WGSL internally. Device-specific pipeline

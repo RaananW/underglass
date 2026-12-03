@@ -18,7 +18,7 @@ The root npm workspace is private tooling (never published), not a second librar
 shared engine, renderer, mount boundary, enrollment, motion, effects, typed
 style compiler, build generators and the worker protocol/thread. It imports no
 UI framework. `packages/react` (`@underglass/react`) is the React adapter:
-it owns the React bindings and the experimental worker's React controller,
+it owns the React bindings and the worker compositor's React controller,
 depends on `@underglass/core` (never bundles it, so every adapter on a page
 shares one core and one engine) and re-exports its public root, build and
 worker-thread entries unchanged. `packages/vue` (`@underglass/vue`) is the Vue 3
@@ -221,7 +221,7 @@ ordinary-CSS and compiled-GPU measurements.
 
 ## Module boundaries
 
-The separate [experimental worker backend](worker.md) transfers owning native
+The separate [worker backend](worker.md) transfers owning native
 snapshots and the associated OffscreenCanvas to a public Lite compositor.
 React, DOM/layout and capture remain on the main thread. Essential/control
 geometry is fixed; asynchronous worker presentation is not an atomic native-hit

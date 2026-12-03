@@ -1,6 +1,6 @@
 /**
- * Worker side of the experimental worker compositor (`@underglass/core/experimental-worker/thread`,
- * re-exported as `@underglass/react/experimental-worker/thread`; see `docs/worker.md`). `startWorkerCompositor` runs in an application-owned module worker: it takes
+ * Worker side of the worker compositor (`@underglass/core/worker/thread`,
+ * re-exported as `@underglass/react/worker/thread`; see `docs/worker.md`). `startWorkerCompositor` runs in an application-owned module worker: it takes
  * the transferred `OffscreenCanvas`, uploads transferred element snapshots into textures and draws the
  * prebuilt compositor shader. Messages are described in `worker-protocol.ts`; the main-thread
  * controller is in `worker-controller.ts`.

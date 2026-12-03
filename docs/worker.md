@@ -1,4 +1,4 @@
-# Experimental worker compositor
+# Worker compositor
 
 This opt-in WebGPU backend moves texture upload, shared GPU composition and
 decorative animation scheduling to an application-owned module worker. React,
@@ -8,9 +8,16 @@ of better performance than the browser's CSS compositor. The default runtime
 is unchanged.
 
 The main-thread controller, `WorkerCanvasController`, is framework-neutral and
-lives in `@underglass/core/experimental-worker`. The React package builds
+lives in `@underglass/core/worker`. The React package builds
 `WorkerSurface` and `mountWorkerCanvasApp` on it and re-exports it; no other
 adapter has a worker mount yet.
+
+The entries are `@underglass/core/worker`, `@underglass/core/worker/thread`,
+`@underglass/react/worker` and `@underglass/react/worker/thread`. The former
+`/experimental-worker` and `/experimental-worker/thread` paths are deprecated
+aliases of the same modules: they keep working, but new code should use the
+`/worker` names. The diagnostic reasons dropped the word "Experimental" (for
+example `Worker backend; explicit enable required`).
 
 Chrome Canary with HTML-in-Canvas enabled is required:
 `--enable-blink-features=CanvasDrawElement,ElementCanvasTransform`
@@ -36,14 +43,14 @@ await writeFile(new URL("./program.json", import.meta.url),
 
 ```ts
 // thread.ts; the application's worker entry.
-import { startWorkerCompositor } from "@underglass/react/experimental-worker/thread";
+import { startWorkerCompositor } from "@underglass/react/worker/thread";
 startWorkerCompositor(self);
 ```
 
 ```tsx
 import { useState } from "react";
 import { Box } from "@underglass/react";
-import { mountWorkerCanvasApp, WorkerSurface, type WorkerProgram } from "@underglass/react/experimental-worker";
+import { mountWorkerCanvasApp, WorkerSurface, type WorkerProgram } from "@underglass/react/worker";
 import program from "./program.json";
 
 function App() {
@@ -98,7 +105,7 @@ chosen capacity is refused rather than synthesizing a shader at runtime.
 All worker shader-source/binding generation occurs in `prepare.mjs`.
 Runtime supplies snapshots, dimensions, uniforms and clock/lifecycle messages,
 and the browser/driver still creates device-specific GPU pipelines.
-Neither experimental runtime bundle parses authored CSS or generates WGSL.
+Neither runtime bundle parses authored CSS or generates WGSL.
 Existing noncompiled main-thread routes retain their runtime generation.
 Programs are trusted application build artifacts, not untrusted shader input.
 

@@ -10,7 +10,7 @@ assert.deepEqual(Object.keys(runtime).sort(), ["Box", "EnrollmentError", "GPUHos
   "canvasHostsMarkup", "createCanvasHosts", "defineEffect", "mountApplicationModule", "mountCanvasApp", "prerenderCanvasApp", "useGPUHost", "useNativeOverlayHost", "useSurfaceRef"]);
 // The worker entries (the React adapter's and the core primitives they build on) must not ship the
 // main-thread shader builder or private engine fields.
-for (const name of ["@underglass/react", "@underglass/core"]) for (const entry of ["experimental-worker", "experimental-worker/thread"]) {
+for (const name of ["@underglass/react", "@underglass/core"]) for (const entry of ["worker", "worker/thread", "experimental-worker", "experimental-worker/thread"]) {
   assert.doesNotMatch(await readFile(new URL(import.meta.resolve(`${name}/${entry}`)), "utf8"),
     /compositionShader|fn effectFragment|private _device/);
 }

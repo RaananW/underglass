@@ -4,8 +4,8 @@
  * (`@underglass/react`, or your own) and plain-DOM applications build on. It holds the shared GPU
  * engine, the mount boundary, enrollment, motion, effects and the typed style compiler, and never
  * imports a UI framework. Anything not re-exported here is internal. Build-time generators
- * (`./build`) and the experimental worker backend (`./experimental-worker`,
- * `./experimental-worker/thread`) are separate package entries.
+ * (`./build`) and the worker backend (`./worker`,
+ * `./worker/thread`) are separate package entries.
  */
 export { CanvasRuntime } from "./runtime.js";
 export type { AdmissionPolicy, EnableOptions, LayerDefinition, RuntimeOptions, CanvasController } from "./runtime.js";
