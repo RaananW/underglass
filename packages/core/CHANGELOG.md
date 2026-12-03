@@ -1,5 +1,47 @@
 # @underglass/core
 
+## 0.7.0
+
+### Minor Changes
+
+- e1cf0f3: The worker compositor is no longer called experimental. `@underglass/core` and `@underglass/react` export it at the new paths `/worker` and `/worker/thread`, which are the documented names from now on. The old `/experimental-worker` and `/experimental-worker/thread` paths are deprecated aliases: they keep working and resolve to the same modules as the new paths (one file each, so a program that imports both gets one `WorkerCanvasController` class, not two). Switch the import path at your convenience; the aliases will go in a later breaking release. The diagnostic reasons of the worker backend lost the word "Experimental": `Worker backend; explicit enable required` and `Worker GPU; fixed native geometry; decorative animation only` replace the old texts, so code that matches the old strings must follow.
+
+### Patch Changes
+
+- f0ea56b: A React commit that changes only content inside a layer is now drawn once instead of twice. The commit's reconcile used to ask for
+  a draw of the pixels already on screen, and the paint that uploads the new capture then drew again. The reconcile now asks for a
+  draw only when it applied or cleared native geometry, so typing into a native input costs one draw per character.
+- 5d07ff0: `admissionPolicy: "automatic"` is deprecated: it behaves exactly like `"explicit"`, the default, so omit the option.
+  `state().admission.pending`, `state().admission.attempts` and `state().runtimeResources.readmissionFrames` are
+  deprecated with it (always `false`, `0` and `0`); admission attempts are counted in `state().metrics.admission.attempts`.
+  Under either policy, a diagnosed fallback from GPU now reports `state().admission.intent` as `"blocked"` with its reason,
+  as a refused `enable()` already did; before, only `"automatic"` did. The dead readmission hooks are removed.
+- f489a7c: At fractional display scaling (125%, 150%, 175%), the GPU output canvas's bitmap now matches the canvas's real device pixels (`devicePixelContentBoxSize`), so the browser no longer stretches it by up to a device pixel. Browsers without that box, and emulated DPR, keep the previous rounded size.
+- 080e759: A GPU frame now measures the frame size and each layer's matrix and clip once, rather than in every step that asks
+  for them (the presentation policy, the native hit geometry, the uniforms, the lights and the instrument pass). The
+  measurement lives for one frame's policy pass and draw only, and a reconcile, a resize, a scroll or a transform
+  write in between measures again. On a page of 8 layers at 2 device pixels per pixel, the frame's size is read 2
+  times a frame instead of 86, and a frame's work costs about 13% less (mean 1.6 ms instead of 1.85 ms at a 4x CPU
+  slowdown).
+- f34ee42: Underglass no longer calls itself experimental; the README of each package is updated. The packages stay 0.x, so the API may still change between minor versions.
+- b84c7e9: `enable({ whenVisible: true })` waits until enough of the stage is in the viewport for the admission probe (96 CSS pixels per axis, or all of a smaller stage), admits then, and waits again if the stage leaves the viewport while the probe runs. While it waits, `state().admission.waiting` is `"visible"`, and `disable()`, `dispose()` or another `enable()` end the wait. An admission refused because the stage is off screen now carries `state().admission.reasonCode: "offscreen"`, so a page no longer has to match the reason's text. The new `EnableOptions` and `AdmissionReasonCode` types are exported from core and both adapters.
+- 24b6ae7: GPU admission no longer fails at 125%, 150% and 175% display scaling. The output bitmap is the frame size times the
+  device pixel ratio, rounded, so on an axis where that rounds up the browser draws an element slightly larger than its
+  size times the ratio (at 150% and 721 CSS pixels, 1082 device pixels instead of 1081.5). The admission probe sized its
+  texture by the ratio alone, found the browser's image one pixel larger and fell back to ordinary DOM: every odd window
+  width or height at 150%, and about half of all window sizes at 125% and 175%. The probe texture now follows the
+  canvas's own bitmap-to-CSS scale.
+- d74ea00: The Instrument pass does less work per frame: the shader materials' uniforms are written only when the values they come from change, the placement, hidden-object and composite checks compare numbers instead of building strings, the world matrix and the effect and material uniforms are written into reused arrays, and the budget checks moved into two pure, unit-tested functions. Nothing visible changes.
+- 56c77d2: `controller.invalidate(layerId)` now recaptures only the layer it names. Its paint can name no changed element, and core used to read
+  that as "anything may have changed" and recapture every layer. Core now remembers that it asked only for the layers it marked. A paint
+  core did not ask for still refreshes every layer it cannot attribute.
+- af7d540: A React commit that updates several Surfaces now reconciles and checks the presentation policy once, not once per Surface. Each
+  `update()` used to run its own reconcile and a policy pass over every layer inside the commit; they now share the commit's
+  `requestReconcile()` microtask, which still runs before the browser renders or dispatches the next input event. Comparing transforms
+  no longer serializes them to JSON. Measured on a commit that moves four Surfaces, its median cost halves (about 3 ms to 1.5 ms, and
+  6.5 ms to 3 ms at a 4x CPU slowdown).
+- 47b6eb2: `WorkerCanvasController`, the main-thread controller of the experimental worker compositor, moved from `@underglass/react/experimental-worker` to `@underglass/core/experimental-worker`, which now exports it with its `WorkerControllerOptions`, `WorkerControllerState` and `WorkerSurfaceLayout` types. `@underglass/react/experimental-worker` re-exports it, so React code is unchanged. `state()` now has a declared type. Disabling or a failure no longer sets the ordinary host's inline `display` to `block`: the host gets back the inline value it had before admission hid it.
+
 ## 0.6.2
 
 No changes in this release.
