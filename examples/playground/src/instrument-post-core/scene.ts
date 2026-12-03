@@ -1,5 +1,5 @@
 /**
- * Instrument scenes for `instrument-post-core.html` (core work item 3, `docs/ui-library/instrument-phase2.md`): each
+ * Instrument scenes for `instrument-post-core.html` (core work item 3, `docs/archive/instrument-phase2.md`): each
  * enrolled panel's native controls become Instrument objects for core's `instrument` material, sized by the box rule
  * (I0.2) so every part stays in its control's box over the whole travel. Native state sets each object's `t`:
  * - knob (`<input type="range">`): a skirt, a lacquer cap, a polished chamfer and a pointer, turning ±135°;

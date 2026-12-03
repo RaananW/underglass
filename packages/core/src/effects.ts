@@ -219,7 +219,7 @@ const EFFECT_CODES = { ripple: 1, chromatic: 2, dissolve: 3, custom: 4 } as cons
  * - `instrument` is the Instrument level (version 4, part 2D): the face is shaded as `relief`, and each object is built
  *   from parametric parts drawn as Babylon Lite meshes right after the layer, posed by native state. Parts never take
  *   hits: an object that would draw outside its bounds is drawn as its Relief primitive, and `state().materials`
- *   reports it (`docs/ui-library/instrument-phase2.md`).
+ *   reports it (`docs/archive/instrument-phase2.md`).
  */
 export type MaterialDescriptor = CustomMaterial | ReliefMaterial | ObjectsMaterial | StageMaterial | InstrumentMaterial;
 /**

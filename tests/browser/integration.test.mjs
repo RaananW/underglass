@@ -558,9 +558,9 @@ test("real development HMR retires the prior ref and presence lifetime", async (
   } finally { await utimes(path, original.atime, original.mtime); }
 });
 
-// Launched without the HTML-in-Canvas flags: the page stays in ordinary DOM mode and the controls and dialog
+// Launched with HTML-in-Canvas switched off (`--disable-blink-features`): the page stays in ordinary DOM mode and the controls and dialog
 // remain fully usable.
-test("installed Chrome without experimental flags keeps usable original library DOM", async () => {
+test("installed Chrome with HTML-in-Canvas switched off keeps usable original library DOM", async () => {
   const browser = await chromium.launch(browserLaunchOptions({ native: false }));
   const page = await browser.newPage({ viewport: { width: 900, height: 750 } });
   try {

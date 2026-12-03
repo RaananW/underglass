@@ -15,7 +15,7 @@ It has four parts:
 
 Where the [design language](design-language.md) already fixes a rule (the light vector, shadow offset and softness,
 finish zones, state multipliers, the contrast invariant), this document cites it rather than restating its reasons.
-The [Phase 4 design](phase4.md#the-strata-rendering-model-an-engine-neutral-standard) explains why the standard
+The [Phase 4 design](../archive/phase4.md#the-strata-rendering-model-an-engine-neutral-standard) explains why the standard
 exists and where the engine boundary sits.
 
 **Keywords.** *Must*, *must not* and *may* are used as in RFC 2119.
@@ -587,7 +587,7 @@ is built from parametric parts, posed by native state, lit by the key light, an 
 on the face and on other parts, and passed through a post chain before it meets the captured face. Version 4 also
 adds emitters and protected text rects to scenes of every level. The
 [Instrument plan](instrument.md#rendering-decisions) (decisions 2, 3, 4 and 10) and the
-[Phase I0 report](instrument-phase0.md) explain the choices; this part states the rules.
+[Phase I0 report](../archive/instrument-phase0.md) explain the choices; this part states the rules.
 
 Version 4 is **geometric and sampled**, not colour-exact everywhere:
 
@@ -1208,7 +1208,7 @@ version 4 is geometric and sampled (2D):
   included, glass (core work item 4) and the shadow map and the post chain (item 3). Since item 4 no check is pending: a
   check that needs a part core does not draw would be recorded as pending with the item it waits for.
 - **The CSS presentation is a declared approximation.** It is bound by the P0.6 parity budget, not by this suite. At
-  the Instrument level it is bound by the per-component budgets of [I0.6](instrument-phase0.md#i06-css-parity).
+  the Instrument level it is bound by the per-component budgets of [I0.6](../archive/instrument-phase0.md#i06-css-parity).
 
 ## 5. Scope and versions
 
@@ -1277,7 +1277,7 @@ version 4 is geometric and sampled (2D):
     overrides them); Lite's prefiltered mips are turned against mip 0. Either fix changes these expectations, in a new
     version of the draft.
 
-- 2026-10-18: version 4, custom parts (core work item 5; [design note](instrument-phase2.md#core-work-item-5-custom-parts)).
+- 2026-10-18: version 4, custom parts (core work item 5; [design note](../archive/instrument-phase2.md#core-work-item-5-custom-parts)).
   No expected colour changes. Core now accepts `mesh` profiles and the `custom` kind; the reference implementation still
   refuses them (its conformance suite has no mesh case).
   - **The `mesh` profile** is inline (`positions`, `normals` or `"compute"`, `indices`, `uvs`) or a reference
@@ -1320,7 +1320,7 @@ version 4 is geometric and sampled (2D):
     not asserted, until the model or core is corrected (2D.10).
 
 - 2026-10-17: version 4, draft, from the second iteration of the
-  [I1 prototype](instrument-phase0.md#i1-prototype-second-iteration):
+  [I1 prototype](../archive/instrument-phase0.md#i1-prototype-second-iteration):
   - **Glass (2D.6)** is computed in linear light with its reflection traced: a ray towards the face meets the part's
     polished `stand` or the face, a ray away from it sees the studio. A lens refracts in at its surface and out at its
     flat bottom (total internal reflection gives a dark rim) instead of being shifted against a flat pane; light is
@@ -1331,7 +1331,7 @@ version 4 is geometric and sampled (2D):
   - **The fill (2D.1, 2D.5)** defaults to 0 in Instrument scenes: the studio is the fill.
 
 - 2026-10-17: version 4 (Instrument), draft: part 2D, from the [Instrument plan](instrument.md) and the
-  [Phase I0 report](instrument-phase0.md). The scene format gains `kind`, emitters and protected rects at every level,
+  [Phase I0 report](../archive/instrument-phase0.md). The scene format gains `kind`, emitters and protected rects at every level,
   and Instrument objects with parts, profiles and poses; the model gains the camera rule, the emitter term and the
   guarded face factor, the reference shading of parts and the studio as radiance, glass over the capture, shadows of
   parts on the face and on parts, the post chain's order and clip, geometric guarantees and sampled guarantees with a
@@ -1349,11 +1349,11 @@ version 4 is geometric and sampled (2D):
 
 - 2026-10-16: version 3 (Scene): part 2C, stage scenes (`strata-stage`) with a lit backdrop and particles,
   environment maps for objects, the reference implementation in `stage.ts`, and the `scene-3.json` suite. The
-  [Phase 5 design](phase5.md) explains the choices.
+  [Phase 5 design](../archive/phase5.md) explains the choices.
 
 - 2026-10-16: version 2 (Objects): part 2B, the camera and environment in the scene format, the reference
   implementation in `objects.ts`, and the `objects-2.json` suite. Two decisions from the
-  [Objects design](phase4-objects.md) are refined:
+  [Objects design](../archive/phase4-objects.md) are refined:
   - **One list:** objects are entries of the same back-to-front list as primitives, so a key on a slab, a knob in a
     well and a field's bezel over its well occlude in document order with the relief primitives around them.
   - **Cast shadows are occluded** (2.4), so a rail's shadow no longer falls on the puck standing above it. No

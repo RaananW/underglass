@@ -1,5 +1,5 @@
 /**
- * Custom parts, the geometry half (core work item 5, `docs/ui-library/instrument-phase2.md`): the `mesh` profile of the
+ * Custom parts, the geometry half (core work item 5, `docs/archive/instrument-phase2.md`): the `mesh` profile of the
  * Instrument scene format (Rendering Model 2D.2), validated, normalised to core's winding convention and measured. This
  * module has no GPU and no DOM and does not import `instrument.ts` at run time. A mesh is either inline (the triangles
  * are in the scene) or a reference to a glB/glTF (`instrument-assets.ts` loads it, `instrument-gltf.ts` reads it); either

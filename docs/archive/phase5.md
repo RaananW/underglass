@@ -1,6 +1,6 @@
 # Strata Phase 5: the Scene level
 
-**Status:** accepted with the plan (2026-10-16); this note turns the [plan's Phase 5](plan.md#phase-5-scene-level-later) into
+**Status:** accepted with the plan (2026-10-16); this note turns the [plan's Phase 5](../ui-library/plan.md#phase-5-scene-level-later) into
 concrete changes, as the [Phase 4 design](phase4.md) did for Phase 4. The Relief and Objects levels run end to end on
 the GPU (Phase 4), so the plan's condition for this phase holds.
 
@@ -29,7 +29,7 @@ changes a control. Without GPU it is simply absent (design language section 16: 
 
 ### The Scene part of the Rendering Model (version 3)
 
-A new version of the [Rendering Model](rendering-model.md) adds a **Scene** part, like Objects in version 2:
+A new version of the [Rendering Model](../ui-library/rendering-model.md) adds a **Scene** part, like Objects in version 2:
 
 - **Stage scenes.** A new scene kind, `"strata-stage"`, describes one decorative layer that covers the stage: its
   backdrop and its particles. It carries the light and the camera of the panels' scenes, so the whole stage is lit by

@@ -43,8 +43,8 @@ handling, not forced DOM restoration before worker acknowledgement.
 See the [compiler configuration/enrollment/subset guide](../packages/css-compiler/README.md),
 [worker setup/lifecycle guide](worker.md) and
 [measurement limits](archive/verification.md#experimental-worker-compositor).
-Chrome Canary with HTML-in-Canvas enabled is required for GPU operation;
-ordinary DOM remains the initial/fallback presentation.
+GPU operation needs HTML-in-Canvas, which Chrome and Edge ship without flags from
+version 157; ordinary DOM remains the initial/fallback presentation.
 
 ## GPU presentation policy
 
@@ -247,7 +247,7 @@ Matching React 18 and 19 types/builds and actual mounted behavior are recorded i
 | `setMaterial(id, descriptor)` | Validate and install a persistent colour-only material on any enrolled layer, replacing the previous one; content stays interactive, and the change is one brightness factor within `interior.max` ([effects](effects.md#materials)); `update`/`setEmitters` ([emitters](#emitters-and-the-pointer-light))/cancel/dispose handle |
 | `setEffects(id, descriptors)` | Atomically validate 1..3 ripple/chromatic/dissolve/custom operations before replacing ownership. `interaction: "decorative"` needs decorative enrollment; `interaction: "inert"` runs a transition effect on an interactive layer whose content is held inert meanwhile ([effects](effects.md#contract)); explicit seconds/playback/`update`/cancel/dispose handles; static original DOM fallback |
 | `defineEffect(definition)` | Frozen trusted local WGSL schema, a color function (`geometry: "color"`) or a displacement (`geometry: "displacement"`, the layer position each pixel is drawn from; effects only), 1..4 bounded numeric parameters, layer bounds and WebGPU capability; compile before successor publication, never a remote loader/sandbox |
-| `enable()` | Serialized structural and functional admission; the owning native canvas is laid out but invisible (`opacity: 0`, `pointer-events: none`) for the functional probe while the ordinary DOM stays presented (mode `dom`, `initializing`), then one task moves the root in under a held DOM frame (`admitting`); every frame from `enable()` to `gpu` shows the content ([seamless first admission](architecture.md#seamless-first-admission); `metrics.admission.cover`/`swapMs`/`admittingMs`); only complete application capture establishes `gpu`. No automatic initial enable. Engine creation has no hard deadline: after 5 s `state().reason` reports "WebGPU initialization slow" (`metrics.admission.slowInits`), ordinary DOM stays presented, the engine is adopted when it arrives and `enable()` then resolves; only `disable()`/`dispose()` cancel a pending init (promptly, disposing the late engine); a rejected adapter/device request still falls back with a diagnosis ([admission](architecture.md#evidence-boundaries)) |
+| `enable()` | Serialized structural and functional admission; the owning native canvas is laid out but invisible (`opacity: 0`, `pointer-events: none`) for the functional probe while the ordinary DOM stays presented (mode `dom`, `initializing`), then one task moves the root in under a held DOM frame (`admitting`); every frame from `enable()` to `gpu` shows the content ([seamless first admission](architecture.md#seamless-first-admission); `metrics.admission.cover`/`swapMs`/`admittingMs`); only complete application capture establishes `gpu`. No automatic initial enable. Engine creation has no hard deadline: after 5 s `state().reason` reports "WebGPU initialization slow" (`metrics.admission.slowInits`), ordinary DOM stays presented, the engine is adopted when it arrives and `enable()` then resolves; only `disable()`/`dispose()` cancel a pending init (promptly, disposing the late engine); a rejected adapter/device request still falls back with a diagnosis ([admission](archive/verification.md#evidence-boundaries)) |
 | `disable()` | Cancels desired/retry/admission intent; same-root DOM recovery, geometry clearing and safe fenced GPU release; repeated calls are harmless |
 | `setTransform(id, transform)` | Replaces a layer's transform, without React reconciliation. In GPU mode the native geometry (hits) moves in the call and the pixels are drawn with the frame ([when writes are drawn](#when-writes-are-drawn)) |
 | `setOrigin(id, origin)` | Replaces a layer's static rotation/scale pivot (`Surface` and `useSurfaceRef` call it when their `origin` changes); applies immediately, including to a running transition |
@@ -718,7 +718,7 @@ the policy refresh and the reconcile it would have requested.
 ### The instrument material
 
 `setMaterial(id, { kind: "instrument", scene, bounds: "layer", interaction: "material", media: "identity", fallback:
-"static" })` draws the Instrument level ([design note](ui-library/instrument-phase2.md), Rendering Model part 2D).
+"static" })` draws the Instrument level ([design note](archive/instrument-phase2.md), Rendering Model part 2D).
 The scene is a version 4 `strata-scene` with `kind: "instrument"`:
 
 | Field | Contract |
@@ -804,7 +804,7 @@ The scene is a version 4 `strata-scene` with `kind: "instrument"`:
 
 ### Custom parts
 
-A `mesh` profile is a part of any shape ([design note](ui-library/instrument-phase2.md#core-work-item-5-custom-parts), Rendering
+A `mesh` profile is a part of any shape ([design note](archive/instrument-phase2.md#core-work-item-5-custom-parts), Rendering
 Model 2D.2). A part uses it with `kind: "custom"` (or the kind of the part it replaces) and keeps everything a parametric
 part has: `material` (the scene's recipe, so themes apply), `at`, `pose`, `caster`, `emitter`, `finish`, `state` and `glass` (the
 glass shader draws the mesh); it carries no `captured` content and no `stand`. Units are the profile's: part-local px, x right, y down, z up from the face.
@@ -871,7 +871,7 @@ profiles: {
 ### Emitters and the pointer light
 
 Lamps, LEDs, lit rings and the pointer light are **emitters**: point lights a version 4 scene carries, at the Relief,
-Objects and Instrument levels ([design note](ui-library/instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light),
+Objects and Instrument levels ([design note](archive/instrument-phase2.md#core-work-item-2-emitters-and-the-pointer-light),
 Rendering Model 2D.4). The `relief` material takes them in a version 4 scene without a camera, the `objects` material
 in one with a camera (both `kind: "relief"`, the default), the `instrument` material in its own; versions 1 to 3 refuse
 them, and a version 4 scene without emitters shades as before.

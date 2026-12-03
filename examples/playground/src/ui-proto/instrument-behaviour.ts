@@ -1,6 +1,6 @@
 /**
  * Knob and fader behaviour for the Phase I1 prototype page (`ui-proto-instrument.html`): probe I0.7's interaction
- * model (`ui-probes/interaction.ts`, docs/ui-library/instrument-phase0.md, I0.7) on the chassis panel's range inputs,
+ * model (`ui-probes/interaction.ts`, docs/archive/instrument-phase0.md, I0.7) on the chassis panel's range inputs,
  * in every presentation. A native `<input type="range">` maps a click left to right, so on a round dial a click on the
  * printed "10" set about 4 (the v1 prototype); a knob therefore behaves round:
  * - `pointerdown` is cancelled, so the browser never sets the value from the pointer's x; focus is set by hand and the

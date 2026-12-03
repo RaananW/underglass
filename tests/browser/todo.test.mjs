@@ -57,11 +57,11 @@ function differences(a, b, x, y, width, height) {
   return changed;
 }
 
-// Chrome without the HTML-in-Canvas flags: the app remains fully usable as ordinary DOM (add, complete, edit,
+// Chrome with HTML-in-Canvas switched off (`--disable-blink-features`): the app remains fully usable as ordinary DOM (add, complete, edit,
 // filter, open detail, overlay, delete). "Enable GPU" is refused with a reason naming the missing APIs
 // (`requestPaint`, `canvas.content`) that is also shown in the status line, and the diagnostics panel is
 // compact and starts collapsed.
-for (const dpr of [1, 2]) test(`TODO app without experimental flags retains a useful real native workflow DPR${dpr}`, async () => {
+for (const dpr of [1, 2]) test(`TODO app with HTML-in-Canvas switched off retains a useful real native workflow DPR${dpr}`, async () => {
   const browser = await chromium.launch(browserLaunchOptions({ native: false }));
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 750 }, deviceScaleFactor: dpr });

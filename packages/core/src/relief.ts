@@ -417,7 +417,7 @@ export const reliefWGSL = /* wgsl */ `
 @group(0) @binding(3) var<uniform> relief: array<vec4f, ${RELIEF_VEC4S}>;
 ${stageWGSL}
 ${emitterWGSL("relief", RELIEF_EMITTER_BASE)}
-// Emitter highlights (the specular term at Relief and Objects, docs/ui-library/instrument-phase2.md): each emitter's
+// Emitter highlights (the specular term at Relief and Objects, docs/archive/instrument-phase2.md): each emitter's
 // irradiance at full strength times the lobe of 2.5 for its own direction; a layer-reach emitter (the pointer light) only
 // on the layer's own content. Zero when the scene has no emitters.
 fn reliefLamp(p: vec2f, z: f32, n: vec3f, material: vec4f, alpha: f32) -> vec3f {

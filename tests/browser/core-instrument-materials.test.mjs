@@ -1,5 +1,5 @@
 /**
- * The material cap of core's `instrument` material (issue #173, `docs/ui-library/instrument-phase2.md` item 1, *Material cap*) on
+ * The material cap of core's `instrument` material (issue #173, `docs/archive/instrument-phase2.md` item 1, *Material cap*) on
  * `instrument-core.html` (`window.instrumentCore`): the upper panel's scene is padded to a number of materials with `padMaterials(count)`.
  * At DPR 1 and 2 the test checks that:
  * - at 16 materials (the cap) the layer is ready, draws its parts and reports `materials: { count: 16, cap: 16 }`;
