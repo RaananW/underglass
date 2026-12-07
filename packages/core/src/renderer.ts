@@ -24,7 +24,8 @@ import {
   getRenderTaskGpuTimings, isGpuTimingSupported, setRenderTaskGpuTimingEnabled,
   type EngineContext, type DynamicTexture2D, type EffectWrapper, type RenderingContext, type FrameGraphContext, type Task,
 } from "@babylonjs/lite";
-import { capabilities, enableDrawable, homography, htmlInCanvasImplementation, invertRows, isDrawableCanvas, isDrawableQueue, validateGeometry, validateAppliedGeometry, type DrawableCanvas, type DrawableQueue, type HtmlInCanvasImplementation } from "./native.js";
+import { capabilities, enableDrawable, homography, htmlInCanvasImplementation, invertRows, isDrawableCanvas, isDrawableQueue, matrixValues, validateGeometry, validateAppliedGeometry, type DrawableCanvas, type DrawableQueue, type HtmlInCanvasImplementation } from "./native.js";
+import { cloneData } from "./clone-data.js";
 import { completeCoverage, type CaptureCoverage } from "./publication.js";
 import { createMountBoundary, type MountBoundaryOptions } from "./mount-boundary.js";
 import { configuredDevice, observeConfiguredDevice, waitForTeardown, type IdleOutcome } from "./device-lifecycle.js";
@@ -362,7 +363,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * the wrapper is disposed before rethrowing.
    */
   function createPass(layer: Layer, custom: PassShaders | undefined, name: string): Pass {
-    const effect = createEffectWrapper(engine!, { name, ...shaderFor(custom), blend: layerBlend });
+    const shader = shaderFor(custom);
+    const effect = createEffectWrapper(engine!, { name, bindings: shader.bindings, fragmentWGSL: shader.fragmentWGSL, vertexWGSL: shader.vertexWGSL, blend: layerBlend });
     resources.effects++;
     try {
       setEffectTexture(effect, "layer0", layer.texture);
@@ -495,7 +497,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (owned?.size) instrument!.orderFailed(reason);
       if (pools.size) lightsOff(reason);
     };
-    try { list.splice(0, list.length, ...next); }
+    try { list.length = 0; for (const context of next) list.push(context); }
     catch (error) {
       if (!owned?.size && !pools.size) throw error;
       refused(`the surface's context list cannot be reordered: ${String(error)}`);
@@ -834,7 +836,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let terminalCleanupPending = false;
   /** Runs `operation` after all earlier lifecycle operations settle; a failure does not block later ones. */
   function serialize<T>(operation: () => Promise<T>): Promise<T> {
-    const result = lifecycle.then(operation);
+    const result = lifecycle.then(() => operation());
     lifecycle = result.then(() => undefined, () => undefined);
     return result;
   }
@@ -858,7 +860,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function state() {
     return {
-      mode, reason, reasonCode, htmlInCanvas, initializing, transitioning, moving, clearedGeometry: [...clearedGeometry], resources: { ...resources }, metrics: structuredClone(metrics),
+      mode, reason, reasonCode, htmlInCanvas, initializing, transitioning, moving, clearedGeometry: [...clearedGeometry], resources: { ...resources }, metrics: cloneData(metrics),
       publication: { generation: publicationGeneration, submittedGeneration, pending: membershipPending || !!pending || paintRequested,
         captures: layers.map(layer => ({ id: layer.id, ...layer.coverage, textureWidth: layer.texture.texture.width, textureHeight: layer.texture.texture.height })) },
       rootContainer: container.parentElement?.id,
@@ -1135,7 +1137,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const clipKey = JSON.stringify(clip);
       // Compare matrix components exactly; any change in order, clip or matrix re-applies the geometry.
       // All 16 coefficients: a tilt or perspective change can keep a..f.
-      const before = previous?.toFloat64Array(), after = nativeMatrix.toFloat64Array();
+      const before = previous && matrixValues(previous), after = matrixValues(nativeMatrix);
       if (orderChanged || !before || nativeClips.get(layer.element) !== clipKey || after.some((value, index) => before[index] !== value)) {
         nativeHost().updateElementGeometry(layer.element, { canvasTransform: nativeMatrix, canvasClip: clip, preserveHitTestOrder: !orderChanged });
         nativeMatrices.set(layer.element, nativeMatrix);

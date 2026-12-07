@@ -154,6 +154,13 @@ export function invertRows(m: [number, number, number][]): [number, number, numb
   return rows;
 }
 /**
+ * A matrix's 16 components in `toFloat64Array` order (m11, m12, m13, m14, m21, ... m44), as a plain array. Read from the
+ * fields, so comparing or checking them allocates no typed array and works where `DOMMatrix` is a host object.
+ */
+export function matrixValues(m: DOMMatrixReadOnly): number[] {
+  return [m.m11, m.m12, m.m13, m.m14, m.m21, m.m22, m.m23, m.m24, m.m31, m.m32, m.m33, m.m34, m.m41, m.m42, m.m43, m.m44];
+}
+/**
  * Throws unless `matrix` is a finite, invertible 2D transform (non-degenerate determinant), or a finite planar
  * projective transform whose homography is invertible and, when `extent` is given, keeps every corner of the
  * layer in front of the viewer.
@@ -167,7 +174,7 @@ export function validateGeometry(matrix: DOMMatrixReadOnly, extent?: { width: nu
     }
     return;
   }
-  if (!Array.from(matrix.toFloat64Array()).every(Number.isFinite)) throw new Error("Native geometry requires a finite projective transform");
+  if (!matrixValues(matrix).every(Number.isFinite)) throw new Error("Native geometry requires a finite projective transform");
   const rows = homography(matrix);
   invertRows(rows);
   if (extent && [[0, 0], [extent.width, 0], [0, extent.height], [extent.width, extent.height]]
@@ -183,7 +190,7 @@ export function validateGeometry(matrix: DOMMatrixReadOnly, extent?: { width: nu
 export function validateAppliedGeometry(canvas: DrawableCanvas, element: Element, expected: DOMMatrixReadOnly): void {
   const actual = canvas.getElementTransform(element);
   validateGeometry(actual);
-  const a = actual.toFloat64Array(), b = expected.toFloat64Array();
+  const a = matrixValues(actual), b = matrixValues(expected);
   if (actual.is2D !== expected.is2D || a.some((value, index) => Math.abs(value - b[index]!) > 1e-5)) {
     throw new Error("Native geometry did not apply the requested transform");
   }
