@@ -428,8 +428,9 @@ animated; transitions, `animate` and `setTransform` all pivot around it. The
 pivot is baked into the one canonical matrix, so the element itself keeps
 `transform-origin: 0 0`; ordinary DOM rewrites that matrix when a pivoted layer
 resizes. Animation ownership (`ownAnimation`, `ownCSSAnimation`,
-`ownCompiledAnimation`, `createMotion`) keeps the source animation's top-left
-origin and refuses a layer with another origin. Rotation is normalized modulo 360
+`ownCompiledAnimation`, `createMotion`) pivots around the element's own CSS
+`transform-origin` instead, and refuses a layer with an `origin` of its own.
+`ownCompiledAnimation` needs `transform-origin: 0 0`. Rotation is normalized modulo 360
 before conversion to radians. Computed coefficients, determinant and inverse
 must remain finite and invertible (determinant magnitude >= 1e-8); opacity is
 0..1. Huge finite scale inputs can therefore be rejected. Registration/update/
@@ -993,7 +994,11 @@ recovering or with pending cleanup). In GPU mode the layer's GPU declarations ar
 lifted only for the synchronous verification below and restored before any
 rendering opportunity. A layer must have
 neutral controller transform/opacity and explicit inline `transform: none`,
-`opacity: 1`, with a computed top-left origin. The adapter rejects important
+`opacity: 1`. Its `transform-origin` may be any 2D origin in pixels or
+percentages (the default `50% 50%` included), and a percentage follows the box
+when it resizes; a z offset, a `calc()` mix of both, and, for compiled motion,
+anything but the top left are refused. A `freeze` release leaves the layer where
+it was drawn. The adapter rejects important
 transform/opacity overrides, individual translate/rotate/scale, overlapping
 subtree effects and a source whose computed presentation disagrees with the
 compiled effect. CSS requires explicit raw-rule provenance; resolved

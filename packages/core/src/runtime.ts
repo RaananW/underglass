@@ -6,7 +6,7 @@
  * listeners and RAF clocks for reconciliation, viewport geometry, visibility, reduced motion, controller
  * motion, declarative transitions, animation ownership and decorative effects.
  */
-import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Projective, type Transform, type TransformOrigin } from "./affine.js";
+import { affine, canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Projective, type Transform, type TransformOrigin } from "./affine.js";
 import { createSurfaceRenderer, type FrameSize, type SurfaceRendererOptions } from "./renderer.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
@@ -614,7 +614,9 @@ export class CanvasRuntime {
     const snapshot = placed && transform === layer.transform ? this.drawGeometry : undefined;
     const kept = snapshot?.matrices.get(layer);
     if (kept && kept.transform === transform && kept.origin === layer.origin) return kept.value;
-    const around = pivot(layer.origin, { width: layer.element.offsetWidth, height: layer.element.offsetHeight });
+    // An owned layer pivots about its source animation's own transform origin, as CSS does.
+    const box = { width: layer.element.offsetWidth, height: layer.element.offsetHeight };
+    const around = this.ownership.get(layer.id)?.lease.pivot(box) ?? pivot(layer.origin, box);
     const value = canonical(transform, placed ? this.origin(layer) : undefined, around);
     snapshot?.matrices.set(layer, { transform, origin: layer.origin, value });
     return value;
@@ -1333,7 +1335,7 @@ export class CanvasRuntime {
   }
   /**
    * Changes the layer's static rotation/scale pivot. Applies immediately, also to a
-   * running transition; animation-owned layers keep the source's top-left origin.
+   * running transition; animation-owned layers keep the source's own origin.
    */
   setOrigin(id: string, origin: TransformOrigin | undefined) {
     this.assertLive();
@@ -1342,7 +1344,7 @@ export class CanvasRuntime {
     pivot(origin, { width: 1, height: 1 });
     if (JSON.stringify(origin ?? "top-left") === JSON.stringify(layer.origin ?? "top-left")) return;
     if (this.ownership.has(id) && origin !== undefined && origin !== "top-left") {
-      throw new Error("Animation ownership uses the source animation's top-left origin; release it first");
+      throw new Error("Animation ownership uses the source animation's own transform origin; release it first");
     }
     layer.origin = typeof origin === "object" ? { x: origin.x, y: origin.y } : origin;
     this.matrix(layer);
@@ -2055,7 +2057,7 @@ export class CanvasRuntime {
     const layer = this.registry.get(id);
     if (!layer || this.ownership.has(id) || this.transitions.has(id)) throw new Error("Unknown or already animation-owned layer");
     if (JSON.stringify(canonical(layer.transform)) !== JSON.stringify(canonical()) || (layer.transform.opacity ?? 1) !== 1) throw new Error("Animation requires neutral controller transform/opacity");
-    if (layer.origin && layer.origin !== "top-left") throw new Error("Animation ownership uses the source animation's top-left origin; remove the layer origin first");
+    if (layer.origin && layer.origin !== "top-left") throw new Error("Animation ownership uses the source animation's own transform origin; remove the layer origin first");
     const base = { ...layer.transform };
     // GPU presentation hides the source behind important declarations. Lift them for
     // the synchronous verification below: no rendering opportunity occurs before
@@ -2109,6 +2111,15 @@ export class CanvasRuntime {
     if (owner.restore || owner.compiled) throw new Error("Freeze release supports WAAPI and typed-motion sources; CSS-provenance ownership uses release()");
     const layer = this.registry.get(id);
     const frozen = layer ? { ...layer.transform } : undefined;
+    if (layer && frozen) {
+      // The layer pivots about its top left again: move it by what the source's origin contributed, so it stays in place.
+      const { x, y } = lease.pivot({ width: layer.element.offsetWidth, height: layer.element.offsetHeight });
+      if (x || y) {
+        const [a, b, c, d] = affine(frozen);
+        frozen.x = (frozen.x ?? 0) + x - (a * x + c * y);
+        frozen.y = (frozen.y ?? 0) + y - (b * x + d * y);
+      }
+    }
     const live = this.core?.phase() === "gpu";
     this.stopClock();
     if (this.gpuDeclarations.get(id) === lease.presentation) this.gpuDeclarations.delete(id);
