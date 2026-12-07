@@ -73,6 +73,8 @@ export interface EnrolledLayer {
   material?(): MaterialDescriptor | undefined;
   /** Build-time compiled motion currently driving this layer, sampled in the shader. */
   compiledMotion?(): CompiledMotion | undefined;
+  /** The layer's transform, as an object every write replaces. With `geometryRevision`, lets `geometry` skip an unmoved layer. */
+  transform?(): object;
 }
 
 /** Structured renderer status delivered to `onStatusChange`; exported publicly as `CanvasStatus`. */
@@ -122,6 +124,11 @@ export interface SurfaceRendererOptions extends MountBoundaryOptions {
    * native geometry only; GPU composition stays content-box local.
    */
   nativeOrigin?(): { x: number; y: number };
+  /**
+   * A count that moves whenever anything behind a layer's matrix or clip may have changed, other than its `transform`, its
+   * own box and the frame size, which `geometry` compares itself. Without it every layer is computed and read back.
+   */
+  geometryRevision?(): number;
   /**
    * A non-empty string is a diagnosed reason GPU cannot present the current state; the renderer then recovers
    * to ordinary DOM with that reason. `boundary` is set for the native paint's check, the last callback before
@@ -805,6 +812,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // Last native geometry applied per element, so `geometry` only re-applies it when something changed.
   const nativeMatrices = new WeakMap<Element, DOMMatrix>();
   const nativeClips = new WeakMap<Element, string>();
+  // What each layer's applied geometry was computed from when it was last read back (see `geometry`), and the native paints
+  // so far: whatever could make the browser drop or change a geometry (a move in the DOM, a resize, a restyle) also paints.
+  const nativeInputs = new WeakMap<Element, readonly unknown[]>();
+  let nativePaints = 0;
   // Native default capture size last reported per element, with the layout size and DPR it was measured at.
   const nativeGrids = new WeakMap<Element, { width: number; height: number; dpr: number; pixelWidth: number; pixelHeight: number }>();
   // Layers that currently have native geometry applied, in hit-test order.
@@ -1102,8 +1113,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * Applies each current layer's matrix and clip to its native element, so browser hit-testing matches the
    * drawn pixels, and clears geometry of removed layers (of those still in the canvas: one the page removed first holds
    * no hit region, and the browser refuses to clear it). Calls `updateElementGeometry` only when a matrix, clip or
-   * the order changed (the applied transform is read back and validated every time). Returns whether it applied or cleared any
-   * geometry. Throws if a required drawable is unavailable or a matrix is invalid.
+   * the order changed, then reads the applied transform back and validates it. A layer is skipped when nothing its matrix and clip
+   * come from has changed, and no native paint has come, since it was last read back: the browser still holds that geometry.
+   * Returns whether it applied or cleared any geometry. Throws if a required drawable is unavailable or a matrix is invalid.
    */
   function geometry() {
     const ordered = current;
@@ -1114,18 +1126,26 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (inHost(layer.element)) nativeHost().clearElementGeometry(layer.element);
       nativeMatrices.delete(layer.element);
       nativeClips.delete(layer.element);
+      nativeInputs.delete(layer.element);
       clearedGeometry.push({ id: layer.element.id, identity: inHost(layer.element) && layer.element.hasAttribute("drawable")
         ? nativeHost().getElementTransform(layer.element).isIdentity : null });
       applied = true;
     }
+    const revision = options.geometryRevision?.(), frame = options.size();
+    const origin = options.nativeOrigin?.() ?? { x: 0, y: 0 };
     for (const layer of ordered) {
       if (!layer.element.isConnected || !layer.element.hasAttribute("drawable") || layer.element.closest("canvas") !== host) {
         throw new Error(`Required current original drawable/owner unavailable: ${layer.id}`);
       }
+      const transform = layer.transform?.();
+      const inputs = revision === undefined || !transform ? undefined : [transform, revision, nativePaints, layer.element.offsetWidth, layer.element.offsetHeight,
+        frame.width, frame.height, frame.dpr, origin.x, origin.y, dx];
+      const last = nativeInputs.get(layer.element);
+      if (!orderChanged && inputs && last && inputs.every((value, index) => value === last[index])) continue;
+      nativeInputs.delete(layer.element);
       // Canvas content-box matrix (also what the shader inverts), including the diagnostic horizontal shift.
       const matrix = new DOMMatrix().translate(dx, 0).multiply(layer.matrix());
       validateGeometry(matrix);
-      const origin = options.nativeOrigin?.() ?? { x: 0, y: 0 };
       // Native geometry is relative to the canvas border box, so add the border and padding offset.
       const nativeMatrix = new DOMMatrix().translate(origin.x, origin.y).multiply(matrix);
       validateGeometry(nativeMatrix);
@@ -1145,6 +1165,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       }
       // Read the geometry back from the browser to confirm it was accepted as sent.
       validateAppliedGeometry(nativeHost(), layer.element, nativeMatrix);
+      if (inputs) nativeInputs.set(layer.element, inputs);
     }
     nativeOrder = [...ordered];
     return applied;
@@ -2086,6 +2107,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // geometry once for all of it (`snapshot`).
   listen(host, "paint", event => { if (options.snapshot) options.snapshot(() => paint(event)); else paint(event); });
   function paint(event: Event) {
+    nativePaints++;
     const attributed = attributedRequest && !unattributedRequest;
     attributedRequest = unattributedRequest = false;
     if (!active && !pending) return;
