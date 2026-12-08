@@ -30,15 +30,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.19.0
+          node-version: 24.23.0
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
       - name: Restore committed tools without browser downloads
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: |
-          npm install --global npm@11.17.0 --ignore-scripts
+          npm install --global npm@11.21.3 --ignore-scripts
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Build only the showcase
         env:
