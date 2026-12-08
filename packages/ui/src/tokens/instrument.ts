@@ -1117,13 +1117,10 @@ export const PREFILTER_MIPS = 9;
 const mipAlpha = (k: number) => 2 ** (k / 0.8) / 256;
 
 /**
- * The turn the prefiltered mips see the studio through (2D.5, *Lite's environment orientation*): Lite 1.33 copies the
- * first mip of its specular cube as loaded, but computes every other mip at the direction its prefilter shader's cube
- * face table gives each texel (`hdr-prefilter-cube.compute.wgsl`), which is a 180° turn from the direction WebGPU samples
- * that texel at. So a lookup that reads mip 0 (a mirror) sees the studio where it is, while one that reads mips 1 and up
- * sees `studio(T(ω))`, with `T` the 180° turn about the horizontal axis `((cos θ − sin θ), 0, −(sin θ + cos θ)) / √2`
- * (layer axes; `θ = studioRotation(light)`): the screen's up becomes its down. The irradiance (spherical harmonics, from
- * the image itself) is not turned. It is an engine defect the model follows until it is fixed upstream (change log).
+ * The 180° turn that Babylon Lite up to 1.43.0 applied to mips 1 and up of its specular cube, against mip 0: the screen's up
+ * became its down, about the horizontal axis `((cos θ − sin θ), 0, −(sin θ + cos θ)) / √2` (layer axes;
+ * `θ = studioRotation(light)`). Lite 1.43.1 fixed it.
+ * @deprecated The model no longer uses it (change log, 2026-12-09): every mip sees the studio where it is.
  */
 export function environmentTurn(direction: Vec3, light: { azimuth: number; elevation: number }): Vec3 {
   const theta = studioRotation(light), c = Math.cos(theta), s = Math.sin(theta);
@@ -1149,12 +1146,12 @@ function prefilter(d: Vec3, q: number, radiance: (w: Vec3) => Vec3): Vec3 {
 }
 /**
  * The specular environment `Lspec(r, α)` (2D.5): the prefiltered studio at lod `clamp(0.8 · log2(256 · α), 0, 8)`,
- * linear between the two mips about it. Mip 0 is the studio at `r`; mip `k ≥ 1` is the prefilter at alpha
- * `2^(k / 0.8) / 256` of the studio seen through `T` (`environmentTurn`).
+ * linear between the two mips about it. Mip 0 is the studio at `r`; mip `k ≥ 1` is its prefilter at alpha
+ * `2^(k / 0.8) / 256`.
  */
 export function specularEnvironment(r: Vec3, alpha: number, studio: Partial<StudioTokens>, light: { azimuth: number; elevation: number }): Vec3 {
-  const direct = (w: Vec3) => studioRadiance(w, studio, light), turned = (w: Vec3) => direct(environmentTurn(w, light));
-  const mip = (k: number) => (k === 0 ? direct(r) : prefilter(r, mipAlpha(k), turned));
+  const radiance = (w: Vec3) => studioRadiance(w, studio, light);
+  const mip = (k: number) => (k === 0 ? radiance(r) : prefilter(r, mipAlpha(k), radiance));
   const lod = clamp(0.8 * Math.log2(256 * alpha), 0, PREFILTER_MIPS - 1), k = Math.floor(lod), f = lod - k;
   const low = mip(k);
   if (f <= 0) return low;

@@ -1,10 +1,9 @@
 # Babylon Lite findings
 
 Everything the Instrument work found in `@babylonjs/lite` **1.33.0**, collected for upstream reports. `packages/core`
-pins **1.43.0** since 2026-12-08. [babylon-lite-1.39-assessment.md](babylon-lite-1.39-assessment.md) and
-[babylon-lite-1.43-assessment.md](babylon-lite-1.43-assessment.md) say which entries the releases touch: L14 is fixed, L6
-partly, L10 and L11 have an API, error numbers such as L22's changed, and 1.43.1 fixes L1 (core stays below it, because that changes
-the look of rough parts).
+pins **1.44.0** since 2026-12-09. The assessments of [1.39](babylon-lite-1.39-assessment.md),
+[1.43](babylon-lite-1.43-assessment.md) and [1.44](babylon-lite-1.44-assessment.md) say which entries the releases touch:
+L1 and L14 are fixed, L6 partly, L10 and L11 have an API, and error numbers such as L22's changed.
 Nothing here has been filed upstream yet; each entry says where it was found, how to reproduce it in this repository,
 what core does about it, and what an upstream fix or API would look like. Sources: the
 [Phase I0 report](../archive/instrument-phase0.md#findings-for-later-phases), the
@@ -26,11 +25,9 @@ Lite source paths are under `node_modules/@babylonjs/lite/lib/` (shipped as Java
 - **Found by:** the Rendering Model calibration (`tests/browser/ui-instrument-conformance.test.mjs`, branch
   `feat/instrument-calibration`): with the correct studio the reference predicted white brushed tops where core draws
   ≈ 134; with the turn modelled, every sampled point agrees within 16 levels.
-- **Core today:** the Rendering Model (2D.5, `environmentTurn`) includes the turn so the standard matches what Lite
-  draws. Fixing Lite changes those expectations.
-- **Fixed in Lite 1.43.1,** which core does not take yet, for that reason
-  ([assessment](babylon-lite-1.43-assessment.md#why-not-1431-or-1440), [#420](https://github.com/RaananW/underglass/issues/420)).
-- **Upstream fix:** align the prefilter's face table with the sampler's convention (or turn mip 0 to match), and add a
+- **Fixed in Lite 1.43.1.** Core uses 1.44.0, and the Rendering Model (2D.5), which followed the turn until then, no
+  longer does ([assessment](babylon-lite-1.44-assessment.md)).
+- **Upstream fix (as proposed then):** align the prefilter's face table with the sampler's convention (or turn mip 0 to match), and add a
   conformance image that compares mip 0 against a prefiltered mip of a directional environment.
 
 ### L2. `loadHdrEnvironment` silently overrides image processing set earlier
