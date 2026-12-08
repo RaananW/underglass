@@ -1,5 +1,17 @@
 # @underglass/core
 
+## 0.9.0
+
+### Minor Changes
+
+- dc1f311: GPU-owned motion follows the element's own `transform-origin`. `ownAnimation`, `ownCSSAnimation` and `createMotion(...).own()` used to refuse an element unless its origin was `0 0`, so an ordinary rotating or scaling animation, with the CSS default `50% 50%`, could not move to the GPU. Any 2D origin in pixels or percentages now works, and pixels and hits pivot where the browser's own animation does. Compiled motion still needs `0 0`.
+
+### Patch Changes
+
+- 1eb6dcc: Core compiles ahead of time with fewer changes. A few patterns a static compiler cannot type or a non-browser host cannot run are written another way: objects handed to Babylon Lite name their fields instead of spreading, `state()` copies its metrics without `structuredClone`, and matrices are compared by their fields instead of through `toFloat64Array()`. Nothing changes in a browser.
+- 7cda87d: Transforms follow the element's `transform-box`. With `transform-box: content-box` (or `fill-box`) on an element with padding or borders, GPU-owned motion turned and scaled about the wrong point, and so did ordinary DOM for a layer with a rotation, scale or tilt, so it jumped when GPU turned on or off. Both now pivot where the browser does. Compiled motion on such an element, whose shader can only turn about the top left corner, is refused instead of drawn in the wrong place.
+- 887473d: A frame that moves one layer no longer recomputes and reads back the native geometry of the others. A layer's matrix, clip and applied transform are checked again after any change to the page, the frame or the layer, and after every native paint; in between, the browser still holds what was read back. Nothing visible changes.
+
 ## 0.8.0
 
 ### Minor Changes
