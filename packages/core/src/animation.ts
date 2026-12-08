@@ -6,7 +6,7 @@
  * element. Timing and keyframe maths live in `timeline.ts`; the runtime drives the lease.
  */
 import { compileTimeline, parseTransform, type TimelineFrame } from "./timeline.js";
-import { affine, type Transform } from "./affine.js";
+import { affine, type Transform, type Point } from "./affine.js";
 import { verifyCompiledAnimation, type CompiledAnimation } from "./compiled.js";
 
 /** Inline style properties Underglass may own on an animated element. */
@@ -165,10 +165,37 @@ const iterationComposite = (effect: KeyframeEffect): IterationCompositeOperation
   (effect as { iterationComposite?: IterationCompositeOperation }).iterationComposite ?? "replace";
 
 /**
+ * The element's computed `transform-origin` with its percentages kept (`"50% 50%"`, where `getComputedStyle` resolves
+ * them to the box's current pixels). Without the Typed OM, the resolved pixels.
+ */
+function computedOrigin(element: HTMLElement): string {
+  return (typeof element.computedStyleMap === "function" ? element.computedStyleMap().get("transform-origin")?.toString() : undefined)
+    ?? getComputedStyle(element).transformOrigin;
+}
+/** One axis of a transform origin: `px` CSS pixels plus `fraction` of the box on that axis. */
+interface OriginAxis { px: number; fraction: number }
+/**
+ * Parses `computedOrigin`'s value. Throws for what the canvas matrix cannot follow exactly: a z offset, a `calc()` mix of
+ * pixels and percentages, or, without the Typed OM, any origin but the top left (pixels there may stand for percentages).
+ */
+function parseOrigin(value: string, exact: boolean): { x: OriginAxis; y: OriginAxis } {
+  const axis = (part: string | undefined): OriginAxis | undefined => {
+    const match = /^([-+\d.e]+)(px|%)$/i.exec(part ?? ""), number = match ? Number(match[1]) : NaN;
+    return !Number.isFinite(number) ? undefined : match![2] === "%" ? { px: 0, fraction: number / 100 } : { px: number, fraction: 0 };
+  };
+  const parts = value.split(/\s+/), x = axis(parts[0]), y = axis(parts[1]), z = parts.length < 3 ? { px: 0, fraction: 0 } : axis(parts[2]);
+  if (!x || !y || !z || parts.length > 3 || z.px || z.fraction || !exact && (x.px || y.px)) {
+    throw new Error(`Animation requires a 2D transform origin in pixels or percentages: ${value}`);
+  }
+  return { x, y };
+}
+
+/**
  * Validates `source` for GPU ownership and returns a lease for it. Throws when the animation is not
- * a single live replace-composite effect on `element` with document timing, rate 1, a top-left
+ * a single live replace-composite effect on `element` with document timing, rate 1, a 2D transform
  * origin, neutral inline transform/opacity and complete transform/opacity keyframes. With
- * `compiled`, the keyframes are instead checked against the build-time compiled description and
+ * `compiled`, the origin must be the top left (the shader samples the motion about it), the keyframes
+ * are instead checked against the build-time compiled description and
  * the CSS animation is suppressed through `animation-name` while owned. The lease's `acquire`
  * detaches the source and applies the first sample; `tick` advances time; `restore` reattaches it.
  */
@@ -180,9 +207,12 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
   }
   if (element.getAnimations({ subtree: true }).some(animation => animation !== source)) throw new Error("Overlapping CSS/WAAPI ownership is unsupported");
   const computed = getComputedStyle(element);
-  if (computed.transformOrigin !== "0px 0px" || computed.translate !== "none" || computed.rotate !== "none" || computed.scale !== "none") {
-    throw new Error("Animation requires top-left origin and no individual transform dependencies");
+  if (computed.translate !== "none" || computed.rotate !== "none" || computed.scale !== "none") {
+    throw new Error("Animation requires no individual transform dependencies");
   }
+  const acquiredOrigin = computedOrigin(element);
+  const origin = parseOrigin(acquiredOrigin, typeof element.computedStyleMap === "function");
+  if (compiled && computed.transformOrigin !== "0px 0px") throw new Error("Compiled animation requires a top-left transform origin");
   // The inline values Underglass will write must start neutral so the first sample is the only change.
   const neutral = element.style.transform === "none" || /^matrix\(1,\s*0,\s*0,\s*1,\s*0,\s*0\)$/.test(element.style.transform);
   if (!neutral || element.style.opacity !== "1" || element.style.getPropertyPriority("transform") || element.style.getPropertyPriority("opacity")) {
@@ -238,7 +268,10 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
     host.checked?.();
     presentation.check();
     const current = getComputedStyle(element);
-    if (current.translate !== "none" || current.rotate !== "none" || current.scale !== "none" || current.transformOrigin !== "0px 0px") {
+    // GPU presentation holds an important top-left origin on the element; otherwise the source's own must still be there.
+    const held = element.style.getPropertyPriority("transform-origin") === "important";
+    if (current.translate !== "none" || current.rotate !== "none" || current.scale !== "none"
+      || (held ? current.transformOrigin !== "0px 0px" : computedOrigin(element) !== acquiredOrigin)) {
       throw new Error("Live individual transform/origin dependency requires ordinary DOM");
     }
     if (source.effect !== effect || effect.target !== null || source.playbackRate !== 1 || source.currentTime !== expectedSourceTime
@@ -282,6 +315,9 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
   return {
     source,
     presentation,
+    /** The source's transform origin in a box of `size`, in layer-local CSS pixels; the GPU matrix pivots about it. */
+    pivot: (size: { width: number; height: number }): Point =>
+      ({ x: origin.x.px + origin.x.fraction * size.width, y: origin.y.px + origin.y.fraction * size.height }),
     check,
     acquire() {
       try {

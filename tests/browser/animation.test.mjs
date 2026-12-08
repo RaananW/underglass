@@ -285,7 +285,7 @@ test("unsupported and precedence/conflicting source rejection is atomic", async 
         effect.updateTiming({ easing: "cubic-bezier(0.2,-2,0.8,3)" });
       }
       if (fault === "composite") effect.composite = "add";
-      if (fault === "origin") element.style.transformOrigin = "50% 50%";
+      if (fault === "origin") element.style.transformOrigin = "50% 50% 5px";
       if (fault === "important") element.style.setProperty("opacity", "0.4", "important");
       if (fault === "stylesheet-important") {
         const style = document.createElement("style");

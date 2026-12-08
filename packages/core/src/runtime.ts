@@ -6,7 +6,7 @@
  * listeners and RAF clocks for reconciliation, viewport geometry, visibility, reduced motion, controller
  * motion, declarative transitions, animation ownership and decorative effects.
  */
-import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Projective, type Transform, type TransformOrigin } from "./affine.js";
+import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Point, type Projective, type Transform, type TransformOrigin } from "./affine.js";
 import { createSurfaceRenderer, type FrameSize, type SurfaceRendererOptions } from "./renderer.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
@@ -219,6 +219,13 @@ export class CanvasRuntime {
   private rootContainer: HTMLElement | undefined;
   /** Removes the current device-pixel-ratio media-query listener (see `watchDPR`). */
   private releaseDPR: (() => void) | undefined;
+  /**
+   * Pivots of layers whose animation was released with `freeze`: the source's own, instead of the layer's `origin`, so
+   * the frozen pose stays in place (a tilt's perspective is centred on the pivot, so no x/y offset could stand in for
+   * it). Kept until `setOrigin`, unenrollment or the layer's next ownership, which starts from a neutral transform, where
+   * the pivot moves nothing.
+   */
+  private readonly frozenPivots = new Map<string, (size: { width: number; height: number }) => Point>();
   /** Per-layer leases for the `!important` neutral transform/opacity/origin written while GPU presents. */
   private readonly gpuDeclarations = new Map<string, DeclarationOwnership>();
   /**
@@ -611,7 +618,7 @@ export class CanvasRuntime {
   }
   /**
    * Layer-to-canvas matrix for `transform` (default: the layer's current one),
-   * pivoted around the layer's static origin. `placed: false` omits the laid-out
+   * pivoted around the layer's static origin, or its owned or frozen animation's. `placed: false` omits the laid-out
    * position, giving the CSS `transform` used by ordinary DOM presentation.
    */
   private matrix(layer: LayerDefinition, transform: Transform = layer.transform, placed = true) {
@@ -619,7 +626,9 @@ export class CanvasRuntime {
     const snapshot = placed && transform === layer.transform ? this.drawGeometry : undefined;
     const kept = snapshot?.matrices.get(layer);
     if (kept && kept.transform === transform && kept.origin === layer.origin) return kept.value;
-    const around = pivot(layer.origin, { width: layer.element.offsetWidth, height: layer.element.offsetHeight });
+    // An owned layer pivots about its source animation's own transform origin, as CSS does; a frozen one still does.
+    const box = { width: layer.element.offsetWidth, height: layer.element.offsetHeight };
+    const around = (this.ownership.get(layer.id)?.lease.pivot ?? this.frozenPivots.get(layer.id))?.(box) ?? pivot(layer.origin, box);
     const value = canonical(transform, placed ? this.origin(layer) : undefined, around);
     snapshot?.matrices.set(layer, { transform, origin: layer.origin, value });
     return value;
@@ -1227,6 +1236,7 @@ export class CanvasRuntime {
       }
       this.resize.unobserve(definition.element);
       this.registry.delete(definition.id);
+      this.frozenPivots.delete(definition.id);
       this.invalidatePolicy();
       this.deferredTransforms.delete(definition.id);
       this.reactTransforms.delete(definition.id);
@@ -1338,18 +1348,20 @@ export class CanvasRuntime {
   }
   /**
    * Changes the layer's static rotation/scale pivot. Applies immediately, also to a
-   * running transition; animation-owned layers keep the source's top-left origin.
+   * running transition; animation-owned layers keep the source's own origin. A layer
+   * frozen by `release({ freeze: true })` kept that origin too, until this call.
    */
   setOrigin(id: string, origin: TransformOrigin | undefined) {
     this.assertLive();
     const layer = this.registry.get(id);
     if (!layer) throw new Error(`Unknown Surface: ${id}`);
     pivot(origin, { width: 1, height: 1 });
-    if (JSON.stringify(origin ?? "top-left") === JSON.stringify(layer.origin ?? "top-left")) return;
+    if (JSON.stringify(origin ?? "top-left") === JSON.stringify(layer.origin ?? "top-left") && !this.frozenPivots.has(id)) return;
     if (this.ownership.has(id) && origin !== undefined && origin !== "top-left") {
-      throw new Error("Animation ownership uses the source animation's top-left origin; release it first");
+      throw new Error("Animation ownership uses the source animation's own transform origin; release it first");
     }
     layer.origin = typeof origin === "object" ? { x: origin.x, y: origin.y } : origin;
+    this.frozenPivots.delete(id);
     this.matrix(layer);
     this.invalidatePolicy();
     this.checkPolicy();
@@ -2060,7 +2072,7 @@ export class CanvasRuntime {
     const layer = this.registry.get(id);
     if (!layer || this.ownership.has(id) || this.transitions.has(id)) throw new Error("Unknown or already animation-owned layer");
     if (JSON.stringify(canonical(layer.transform)) !== JSON.stringify(canonical()) || (layer.transform.opacity ?? 1) !== 1) throw new Error("Animation requires neutral controller transform/opacity");
-    if (layer.origin && layer.origin !== "top-left") throw new Error("Animation ownership uses the source animation's top-left origin; remove the layer origin first");
+    if (layer.origin && layer.origin !== "top-left") throw new Error("Animation ownership uses the source animation's own transform origin; remove the layer origin first");
     const base = { ...layer.transform };
     // GPU presentation hides the source behind important declarations. Lift them for
     // the synchronous verification below: no rendering opportunity occurs before
@@ -2092,6 +2104,7 @@ export class CanvasRuntime {
       throw error;
     }
     this.ownership.set(id, { lease, base, check, restore, resources, compiled });
+    this.frozenPivots.delete(id);
     this.invalidatePolicy();
     this.resources.animationOwners++;
     if (live) {
@@ -2103,7 +2116,7 @@ export class CanvasRuntime {
   }
   /**
    * Ends one layer's ownership without leaving GPU: the layer keeps its last sampled
-   * transform and the source is handed back and cancelled, so no unowned boundary
+   * transform and pivot, and the source is handed back and cancelled, so no unowned boundary
    * animation remains. CSS-provenance sources cannot be cancelled without changing
    * their stylesheet association, so they keep the surface-wide release.
    */
@@ -2125,6 +2138,7 @@ export class CanvasRuntime {
     this.invalidatePolicy();
     if (layer && frozen) {
       layer.transform = frozen;
+      this.frozenPivots.set(id, lease.pivot);
       if (live) this.presentLayerGPU(layer);
       else this.presentation("dom");
     }
