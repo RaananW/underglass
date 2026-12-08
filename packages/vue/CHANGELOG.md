@@ -1,5 +1,15 @@
 # @underglass/vue
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [1eb6dcc]
+- Updated dependencies [dc1f311]
+- Updated dependencies [7cda87d]
+- Updated dependencies [887473d]
+  - @underglass/core@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes
