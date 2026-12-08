@@ -1,0 +1,47 @@
+name: CodeQL
+
+# Code scanning as a workflow ("advanced setup") instead of GitHub's default setup, because default setup skips pull
+# requests from forks: https://docs.github.com/en/code-security/concepts/code-scanning/setup-types. The ruleset on
+# `main` requires the `CodeQL` check, so without this a contributor's pull request could never be merged.
+# That check is not one of the jobs below: code scanning reports it once their results are uploaded.
+# Default setup must stay off in the repository settings; while it is on, GitHub rejects these uploads.
+on:
+  push:
+    branches: [main]
+  # Every base branch, like CI: a stacked pull request retargeted to `main` already has its result.
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Uploads the results. A pull request from a fork gets a read-only token whatever is asked for here.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          # The category default setup used, so its alerts carry over.
+          category: "/language:${{ matrix.language }}"
