@@ -233,7 +233,7 @@ foreach ($p in "core","react","vue","css-compiler","ui") {
 ```
 
 Do not add an npm token to the repository: the Release workflow publishes with OIDC only (`id-token:
-write` in the `npm` environment). The workflow installs npm 11.17.0 for that job.
+write` in the `npm` environment). The workflow installs npm 11.21.3 for that job.
 
 For a new package, publishing its real first version by hand instead of a placeholder would ship it
 without provenance and without the release gate, and its tag and GitHub release would have to be made by
