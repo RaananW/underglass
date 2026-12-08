@@ -3,16 +3,16 @@
  * sought animation that rotates, scales and translates is drawn by the GPU, then by the browser once GPU is off, at the same
  * time: the two frames must match except at antialiased edges, and while GPU draws, a click where the browser would put the
  * layer's corner button must reach it. Also after a resize (percentages follow the box, pixels do not) and after a `freeze`
- * release, which must not move the layer. Origins the canvas matrix cannot follow exactly are refused.
+ * release, which must not move the layer, flat or tilted. Origins the canvas matrix cannot follow exactly are refused.
  */
 import { test, expect } from "../helpers/current-browser.mjs";
 import { PNG } from "pngjs";
 
 const call = (page, name, ...args) => page.evaluate(({ name, args }) => window.motionOrigin[name](...args), { name, args });
-async function open(browser, origin, dpr = 1) {
+async function open(browser, origin, dpr = 1, tilt = false) {
   const context = await browser.newContext({ viewport: { width: 900, height: 800 }, deviceScaleFactor: dpr });
   const page = await context.newPage();
-  await page.goto(`/core-motion-origin.html?origin=${encodeURIComponent(origin)}`);
+  await page.goto(`/core-motion-origin.html?origin=${encodeURIComponent(origin)}${tilt ? "&tilt" : ""}`);
   await page.waitForFunction(() => window.motionOrigin);
   return { context, page };
 }
@@ -51,23 +51,56 @@ for (const dpr of [1, 2]) for (const origin of ["", "0 0", "25% 75%", "30px 90px
   });
 }
 
-test("a freeze release leaves the layer where the GPU drew it, with its hits", async ({ browser }) => {
+for (const origin of ["", "30px 90px"]) for (const tilt of [false, true]) {
+  test(`a freeze release leaves a ${tilt ? "tilted" : "flat"} layer with origin "${origin || "default"}" where the GPU drew it, with its hits`, async ({ browser }) => {
+    const time = tilt ? 1000 : 600;
+    const { context, page } = await open(browser, origin, 1, tilt);
+    try {
+      expect((await call(page, "enable")).mode).toBe("gpu");
+      // Owned while it is still flat, then sought.
+      expect(await call(page, "own", 0)).toBeNull();
+      const start = await frame(page);
+      await call(page, "seek", time);
+      const owned = await frame(page);
+      expect(displaced(start, owned), "the animation moves the layer").toBeGreaterThan(1000);
+      await call(page, "freeze");
+      expect((await call(page, "state")).mode).toBe("gpu");
+      expect(displaced(owned, await frame(page)), "displaced by the release").toBe(0);
+      const twin = await open(browser, origin, 1, tilt);
+      let target;
+      try { expect(await call(twin.page, "own", 0)).toBeNull(); await call(twin.page, "seek", time); target = await call(twin.page, "corner"); }
+      finally { await twin.context.close(); }
+      await page.mouse.click(target.x, target.y);
+      expect(await call(page, "presses")).toBe(1);
+      // Neutral again, the layer is where it started, and the same motion can be owned again.
+      await call(page, "set", {});
+      expect(displaced(start, await frame(page)), "displaced once neutral").toBe(0);
+      expect(await call(page, "own", 0)).toBeNull();
+      await call(page, "seek", time);
+      expect((await call(page, "state")).mode).toBe("gpu");
+      expect(displaced(owned, await frame(page)), "displaced when owned again").toBe(0);
+    } finally { await context.close(); }
+  });
+}
+
+test("a frozen layer keeps the animation's pivot until `setOrigin`", async ({ browser }) => {
+  const turned = { rotation: 90 };
   const { context, page } = await open(browser, "");
+  const twin = await open(browser, "");
   try {
-    expect((await call(page, "enable")).mode).toBe("gpu");
+    for (const each of [page, twin.page]) expect((await call(each, "enable")).mode).toBe("gpu");
     expect(await call(page, "own", 600)).toBeNull();
-    await call(page, "settle");
-    const owned = await frame(page);
     await call(page, "freeze");
+    await call(page, "set", turned);
+    await call(twin.page, "set", turned);
+    await call(twin.page, "setOrigin", "center");
+    expect(displaced(await frame(page), await frame(twin.page)), "about the centre").toBe(0);
+    // The layer never had an `origin` of its own, so this sets the value it already has.
+    await call(page, "setOrigin", "top-left");
+    await call(twin.page, "setOrigin", "top-left");
+    expect(displaced(await frame(page), await frame(twin.page)), "about the top left").toBe(0);
     expect((await call(page, "state")).mode).toBe("gpu");
-    expect(displaced(owned, await frame(page))).toBe(0);
-    const twin = await open(browser, "");
-    let target;
-    try { expect(await call(twin.page, "own", 600)).toBeNull(); target = await call(twin.page, "corner"); }
-    finally { await twin.context.close(); }
-    await page.mouse.click(target.x, target.y);
-    expect(await call(page, "presses")).toBe(1);
-  } finally { await context.close(); }
+  } finally { await context.close(); await twin.context.close(); }
 });
 
 for (const origin of ["50% 50% 5px", "calc(50% + 10px) 50%"]) test(`origin "${origin}" is refused`, async ({ browser }) => {

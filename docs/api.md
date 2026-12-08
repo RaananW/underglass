@@ -998,7 +998,8 @@ neutral controller transform/opacity and explicit inline `transform: none`,
 percentages (the default `50% 50%` included), and a percentage follows the box
 when it resizes; a z offset, a `calc()` mix of both, and, for compiled motion,
 anything but the top left are refused. A `freeze` release leaves the layer where
-it was drawn. The adapter rejects important
+it was drawn: it keeps the animation's pivot, for later transforms too, until
+`setOrigin` or its next ownership. The adapter rejects important
 transform/opacity overrides, individual translate/rotate/scale, overlapping
 subtree effects and a source whose computed presentation disagrees with the
 compiled effect. CSS requires explicit raw-rule provenance; resolved
