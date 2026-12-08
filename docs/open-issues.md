@@ -129,7 +129,8 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   transitions N + 1 times (now 1 and 2), and each owned animation's source check ran three times (now once;
   [api](api.md#policy-checks-per-frame)). What is left: the one pass still reads layout, and a source check still
   reads every keyframe (`getKeyframes()` and its signature, about two thirds of a check), because nothing signals a
-  keyframe edit. Closure: cache the geometry half until a transform, a size or a scroll changes it.
+  keyframe edit. The native geometry pass after it does skip a layer nothing moved (matrix, clip and read-back).
+  Closure: cache the policy's geometry half the same way, until a transform, a size or a scroll changes it.
 - **The clock for playing effects draws apart from the shared draw.** Since writes are drawn once per frame
   ([api](api.md#when-writes-are-drawn)), a page that plays an owned animation or an effect and also writes in that
   frame is still drawn twice in it, as before that change.

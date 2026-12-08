@@ -362,9 +362,11 @@ export class CanvasRuntime {
             return owner?.compiled ? { index: options.compiled!.animations.indexOf(owner.compiled),
               phase: owner.compiled.normalizeTime(owner.lease.playback.state().milliseconds), origin: this.origin(layer) } : undefined;
           },
+          transform: () => layer.transform,
         })),
         size: () => this.size(),
         snapshot: work => this.withDrawGeometry(work),
+        geometryRevision: () => this.geometryRevision,
         nativeOrigin: () => this.ownerContentOrigin,
         policy: boundary => this.rendererPolicy(boundary),
         // A draw withheld while a transient observation waits for the frame boundary (the frame that decides draws),
@@ -552,8 +554,11 @@ export class CanvasRuntime {
     this.drawGeometry = { matrices: new Map(), clips: new Map() };
     try { return work(); } finally { this.drawGeometry = undefined; }
   }
+  /** Moves with everything that clears the draw geometry, across draws: the renderer's `geometryRevision`. */
+  private geometryRevision = 0;
   /** Drops what the current draw measured so far; the rest of the draw measures again. */
   private forgetDrawGeometry() {
+    this.geometryRevision++;
     if (this.drawGeometry) this.drawGeometry = { matrices: new Map(), clips: new Map() };
   }
   /**
