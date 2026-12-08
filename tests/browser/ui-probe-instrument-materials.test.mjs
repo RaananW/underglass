@@ -164,9 +164,10 @@ for (const dpr of [1, 2]) test(`I0.4 materials over the capture keep contrast, c
 });
 
 // Why the glass is not Lite's own transmission: in a layer scene of the probe hook, `setPbrTransmission` makes Lite
-// retarget the scene's render task to a linear offscreen (and add a full-screen image-processing pass that clears the
-// swapchain); its render bundle does not carry the harness's separate depth target, the frame fails WebGPU validation and
-// core falls back to the DOM with that diagnosis.
+// retarget the scene's render task to a linear offscreen and add a full-screen image-processing pass that clears the
+// swapchain, so everything drawn before it (the faceplates, every lower layer) is lost. Until Lite 1.39.2 the frame also
+// failed WebGPU validation (the render bundle lacked the harness's separate depth target) and core fell back to the DOM;
+// with 1.43.0 it validates and GPU stays on, over a blank page (L6 in `docs/upstream/babylon-lite.md`).
 test("I0.4 Lite PBR transmission inside a layer scene (recorded experiment)", async ({ browser }) => {
   test.setTimeout(120000);
   const { context, page, warnings, call } = await open(browser, 1, "?transmission=lite");
@@ -180,10 +181,10 @@ test("I0.4 Lite PBR transmission inside a layer scene (recorded experiment)", as
     report.counts = await call("counts");
     report.validationWarnings = warnings.filter(text => /not compatible|Invalid/i.test(text)).length;
     report.firstWarning = warnings.find(text => /not compatible/i.test(text));
-    expect(report.validationWarnings, "Lite transmission in the layer scene fails WebGPU validation").toBeGreaterThan(0);
-    // Core diagnoses the GPU error and falls back to the DOM, as the contract allows for a GPU error.
-    expect(report.counts.mode).toBe("dom");
-    expect(report.counts.reason).toMatch(/validation failed/);
+    expect(report.validationWarnings, "Lite transmission in the layer scene passes WebGPU validation (since 1.43.0 here)").toBe(0);
+    expect(report.counts.mode).toBe("gpu");
+    // The plain faceplates are (226, 228, 232) and (36, 39, 46). If this fails, Lite may no longer clear: reassess L6.
+    expect(report.facePixels, "Lite's transmission clears the faceplates drawn before it").toEqual({ light: [255, 255, 255], dark: [255, 255, 255] });
   } finally {
     await mkdir(directory, { recursive: true });
     await writeFile(`${directory}/instrument-materials-lite-transmission.json`, JSON.stringify(report, null, 2));

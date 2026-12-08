@@ -20,8 +20,8 @@
  * `window.materialsProbe` drives the browser test (`tests/browser/ui-probe-instrument-materials.test.mjs`). URL
  * parameters: `?probe=studio` starts with the probe filled from the studio only, `?policy=frame` refreshes the probe
  * every frame (default: when the layer's capture is uploaded), `?transmission=lite` gives both glass parts Lite's own
- * transmission and dispersion instead of the capture refraction (the experiment that shows why it is not used: the frame
- * fails WebGPU validation and core falls back to the DOM), `?tune={"gold":{"roughness":0.3}}` overrides material
+ * transmission and dispersion instead of the capture refraction (the experiment that shows why it is not used: it clears
+ * everything drawn before it), `?tune={"gold":{"roughness":0.3}}` overrides material
  * parameters for iteration.
  */
 import {

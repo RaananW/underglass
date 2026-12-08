@@ -52,7 +52,7 @@ import {
 import { createCaptureProbe, type CaptureProbe } from "./capture-probe.js";
 import { CAPTURE_WGSL, GLASS_VEC4S, glassConstants, glassFragment, glassInstance, glassVertex, INSTRUMENT_PROBES_PER_STAGE, layerLight, pageSettings, probeKey, probeQuantum, probeThrottle } from "./instrument-glass.js";
 import {
-  compositeRect, settledAll, INSTRUMENT_CONTRAST, INSTRUMENT_EXPOSURE, liteMapBias, mapSettings, mapWindow, partGlow, placedBox, postFlags, postStructure, POST_SETTINGS,
+  compositeRect, settledAll, INSTRUMENT_CONTRAST, INSTRUMENT_EXPOSURE, liteMapBias, mapSettings, mapWindow, partGlow, postFlags, postStructure, POST_SETTINGS,
   POST_STAGE_BUDGET_MS, POST_STAGES, type PostStage,
 } from "./instrument-post.js";
 
@@ -392,7 +392,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
           orthoMinZ: distance - window, orthoMaxZ: distance + window });
         key.shadowGenerator = generator;
         mapState = { ...map, biasPx: map.bias, bias: liteMapBias(map.bias, window), window, casters: 0, renders: 0, timedRenders: 0, generator };
-        // Lite (1.33 to 1.39) has no public disposal for a generator's map: its depth texture (64 MB at 4,096²) is released with the
+        // Lite (1.33 to 1.43) has no public disposal for a generator's map: its depth texture (64 MB at 4,096²) is released with the
         // scene through the internal field. If a Lite version renames it, that is counted and reported once, not leaked silently.
         onSceneDispose(sceneContext, () => {
           const texture = (generator as { _depthTexture?: GPUTexture })._depthTexture;
@@ -583,10 +583,6 @@ export function createInstrumentController(options: InstrumentControllerOptions)
       let cap: (typeof caps)[number] | undefined;
       let lens: { mesh: Mesh; buffer: StorageBuffer; data: Float32Array; dirty: boolean } | undefined;
       let twin: Mesh | undefined;
-      // The world box of each instance (NaN when hidden): their union is the kind's bounds for the map's fit.
-      const boxes = new Float64Array(capacity * 6).fill(Number.NaN);
-      const local = profileBounds(scene.profiles[kind.profile]!);
-      const boundMin: [number, number, number] = [0, 0, 0], boundMax: [number, number, number] = [0, 0, 0];
       if (kind.captured) {
         const data = new Float32Array(capacity * 4);
         const buffer = createStorageBuffer(engine, data, `${label}:caps${index}`);
@@ -622,10 +618,9 @@ export function createInstrumentController(options: InstrumentControllerOptions)
           }
         } else {
           mesh.material = pbrOf(kind.material) as unknown as Material;
-          // Every PBR part casts into the map and receives from it (2D.7); its bounds are published below.
+          // Every PBR part casts into the map and receives from it (2D.7). Lite (since 1.40.1) fits the map to the placed
+          // instances itself, from the mesh's own local bounds: never write placements into `boundMin`/`boundMax`.
           mesh.receiveShadows = !!mapState;
-          mesh.boundMin = boundMin;
-          mesh.boundMax = boundMax;
           casters.push(mesh);
           // Lite culls thin instances on the GPU; caps and glow copies index their storage by instance, so they are not culled.
           enableThinInstanceGpuCulling(mesh);
@@ -651,7 +646,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
         }
       }
       const glassEntry = built ? { data: built.data, buffer: built.buffer, dirty: true, twin, scratch: new Float32Array(GLASS_VEC4S * 4) } : undefined;
-      return { kind, mesh, matrices, capacity, cap, lens, glass: glassEntry, boxes, local, boundMin, boundMax, count: kind.instances.length, shapeKey: shapeKeyOf(scene.profiles[kind.profile]!) };
+      return { kind, mesh, matrices, capacity, cap, lens, glass: glassEntry, count: kind.instances.length, shapeKey: shapeKeyOf(scene.profiles[kind.profile]!) };
     }).filter(<T,>(entry: T | undefined): entry is T => entry !== undefined);
     if (mapState) {
       setShadowTaskCasterMeshes(mapState.generator, casters);
@@ -874,9 +869,6 @@ export function createInstrumentController(options: InstrumentControllerOptions)
               resizeMeshGeometry(engine, target, geometry.positions, geometry.normals, geometry.indices, geometry.uvs);
             }
             uploads.count++; uploads.lastMs = performance.now() - started; uploads.totalMs += uploads.lastMs;
-            // (Lite recomputes the bounds; the PBR kinds publish their own, for the shadow map's fit.)
-            if (!entry.glass) { entry.mesh.boundMin = entry.boundMin; entry.mesh.boundMax = entry.boundMax; }
-            entry.local = profileBounds(shape);
             entry.shapeKey = shapeKey;
           }
           let dirty = rewrite || count !== entry.count;
@@ -907,53 +899,31 @@ export function createInstrumentController(options: InstrumentControllerOptions)
             dirty = true;
             const target = entry.matrices.subarray(index * 16, index * 16 + 16);
             if (hidden.has(object) || !live) {
-              target.fill(0); entry.boxes.fill(Number.NaN, index * 6, index * 6 + 6);
+              target.fill(0);
               return;
             }
             const entryObject = current.objects[object]!, placement = multiply(world, partMatrix(entryObject.parts[part]!, entryObject.t ?? 0), product);
             for (let k = 0; k < 16; k++) target[k] = placement[k]!;
-            if (!entry.cap && !entry.glass) placedBox(placement, entry.local.low, entry.local.high, entry.boxes.subarray(index * 6, index * 6 + 6));
 
           });
           if (count !== entry.count) {
             setThinInstanceCount(entry.mesh, count);
             if (entry.lens) setThinInstanceCount(entry.lens.mesh, count);
             if (entry.glass?.twin) setThinInstanceCount(entry.glass.twin, count);
-            entry.boxes.fill(Number.NaN, count * 6);
             entry.count = count;
           }
           if (dirty) {
             flushThinInstances(entry.mesh);
             if (entry.lens) flushThinInstances(entry.lens.mesh);
             if (entry.glass?.twin) flushThinInstances(entry.glass.twin);
-            if (!entry.cap && !entry.glass) {
-              // The kind's bounds: the union of its placed instances, written in place (Lite fits the map to them).
-              const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-              for (let index = 0; index < count; index++) {
-                if (Number.isNaN(entry.boxes[index * 6]!)) continue;
-                for (let axis = 0; axis < 3; axis++) { low[axis] = Math.min(low[axis]!, entry.boxes[index * 6 + axis]!); high[axis] = Math.max(high[axis]!, entry.boxes[index * 6 + 3 + axis]!); }
-              }
-              for (let axis = 0; axis < 3; axis++) {
-                entry.boundMin[axis] = Number.isFinite(low[axis]!) ? low[axis]! : 0;
-                entry.boundMax[axis] = Number.isFinite(high[axis]!) ? high[axis]! : 0;
-              }
-              castersMoved = true;
-            }
+            if (!entry.cap && !entry.glass) castersMoved = true;
           }
           if (entry.cap?.dirty) { updateStorageBuffer(engine, entry.cap.buffer, entry.cap.data); entry.cap.dirty = false; }
           if (entry.glass?.dirty) { updateStorageBuffer(engine, entry.glass.buffer, entry.glass.data); entry.glass.dirty = false; }
           if (entry.lens?.dirty) { updateStorageBuffer(engine, entry.lens.buffer, entry.lens.data); entry.lens.dirty = false; }
         }
-        // A kind with no placed instance takes the others' box, so it never stretches the map's fit to the origin.
-        if (castersMoved) {
-          const placed = meshes.filter(entry => !entry.cap && !entry.glass && entry.kind.instances.some((_, index) => !Number.isNaN(entry.boxes[index * 6]!)));
-          for (const entry of meshes) {
-            if (entry.cap || entry.glass || placed.includes(entry) || !placed.length) continue;
-            for (let axis = 0; axis < 3; axis++) { entry.boundMin[axis] = placed[0]!.boundMin[axis]!; entry.boundMax[axis] = placed[0]!.boundMax[axis]!; }
-          }
-          // Lite re-renders the map in a frame its casters' instances changed (and only then): counted here.
-          if (post.map) post.map.renders++;
-        }
+        // Lite re-renders the map in a frame its casters' instances changed (and only then): counted here.
+        if (castersMoved && post.map) post.map.renders++;
         // Bloom: its tasks run only on frames with a lit lens.
         post.lit = lit;
         const blooming = !!emitterTask && lit > 0;

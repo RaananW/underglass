@@ -58,15 +58,10 @@ export function createShadowMap(layer: InstrumentLayer, engine: EngineContext, s
   light.shadowGenerator = generator;
   return {
     generator,
-    /** Every PBR part casts and receives; `bounds` is the union of its placements (layer-local box, tallest point). */
-    casters(meshes: { mesh: Mesh; box: Rect; height: number }[]) {
-      for (const { mesh, box, height } of meshes) {
-        const [x0, y0] = layer.world(box.x, box.y + box.height), [x1, y1] = layer.world(box.x + box.width, box.y);
-        mesh.boundMin = [x0 - 1, y0 - 1, -height - 1];
-        mesh.boundMax = [x1 + 1, y1 + 1, 1];
-        mesh.receiveShadows = true;
-      }
-      setShadowTaskCasterMeshes(generator, meshes.map(item => item.mesh));
+    /** Every PBR part casts and receives. Lite (since 1.40.1) fits the map to the placed instances itself. */
+    casters(meshes: Mesh[]) {
+      for (const mesh of meshes) mesh.receiveShadows = true;
+      setShadowTaskCasterMeshes(generator, meshes);
     },
   };
 }

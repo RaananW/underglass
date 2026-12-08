@@ -362,7 +362,7 @@ test("an adapter rejection after the slow diagnosis falls back with the error", 
 });
 
 // `navigator.gpu` exists but no adapter is available (Firefox without a WebGPU adapter): the engine throws the opaque
-// code `#54` (Lite 1.39). That is a factual lack of support, so enable() ends in DOM with a plain reason, and the page stays usable.
+// code `#70` (Lite 1.43). That is a factual lack of support, so enable() ends in DOM with a plain reason, and the page stays usable.
 test("a missing WebGPU adapter falls back to DOM with a plain reason", async ({ page }) => {
   await page.addInitScript(() => { navigator.gpu.requestAdapter = () => Promise.resolve(null); });
   await page.goto("/surface.html?dom");

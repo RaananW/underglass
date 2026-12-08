@@ -137,9 +137,9 @@ the one key light. See the [Lite feature map](#babylon-lite-feature-map).
 Settled by [I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture):
 
 - **Glass transmission is a custom capture-refraction shader, not Lite's transmission.** Inside a layer scene Lite's
-  `setPbrTransmission` retargets the render task to an offscreen, clears the swapchain with a full-screen pass and
-  lacks the scene's separate depth target: WebGPU validation fails and core falls back to DOM, and its fixed 1024²
-  grab would blur text. The shader loads the layer's capture per pixel: flat glass shows exactly the capture texel,
+  `setPbrTransmission` retargets the render task to an offscreen and clears the swapchain with a full-screen pass, so the
+  page and every lower layer are lost, and its fixed 1024² grab would blur text. (Until Lite 1.39.2 it also failed WebGPU
+  validation, and core fell back to DOM.) The shader loads the layer's capture per pixel: flat glass shows exactly the capture texel,
   bevels and lenses refract it by Snell's law per colour channel (the `dispersion` layer), and a Lite PBR reflection
   shell sits over it.
 - **`brush` needs a grain normal map** with the anisotropy; anisotropy alone barely reads.

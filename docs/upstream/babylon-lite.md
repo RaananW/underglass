@@ -1,8 +1,10 @@
 # Babylon Lite findings
 
 Everything the Instrument work found in `@babylonjs/lite` **1.33.0**, collected for upstream reports. `packages/core`
-pins **1.39.2** since 2026-11-11; [babylon-lite-1.39-assessment.md](babylon-lite-1.39-assessment.md) says which entries
-that release touches (none is claimed fixed; L10 and L11 now have an API; error numbers such as L22's changed).
+pins **1.43.0** since 2026-12-08. [babylon-lite-1.39-assessment.md](babylon-lite-1.39-assessment.md) and
+[babylon-lite-1.43-assessment.md](babylon-lite-1.43-assessment.md) say which entries the releases touch: L14 is fixed, L6
+partly, L10 and L11 have an API, error numbers such as L22's changed, and 1.43.1 fixes L1 (core stays below it, because that changes
+the look of rough parts).
 Nothing here has been filed upstream yet; each entry says where it was found, how to reproduce it in this repository,
 what core does about it, and what an upstream fix or API would look like. Sources: the
 [Phase I0 report](../archive/instrument-phase0.md#findings-for-later-phases), the
@@ -26,6 +28,8 @@ Lite source paths are under `node_modules/@babylonjs/lite/lib/` (shipped as Java
   ≈ 134; with the turn modelled, every sampled point agrees within 16 levels.
 - **Core today:** the Rendering Model (2D.5, `environmentTurn`) includes the turn so the standard matches what Lite
   draws. Fixing Lite changes those expectations.
+- **Fixed in Lite 1.43.1,** which core does not take yet, for that reason
+  ([assessment](babylon-lite-1.43-assessment.md#why-not-1431-or-1440), [#420](https://github.com/RaananW/underglass/issues/420)).
 - **Upstream fix:** align the prefilter's face table with the sampler's convention (or turn mip 0 to match), and add a
   conformance image that compares mip 0 against a prefiltered mip of a directional environment.
 
@@ -67,14 +71,15 @@ Lite source paths are under `node_modules/@babylonjs/lite/lib/` (shipped as Java
 ### L6. Transmission cannot run inside a scene that draws into a shared swapchain pass
 
 - **Symptom:** enabling `setPbrTransmission` retargets the render task to a linear rgba16f offscreen target and adds a
-  full-screen image-processing pass that **clears the swapchain**; its render bundle lacks the scene's separate depth
-  target, so 18 WebGPU validation warnings fire. In core that loses the presented frame and drops to DOM. The
+  full-screen image-processing pass that **clears the swapchain**, so the faceplates and every lower layer are lost. The
   refraction grab is a fixed 1024², which blurs captured text.
+- **Partly fixed:** until 1.39.2 the render bundle also lacked the scene's separate depth target, so WebGPU validation
+  failed and core dropped to DOM. With 1.43.0 the frame validates and GPU stays on, but the page is still cleared.
 - **Found by:** probe I0.4 (`?transmission=lite`, recorded in `tests/browser/ui-probe-instrument-materials.test.mjs`).
 - **Core today:** glass is a custom capture-refraction `ShaderMaterial` with its reflection built in (design language
   §4 "glass").
-- **Upstream request:** let transmission draw into the caller's target with the caller's depth texture, without an
-  implicit clear, and let the grab resolution follow the target.
+- **Upstream request:** let transmission draw into the caller's target without an implicit clear, and let the grab
+  resolution follow the target.
 
 ### L7. `mesh.visible` writes do not reach the recorded opaque draws
 
@@ -135,8 +140,9 @@ Lite source paths are under `node_modules/@babylonjs/lite/lib/` (shipped as Java
 ### L14. The shadow fit for thin instances uses the prototype mesh's bounds
 
 - **Need:** a directional shadow map fitted to all placements of an instanced part kind.
-- **Core today:** each part kind publishes the union of its placements as `boundMin`/`boundMax` (I0.5, core item 3).
-- **Upstream fix:** compute the fit from the instance buffer's bounds.
+- **Fixed in Lite 1.40.1** (#919): the fit is computed from the placed instances and the mesh's own bounds.
+- **Core today:** nothing to do. Up to Lite 1.39 each part kind published the union of its placements as
+  `boundMin`/`boundMax` (I0.5, core item 3); with 1.40.1 or later that would apply every placement twice.
 
 ### L15. `createPbrLocalEnvironmentProbeSet` copies its cubes once
 
