@@ -996,8 +996,10 @@ rendering opportunity. A layer must have
 neutral controller transform/opacity and explicit inline `transform: none`,
 `opacity: 1`. Its `transform-origin` may be any 2D origin in pixels or
 percentages (the default `50% 50%` included), and a percentage follows the box
-when it resizes; a z offset, a `calc()` mix of both, and, for compiled motion,
-anything but the top left are refused. A `freeze` release leaves the layer where
+when it resizes. The origin is measured in the element's `transform-box`, as in CSS,
+so with `content-box` it follows the padding and borders too. A z offset, a `calc()`
+mix of pixels and percentages, and, for compiled motion, any pivot but the border
+box's top left are refused. A `freeze` release leaves the layer where
 it was drawn: it keeps the animation's pivot, for later transforms too, until
 `setOrigin` or its next ownership. The adapter rejects important
 transform/opacity overrides, individual translate/rotate/scale, overlapping

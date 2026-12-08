@@ -253,6 +253,19 @@ try {
         window.trustedEvents = [];
         for (const event of ["click", "input", "keydown", "submit"]) document.addEventListener(event, value => window.trustedEvents.push({ type: event, trusted: value.isTrusted, id: value.target.id }));
       });
+      // The shader turns the card about its top left corner. With the origin in a padded content box the browser does not,
+      // so ownership is refused and the CSS animation keeps running untouched.
+      observations.contentBox = await page.evaluate(async () => {
+        const card = document.querySelector("#card"), sheet = document.createElement("style");
+        sheet.textContent = "#card { transform-box: content-box; padding: 12px; }";
+        document.head.append(sheet);
+        let refusal = null;
+        try { await window.compilerDemo.enable(); } catch (error) { refusal = String(error); }
+        sheet.remove();
+        return { refusal, animations: card.getAnimations().length, name: card.style.animationName, owners: window.compilerDemo.state().runtimeResources.animationOwners };
+      });
+      assert.match(String(observations.contentBox.refusal), /top-left transform origin/);
+      assert.deepEqual([observations.contentBox.animations, observations.contentBox.name, observations.contentBox.owners], [1, "", 0]);
       await page.evaluate(() => window.compilerDemo.enable());
       observations.enable = await state();
       observations.prepared = await page.evaluate(() => window.compilerDemo.prepared);
