@@ -2,8 +2,8 @@
 
 Everything the Instrument work found in `@babylonjs/lite` **1.33.0**, collected for upstream reports. `packages/core`
 pins **1.43.0** since 2026-12-08. [babylon-lite-1.39-assessment.md](babylon-lite-1.39-assessment.md) and
-[babylon-lite-1.43-assessment.md](babylon-lite-1.43-assessment.md) say which entries the releases touch: L14 is fixed, L10
-and L11 have an API, error numbers such as L22's changed, and 1.43.1 fixes L1 (core stays below it, because that changes
+[babylon-lite-1.43-assessment.md](babylon-lite-1.43-assessment.md) say which entries the releases touch: L14 is fixed, L6
+partly, L10 and L11 have an API, error numbers such as L22's changed, and 1.43.1 fixes L1 (core stays below it, because that changes
 the look of rough parts).
 Nothing here has been filed upstream yet; each entry says where it was found, how to reproduce it in this repository,
 what core does about it, and what an upstream fix or API would look like. Sources: the
@@ -71,14 +71,15 @@ Lite source paths are under `node_modules/@babylonjs/lite/lib/` (shipped as Java
 ### L6. Transmission cannot run inside a scene that draws into a shared swapchain pass
 
 - **Symptom:** enabling `setPbrTransmission` retargets the render task to a linear rgba16f offscreen target and adds a
-  full-screen image-processing pass that **clears the swapchain**; its render bundle lacks the scene's separate depth
-  target, so 18 WebGPU validation warnings fire. In core that loses the presented frame and drops to DOM. The
+  full-screen image-processing pass that **clears the swapchain**, so the faceplates and every lower layer are lost. The
   refraction grab is a fixed 1024², which blurs captured text.
+- **Partly fixed:** until 1.39.2 the render bundle also lacked the scene's separate depth target, so WebGPU validation
+  failed and core dropped to DOM. With 1.43.0 the frame validates and GPU stays on, but the page is still cleared.
 - **Found by:** probe I0.4 (`?transmission=lite`, recorded in `tests/browser/ui-probe-instrument-materials.test.mjs`).
 - **Core today:** glass is a custom capture-refraction `ShaderMaterial` with its reflection built in (design language
   §4 "glass").
-- **Upstream request:** let transmission draw into the caller's target with the caller's depth texture, without an
-  implicit clear, and let the grab resolution follow the target.
+- **Upstream request:** let transmission draw into the caller's target without an implicit clear, and let the grab
+  resolution follow the target.
 
 ### L7. `mesh.visible` writes do not reach the recorded opaque draws
 

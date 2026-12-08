@@ -392,8 +392,8 @@ and `environment.source: "none"` is rejected there (reported, and the studio use
 ### Glass
 
 At the Instrument level glass is a **refraction of the layer's capture** in Strata's own shader, not Lite's
-transmission. Inside a layer scene Lite's transmission redirects the render, fails WebGPU validation and sends core to
-DOM, and its fixed 1024² grab would blur text ([I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture)). Glass must
+transmission. Inside a layer scene Lite's transmission redirects the render and clears everything drawn before it, and
+its fixed 1024² grab would blur text ([I0.4](../archive/instrument-phase0.md#i04-materials-over-the-capture)). Glass must
 read as glass:
 
 - **Lenses are real lenses:** a lens or glass cap is a plano-convex lens standing on the surface below it. Each pixel

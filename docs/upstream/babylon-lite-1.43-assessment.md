@@ -34,6 +34,9 @@ import order.
 
 - **L1 (prefiltered mips turned 180°):** unchanged in 1.43.0, whose prefilter shader is identical to 1.39.2's. Fixed in
   1.43.1, see below.
+- **L6 (transmission inside a layer scene):** partly fixed. The frame now passes WebGPU validation and GPU stays on, but
+  Lite still clears everything drawn before it, and its grab is still 1024². Core keeps its own glass shader. The probe
+  that records this (`ui-probe-instrument-materials`) expected the validation error, and now expects the cleared page.
 - **L14 (the shadow fit of thin instances):** fixed by #919.
 - **L30:** `surface.js` still marks the swapchain target `_eager`, and the PCF generator still keeps its map in
   `_depthTexture`, so core's release through that field still applies.
@@ -52,4 +55,24 @@ and reviewing the materials. That is a change of its own, tracked in
 
 ## Results
 
-Pending: the GPU suites have not run on this branch yet.
+On Windows 11 with Chrome Canary 161.0.8208.0, on 2026-12-08, headless unless stated:
+
+| Check | Result |
+| --- | --- |
+| `test:browser` | 1,341 passed, 4 skipped |
+| `test:browser:probes` | 61 passed, 1 skipped, 1 failed: the L6 experiment, which expected the old validation error. Its file passes with the updated expectation (3 tests) |
+| Headed Canary window: `surface`, `core-layer-exactness`, `core-scene-media-change`, `core-instrument`, `ui-instrument-conformance`, `ui-probe-instrument-shadows` | 60 passed |
+| `test:showcase`, `test:package` (React 18 and 19) | passed |
+
+**The shadow fix is covered by existing tests.** With 1.43.0 and the old bounds workaround, `core-post` (broken shadows on
+the thin plates) and `ui-instrument-conformance` fail at DPR 1 and 2. Without the workaround they pass.
+
+**GPU cost:** no consistent difference. `core-post` measures 300 animated frames per setting; it ran twice on each version,
+alternating. With the default stages, the sum of the layers' median GPU times was:
+
+| | 1.39.2 | 1.43.0 |
+| --- | --- | --- |
+| DPR 1 | 2.62 and 2.69 ms | 2.82 and 2.62 ms |
+| DPR 2 | 4.39 and 3.93 ms | 4.52 and 3.67 ms |
+
+CPU time per frame and phones were not measured.
