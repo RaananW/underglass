@@ -12,7 +12,7 @@ const entries = ["index", "build", "worker", "worker-thread"].map(name => `dist/
 // Base names of the emitted `dist/library/*.d.ts` declaration files. A module that starts or stops
 // emitting a declaration must be reflected here, or pack validation fails.
 const coreDeclarations = [
-  "admission", "affine", "animation", "build", "compiled", "compiler", "composition", "css-animation",
+  "admission", "affine", "animation", "build", "clone-data", "compiled", "compiler", "composition", "css-animation",
   "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "module", "motion",
   "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "swap-cover", "timeline", "viewport",
   "worker", "worker-controller", "worker-thread", "worker-protocol",

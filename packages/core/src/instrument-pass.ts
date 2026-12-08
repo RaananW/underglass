@@ -292,7 +292,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
   function target(name: TargetName): RenderTargetTextureResult {
     let result = targets.get(name);
     if (!result) {
-      result = createSurfaceRenderTargetTexture(engine, { lbl: `underglass-instrument:${name}`, ...TARGET_FORMATS[name], samples: 1, size: engine },
+      result = createSurfaceRenderTargetTexture(engine, { lbl: `underglass-instrument:${name}`, format: TARGET_FORMATS[name].format, dFormat: TARGET_FORMATS[name].dFormat, samples: 1, size: engine },
         name === "mesh" ? withSampledDepthTexture : undefined);
       targets.set(name, result);
       onRenderTargetTextureResize(result, () => { for (const rebind of rebinds) rebind(); });
@@ -511,7 +511,9 @@ export function createInstrumentController(options: InstrumentControllerOptions)
           if (hook?.(state.id, "bloom")) throw new Error("the test hook fails bloom");
           const emitters = target("emitters"), glow = target("glow");
           emitterTask = createRenderTask({ name: `${label}:emitters`, rt: emitters.rt, sharedRt: true, clr: true, clrColor: transparent, autoMirror: false }, engine, sceneContext);
-          bloomTask = createBloomPostProcessTask({ name: `${label}:bloom`, sourceTexture: emitters.rt, targetTexture: glow.rt, ...POST_SETTINGS.bloom }, engine, sceneContext);
+          const { threshold, weight, kernel, bloomScale, exposure } = POST_SETTINGS.bloom;
+          bloomTask = createBloomPostProcessTask({ name: `${label}:bloom`, sourceTexture: emitters.rt, targetTexture: glow.rt,
+            threshold, weight, kernel, bloomScale, exposure }, engine, sceneContext);
         } catch (error) { emitterTask = undefined; stages.bloom = { status: "failed", error: String(error) }; console.error(`Underglass instrument layer ${state.id}: bloom left out: ${String(error)}`); }
       }
     }
@@ -715,12 +717,19 @@ export function createInstrumentController(options: InstrumentControllerOptions)
         flip = !flip;
       } catch (error) { stages[name] = { status: "failed", error: String(error) }; console.error(`Underglass instrument layer ${state.id}: ${name} left out: ${String(error)}`); }
     };
-    stage("taa", (input, output) => createTaaPostProcessTask({ name: `${label}:taa`, sourceTexture: input.rt, sourceRenderTask: partsTask, targetTexture: output.rt, ...POST_SETTINGS.taa }, engine, sceneContext));
+    const { taa, contact, ssgi, smaa } = POST_SETTINGS;
+    stage("taa", (input, output) => createTaaPostProcessTask({ name: `${label}:taa`, sourceTexture: input.rt, sourceRenderTask: partsTask, targetTexture: output.rt,
+      factor: taa.factor, samples: taa.samples }, engine, sceneContext));
     stage("contact", (input, output) => createScreenSpaceContactShadowsPostProcessTask({ name: `${label}:contact`, sourceTexture: input.rt, depthTexture: mesh.rt, camera,
-      lightDirection: travel, targetTexture: output.rt, composition: "multiply", ...POST_SETTINGS.contact }, engine, sceneContext));
+      lightDirection: travel, targetTexture: output.rt, composition: "multiply", intensity: contact.intensity, stepCount: contact.stepCount,
+      maxDistance: contact.maxDistance, thickness: contact.thickness, bias: contact.bias, normalBias: contact.normalBias,
+      resolutionScale: contact.resolutionScale }, engine, sceneContext));
     stage("ssgi", (input, output) => createScreenSpaceGlobalIlluminationPostProcessTask({ name: `${label}:ssgi`, sourceTexture: input.rt, depthTexture: mesh.rt, camera,
-      targetTexture: output.rt, composition: "additive", ...POST_SETTINGS.ssgi }, engine, sceneContext));
-    stage("smaa", (input, output) => createSmaaPostProcessTask({ name: `${label}:smaa`, sourceTexture: input.rt, targetTexture: output.rt, ...POST_SETTINGS.smaa }, engine, sceneContext));
+      targetTexture: output.rt, composition: "additive", intensity: ssgi.intensity, stepCount: ssgi.stepCount, rayCount: ssgi.rayCount,
+      rayLength: ssgi.rayLength, thickness: ssgi.thickness, bias: ssgi.bias, fadeStart: ssgi.fadeStart, fadeEnd: ssgi.fadeEnd,
+      resolutionScale: ssgi.resolutionScale }, engine, sceneContext));
+    stage("smaa", (input, output) => createSmaaPostProcessTask({ name: `${label}:smaa`, sourceTexture: input.rt, targetTexture: output.rt,
+      threshold: smaa.threshold, maxSearchSteps: smaa.maxSearchSteps }, engine, sceneContext));
     if (emitterTask && bloomTask) { addTask(sceneContext, emitterTask); addTask(sceneContext, bloomTask); }
     if (capsTask) addTask(sceneContext, capsTask);
 
@@ -1084,8 +1093,14 @@ export function createInstrumentController(options: InstrumentControllerOptions)
   /** A Lite PBR material from a recipe (decision 4 of the note). */
   function recipeMaterial(recipe: InstrumentRecipe, scene: InstrumentScene, name: string, probe?: CaptureProbe): PbrMaterialProps {
     const base = recipe.base ?? {};
-    const material = createPbrMaterial({ name, baseColorFactor: [...linear(base.colour ?? "#ffffff"), 1], metallicFactor: base.metallic ?? 0,
-      roughnessFactor: base.roughness ?? 1, doubleSided: true, directIntensity: base.direct ?? 1, environmentIntensity: scene.environment.strength } as Partial<PbrMaterialProps>);
+    const material = createPbrMaterial();
+    material.name = name;
+    material.baseColorFactor = [...linear(base.colour ?? "#ffffff"), 1];
+    material.metallicFactor = base.metallic ?? 0;
+    material.roughnessFactor = base.roughness ?? 1;
+    material.doubleSided = true;
+    material.directIntensity = base.direct ?? 1;
+    material.environmentIntensity = scene.environment.strength;
     if ((recipe.coat?.strength ?? 0) > 0) setPbrClearCoat(material, { isEnabled: true, intensity: recipe.coat!.strength, roughness: recipe.coat!.roughness, indexOfRefraction: recipe.coat!.ior });
     // The page cube (core work item 4): the layer's capture and the studio as this material's specular environment.
     if (probe) setPbrLocalEnvironment(material, probe.environment, probe.projection);
