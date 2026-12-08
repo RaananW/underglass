@@ -51,11 +51,11 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@changesets/cli": "3.1.0",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@underglass/html-in-canvas-polyfill": "0.5.0",
-    "astro": "7.4.13",
+    "astro": "7.4.14",
     "css-loader": "7.1.5",
     "pngjs": "7.0.0",
     "postcss-loader": "8.2.2",
@@ -64,8 +64,8 @@
     "sass": "1.108.2",
     "sass-loader": "17.1.1",
     "typescript": "7.0.2",
-    "vite": "8.4.0",
-    "vue": "3.5.46",
+    "vite": "8.4.1",
+    "vue": "3.5.47",
     "webpack": "5.113.0"
   }
 }
