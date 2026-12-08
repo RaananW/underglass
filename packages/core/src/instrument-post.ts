@@ -100,23 +100,6 @@ export function compositeRect(matrix: { a: number; b: number; c: number; d: numb
   return rect[0] < rect[2] && rect[1] < rect[3] ? rect : null;
 }
 /**
- * The world box `[minX, minY, minZ, maxX, maxY, maxZ]` of a part placed by `matrix` (column-major 4 × 4, part px to
- * world), whose local box is `low`..`high`: what each part kind publishes as its bounds for the map's fit.
- */
-export function placedBox(matrix: ArrayLike<number>, low: readonly number[], high: readonly number[], out = new Float64Array(6)): Float64Array {
-  for (let row = 0; row < 3; row++) {
-    let centre = matrix[12 + row]!, radius = 0;
-    for (let column = 0; column < 3; column++) {
-      const coefficient = matrix[column * 4 + row]!, c = (low[column]! + high[column]!) / 2, e = (high[column]! - low[column]!) / 2;
-      centre += coefficient * c;
-      radius += Math.abs(coefficient) * e;
-    }
-    out[row] = centre - radius;
-    out[row + 3] = centre + radius;
-  }
-  return out;
-}
-/**
  * Resolves once every promise in `pending` has settled, including those added while it waits (a scene retired while an
  * earlier fence was pending): the shared targets are released only after every retired scene's fence.
  */

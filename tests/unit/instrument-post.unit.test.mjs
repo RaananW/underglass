@@ -16,7 +16,7 @@ const sourceImports = registerHooks({
 });
 const post = await import("../../packages/core/src/instrument-post.ts");
 sourceImports.deregister();
-const { settledAll, postFlags, mapSettings, mapWindow, liteMapBias, partGlow, compositeRect, placedBox, postStructure, POST_DEFAULTS, MAP_DEFAULTS, INSTRUMENT_EXPOSURE, INSTRUMENT_CONTRAST } = post;
+const { settledAll, postFlags, mapSettings, mapWindow, liteMapBias, partGlow, compositeRect, postStructure, POST_DEFAULTS, MAP_DEFAULTS, INSTRUMENT_EXPOSURE, INSTRUMENT_CONTRAST } = post;
 
 test("a scene's post flags take 2D.1's defaults: SMAA and bloom on, the options off", () => {
   assert.deepEqual(postFlags({}), { taa: false, contact: false, ssgi: false, smaa: true, bloom: true });
@@ -66,14 +66,6 @@ test("the composite covers the layer's box through its matrix, grown by 1 px and
   // A quarter turn: the box's corners bound it.
   const [x0, y0, x1, y1] = compositeRect({ a: 0, b: 1, c: -1, d: 0, e: 500, f: 500 }, { width: 200, height: 100 }, stage);
   assert.deepEqual([x0, y0, x1, y1], [399, 499, 501, 701]);
-});
-
-test("a placed part's world box bounds its corners through the placement", () => {
-  const box = placedBox([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1], [-1, -2, 0], [1, 2, 5]);
-  assert.deepEqual([...box], [9, 18, 30, 11, 22, 35]);
-  // A quarter turn about z swaps the extents; a scale of 2 doubles them.
-  const turned = placedBox([0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1], [-1, -2, 0], [1, 2, 5]);
-  assert.deepEqual([...turned], [-4, -2, 0, 4, 2, 10]);
 });
 
 test("the chain's structure follows the flags, the map, its window and the lens kinds, not the order of the kinds", () => {

@@ -1,0 +1,55 @@
+# Babylon Lite 1.39.2 to 1.43.0 and lite-gl 1.26 to 1.27.1: upgrade
+
+`packages/core` moves from `@babylonjs/lite` **1.39.2** to **1.43.0**, and the playground from `@babylonjs/lite-gl`
+**1.26.0** to **1.27.1**. Written on 2026-12-08. It continues
+[babylon-lite-1.39-assessment.md](babylon-lite-1.39-assessment.md). Findings are numbered as in
+[babylon-lite.md](babylon-lite.md).
+
+**Core stops at 1.43.0 on purpose.** 1.43.1 (and 1.44.0, the newest release) replaces the prefilter of HDR environments,
+which changes how brushed and rough Instrument parts look. See [Why not 1.43.1 or 1.44.0](#why-not-1431-or-1440).
+
+## Sources
+
+- npm registry: `@babylonjs/lite` 1.39.3 (2026-11-12), 1.40.0 (11-16), 1.40.1 (11-18), 1.40.2 (11-20), 1.41.0 (11-23),
+  1.42.0 (11-26), 1.43.0 (11-30), 1.43.1 (12-03), 1.44.0 (12-07); `@babylonjs/lite-gl` 1.27.1 (12-07).
+- The `CHANGELOG.md` inside the 1.44.0 tarball, and the shipped 1.39.2, 1.43.0, 1.43.1 and 1.44.0 tarballs. The modules
+  core depends on were diffed between 1.39.2 and 1.44.0; the prefilter, the shadow fit and the error codes were also
+  checked in 1.43.0 and 1.43.1.
+- Not read: the pull requests themselves.
+
+## Changes that affected Underglass
+
+| Change | Effect on Underglass | Done |
+| --- | --- | --- |
+| 1.40.1: directional shadow maps are fitted to the bounds of thin instances (#919) | **Core had a workaround for the missing fit (L14):** it wrote the union of a part kind's placements into the mesh's `boundMin` and `boundMax`. Lite now applies every instance's matrix to those bounds, so each placement counted twice and the map was fitted to too large an area. Nothing fails to compile | The workaround is removed. Lite computes the same box from the mesh's own bounds, skips hidden instances (zero matrices) and ignores a kind with none placed, which core did by hand |
+| Error codes renumbered again | "WebGPU adapter not available" is `#70` (it was `#54`). Without the change, a browser with `navigator.gpu` but no adapter would show the opaque code. The unit test that decodes the code caught it | `LITE_NO_ADAPTER_CODE = 70` |
+
+The playground's shadow probe and the Instrument prototype had copied the same bounds workaround, and no longer do.
+
+The exports removed between 1.39.2 and 1.44.0 (`addTextRenderable`, `addDepthHostedSpriteLayer` and the two billboard
+`add…` functions) are not used here. The effect renderer, which draws every layer, changed only in its error numbers and
+import order.
+
+## Findings
+
+- **L1 (prefiltered mips turned 180°):** unchanged in 1.43.0, whose prefilter shader is identical to 1.39.2's. Fixed in
+  1.43.1, see below.
+- **L14 (the shadow fit of thin instances):** fixed by #919.
+- **L30:** `surface.js` still marks the swapchain target `_eager`, and the PCF generator still keeps its map in
+  `_depthTexture`, so core's release through that field still applies.
+- Others: not reassessed.
+
+## Why not 1.43.1 or 1.44.0
+
+1.43.1 moved the GGX prefilter of `loadHdrEnvironment` to a shared `prefilterCubeTexture`, whose face table follows
+WebGPU's cube convention. Mips 1 and up then agree with mip 0, which is the fix L1 asks for.
+
+The Rendering Model (2D.5, `environmentTurn`) describes the turned mips, and the Instrument materials were calibrated
+with them. With correct mips, rough and brushed parts reflect a different part of the studio, so their look changes.
+Taking 1.43.1 or later therefore means changing the Rendering Model, its reference implementation and conformance data,
+and reviewing the materials. That is a change of its own, tracked in
+[#420](https://github.com/RaananW/underglass/issues/420).
+
+## Results
+
+Pending: the GPU suites have not run on this branch yet.

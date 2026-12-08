@@ -237,7 +237,7 @@ export function createInstrumentMeshes(current: () => ResolvedTokens, options: I
     surfaces = s;
     const chain = createChain(layer, engine, { bloom: 1 });
     const map = createShadowMap(layer, engine, stage);
-    const casters: { mesh: Mesh; box: Rect; height: number }[] = [];
+    const casters: Mesh[] = [];
     // The probe and the glass follow the layer's capture (bound by the harness to this material).
     const source = layer.capture("probe-source") as unknown as ShaderMaterial;
     onBeforeRender(layer.scene, () => {
@@ -245,7 +245,7 @@ export function createInstrumentMeshes(current: () => ResolvedTokens, options: I
       s.follow(texture ?? undefined, getShaderUniform(source, "origin") as Float32Array, options.uploads(layer.id));
     });
 
-    /** A thin-instanced part kind (one instance) on `route`; `cast` adds it to the shadow map with its control's box. */
+    /** A thin-instanced part kind (one instance) on `route`; `cast` adds it to the shadow map. */
     const part = (name: string, data: PartData, material: Material, route: Route, cast?: { box: Rect; height: number }): Part => {
       if (route === "top") {
         const kind = layer.kind(name, data, material, 1);
@@ -279,7 +279,7 @@ export function createInstrumentMeshes(current: () => ResolvedTokens, options: I
         hide(index) { matrices.fill(0, index * 16, index * 16 + 16); dirty = true; },
         flush() { if (dirty) { flushThinInstances(mesh); dirty = false; } },
       };
-      if (cast) casters.push({ mesh, ...cast });
+      if (cast) casters.push(mesh);
       nextParts.push(result);
       return result;
     };

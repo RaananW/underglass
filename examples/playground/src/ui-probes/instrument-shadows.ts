@@ -497,22 +497,13 @@ async function build(layer: InstrumentLayer) {
           shadowMaxZ: layer.camera.position.z * -1 + 200, forceRefreshEveryFrame: refresh });
     light.shadowGenerator = generator;
   }
-  // Every part casts and receives; each kind's bounds are the union of its placements (the directional fit reads them).
+  // Every part casts and receives. Lite (since 1.40.1) fits a directional map to the placed instances itself.
   const parts = new Map<string, Instanced>(), casterMeshes: Mesh[] = [];
   for (const kind of kinds) {
     const count = counts.get(kind) ?? 0;
     if (!count) continue;
-    const entries = [...controls.values()].filter(entry => entry.kind === kind);
     for (const spec of specs[kind].parts) {
       const kindPart = instanced(layer, `${kind}-${spec.name}`, spec.data, material(spec), count);
-      const { x, y, h } = footprint(spec);
-      const lo = [Infinity, Infinity, -h - 1], hi = [-Infinity, -Infinity, 1];
-      for (const entry of entries) {
-        const [wx, wy] = layer.world(entry.rect.x + entry.rect.width / 2, entry.rect.y + entry.rect.height / 2);
-        lo[0] = Math.min(lo[0]!, wx - x - 1); lo[1] = Math.min(lo[1]!, wy - y - 1); hi[0] = Math.max(hi[0]!, wx + x + 1); hi[1] = Math.max(hi[1]!, wy + y + 1);
-      }
-      kindPart.mesh.boundMin = lo as [number, number, number];
-      kindPart.mesh.boundMax = hi as [number, number, number];
       kindPart.mesh.receiveShadows = !!generator;
       casterMeshes.push(kindPart.mesh);
       parts.set(`${kind}.${spec.name}`, kindPart);
