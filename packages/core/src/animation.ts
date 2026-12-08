@@ -190,6 +190,21 @@ function parseOrigin(value: string, exact: boolean): { x: OriginAxis; y: OriginA
   return { x, y };
 }
 
+/** Whether `transform-origin` is measured in the content box (`fill-box` means the same for an HTML element). */
+export const contentTransformBox = (style: CSSStyleDeclaration) => style.transformBox === "content-box" || style.transformBox === "fill-box";
+/**
+ * The box `transform-origin` is measured in, relative to the border box (`size`, its layout size), in CSS pixels: the border
+ * box itself, or the content box (`contentTransformBox`). Chromium takes only borders and padding off that one: a classic
+ * scrollbar, which does narrow the laid-out content, does not move the origin (measured on Canary 161.0.8207.0).
+ */
+export function transformBox(element: HTMLElement, size: { width: number; height: number }): Point & { width: number; height: number } {
+  const style = getComputedStyle(element);
+  if (!contentTransformBox(style)) return { x: 0, y: 0, width: size.width, height: size.height };
+  const inset = (border: string, padding: string) => (parseFloat(border) || 0) + (parseFloat(padding) || 0);
+  const x = inset(style.borderLeftWidth, style.paddingLeft), y = inset(style.borderTopWidth, style.paddingTop);
+  return { x, y, width: size.width - x - inset(style.borderRightWidth, style.paddingRight), height: size.height - y - inset(style.borderBottomWidth, style.paddingBottom) };
+}
+
 /**
  * Validates `source` for GPU ownership and returns a lease for it. Throws when the animation is not
  * a single live replace-composite effect on `element` with document timing, rate 1, a 2D transform
@@ -212,7 +227,17 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
   }
   const acquiredOrigin = computedOrigin(element);
   const origin = parseOrigin(acquiredOrigin, typeof element.computedStyleMap === "function");
-  if (compiled && computed.transformOrigin !== "0px 0px") throw new Error("Compiled animation requires a top-left transform origin");
+  // The box is measured every time: its padding, its borders and `transform-box` itself can change while the GPU owns the motion.
+  const pivot = (size: { width: number; height: number }): Point => {
+    const box = transformBox(element, size);
+    return { x: box.x + origin.x.px + origin.x.fraction * box.width, y: box.y + origin.y.px + origin.y.fraction * box.height };
+  };
+  const checkCompiledOrigin = () => {
+    if (!compiled) return;
+    const { x, y } = pivot({ width: element.offsetWidth, height: element.offsetHeight });
+    if (x || y) throw new Error("Compiled animation requires a top-left transform origin");
+  };
+  checkCompiledOrigin();
   // The inline values Underglass will write must start neutral so the first sample is the only change.
   const neutral = element.style.transform === "none" || /^matrix\(1,\s*0,\s*0,\s*1,\s*0,\s*0\)$/.test(element.style.transform);
   if (!neutral || element.style.opacity !== "1" || element.style.getPropertyPriority("transform") || element.style.getPropertyPriority("opacity")) {
@@ -274,6 +299,7 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
       || (held ? current.transformOrigin !== "0px 0px" : computedOrigin(element) !== acquiredOrigin)) {
       throw new Error("Live individual transform/origin dependency requires ordinary DOM");
     }
+    checkCompiledOrigin();
     if (source.effect !== effect || effect.target !== null || source.playbackRate !== 1 || source.currentTime !== expectedSourceTime
       || effect.composite !== "replace" || iterationComposite(effect) !== "replace"
       || signature(effect.getKeyframes()) !== frameSignature || JSON.stringify(effect.getTiming()) !== timingSignature) {
@@ -315,9 +341,8 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
   return {
     source,
     presentation,
-    /** The source's transform origin in a box of `size`, in layer-local CSS pixels; the GPU matrix pivots about it. */
-    pivot: (size: { width: number; height: number }): Point =>
-      ({ x: origin.x.px + origin.x.fraction * size.width, y: origin.y.px + origin.y.fraction * size.height }),
+    /** The source's transform origin in a border box of `size`, in layer-local CSS pixels; the GPU matrix pivots about it. */
+    pivot,
     check,
     acquire() {
       try {

@@ -12,7 +12,7 @@ import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
 import { CONTAINER_STYLE } from "./hosts.js";
 import type { AdmissionReasonCode } from "./admission.js";
-import { DeclarationOwnership, prepareAnimation, rejectImportantPresentation, type AnimationPlayback } from "./animation.js";
+import { DeclarationOwnership, prepareAnimation, rejectImportantPresentation, contentTransformBox, transformBox, type AnimationPlayback } from "./animation.js";
 import { validateCSSSource, type CSSAnimationSource } from "./css-animation.js";
 import { decorative, interactive, validateRipple, type Ripple } from "./ripple.js";
 import { reliefDegraded, type ReliefScene } from "./relief.js";
@@ -337,10 +337,11 @@ export class CanvasRuntime {
       this.recordDevicePixels(entries);
       if (this.stopped || !this.core) return;
       this.invalidatePolicy();
-      // A non-default origin is a fraction of the layer size; ordinary DOM bakes it
-      // into the CSS matrix, so a resize must rewrite that matrix.
+      // A non-default origin is a fraction of the layer size, and a content `transform-box` moves with the padding; ordinary
+      // DOM bakes both into the CSS matrix, so a resize must rewrite that matrix.
       if (this.core.phase() !== "gpu" && this.core.phase() !== "admitting"
-        && [...this.registry.values()].some(layer => layer.origin && layer.origin !== "top-left")) this.presentation("dom");
+        && [...this.registry.values()].some(layer => layer.origin && layer.origin !== "top-left"
+          || !layer.preserveStyles && contentTransformBox(getComputedStyle(layer.element)))) this.presentation("dom");
       this.reconcile();
       this.checkPolicy();
     }));
@@ -619,7 +620,8 @@ export class CanvasRuntime {
   /**
    * Layer-to-canvas matrix for `transform` (default: the layer's current one),
    * pivoted around the layer's static origin, or its owned or frozen animation's. `placed: false` omits the laid-out
-   * position, giving the CSS `transform` used by ordinary DOM presentation.
+   * position, giving the CSS `transform` used by ordinary DOM presentation. CSS applies that one about the element's
+   * `transform-origin: 0 0`, which is the corner of its `transform-box`, so its pivot is measured from there.
    */
   private matrix(layer: LayerDefinition, transform: Transform = layer.transform, placed = true) {
     // Within a draw, the layer's own placed matrix is measured once (see `drawGeometry`).
@@ -629,7 +631,8 @@ export class CanvasRuntime {
     // An owned layer pivots about its source animation's own transform origin, as CSS does; a frozen one still does.
     const box = { width: layer.element.offsetWidth, height: layer.element.offsetHeight };
     const around = (this.ownership.get(layer.id)?.lease.pivot ?? this.frozenPivots.get(layer.id))?.(box) ?? pivot(layer.origin, box);
-    const value = canonical(transform, placed ? this.origin(layer) : undefined, around);
+    const corner = placed ? undefined : transformBox(layer.element, box);
+    const value = canonical(transform, placed ? this.origin(layer) : undefined, corner ? { x: around.x - corner.x, y: around.y - corner.y } : around);
     snapshot?.matrices.set(layer, { transform, origin: layer.origin, value });
     return value;
   }
