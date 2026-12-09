@@ -7,6 +7,7 @@
 
 **Core stops at 1.43.0 on purpose.** 1.43.1 (and 1.44.0, the newest release) replaces the prefilter of HDR environments,
 which changes how brushed and rough Instrument parts look. See [Why not 1.43.1 or 1.44.0](#why-not-1431-or-1440).
+That step followed a day later: [babylon-lite-1.44-assessment.md](babylon-lite-1.44-assessment.md).
 
 ## Sources
 

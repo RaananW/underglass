@@ -22,8 +22,9 @@ import type { Rgb01 } from "./shade.ts";
 
 /**
  * The tolerances of version 4, per channel in 0–255: exact as version 1; sampled set from the residuals of core's Lite
- * parts against the calibrated reference (2D.10): at the suite's 61 sampled points the median is 1, the 95th percentile 5
- * and the maximum 16 (one tilted metal paddle), at DPR 1 and 2, so 16 holds every measured point.
+ * parts against the calibrated reference (2D.10). Lite 1.33 reached 16 at one point, which set it. With Lite 1.44 and no
+ * environment turn, the suite's 65 sampled points have a median of 1, a 95th percentile of 6 and a maximum of 7, at DPR 1
+ * and 2.
  */
 export const instrumentTolerance = { exact: 3, sampled: 16 } as const;
 /** The device scales every case is rendered at. */
@@ -479,8 +480,8 @@ export function instrumentCases(source: TokenGroup = strataSource): InstrumentCa
       checks: [
         // Seeds where every compared pair differs by 24 levels and the colour changes slowly (found by scanning each crown).
         { kind: "sampled", distinct: ["metal", "polished|chrome", "lacquer", "gold", "gunmetal"], samples: names.flatMap((name, i) =>
-          ({ metal: [[8.5, -3.5], [6.5, -4.5]], polished: [[0.5, -8.5], [-5.5, -5.5]], lacquer: [[0.5, 8.5], [5.5, 5.5]], gold: [[-7.5, -3.5], [0.5, -7.5]],
-            gunmetal: [[10.5, -1.5], [-8.5, 5.5]], chrome: [[4.5, -7.5], [-2.5, -5.5]] } as Record<string, [number, number][]>)[name]!.map(([dx, dy]) =>
+          ({ metal: [[4.5, 12.5], [-5.5, 15.5]], polished: [[2.5, -12.5], [-5.5, 7.5]], lacquer: [[0.5, 8.5], [5.5, 5.5]], gold: [[4.5, 6.5], [0.5, -7.5]],
+            gunmetal: [[10.5, -1.5], [-8.5, 5.5]], chrome: [[9.5, -12.5], [-4.5, 8.5]] } as Record<string, [number, number][]>)[name]!.map(([dx, dy]) =>
             ({ object: name, part: 0, at: [40 + i * 72 + dx, 40 + dy] as [number, number], note: `${name}: the crown, (${dx}, ${dy}) px from its centre` }))) },
         { kind: "presence", feature: "brush", object: "metal", variant: "brushed", share: 0.05, levels: 2, note: "Brushed metal against plain metal (brush 0.9, grain 0.15); provisional" },
       ],
@@ -500,8 +501,8 @@ export function instrumentCases(source: TokenGroup = strataSource): InstrumentCa
     const scene = layer(510, 80, names.map((_, i) => dome(i)), { materials: plainRecipes });
     // Seeds at the dome's top and at about 30° and 50° from it, where 2D.10's placement rule holds (found by scanning).
     const seeds: Record<string, [number, number][]> = {
-      metal: [[0, 0], [9, 5], [-9, -5], [14, 8]], polished: [[0, 0], [9, 5]], lacquer: [[0, 0], [9, 5], [-9, -5], [14, 8], [-14, -8]],
-      gold: [[-9, -5], [-14, -8], [5, -12]], gunmetal: [[0, 0], [9, 5], [-9, -5], [14, 8], [-14, -8]], chrome: [[0, 0], [9, 5]],
+      metal: [[-7, 10], [9, 5], [-9, -5], [13, -15]], polished: [[0, 0], [9, 5]], lacquer: [[0, 0], [9, 5], [-9, -5], [14, 8], [-14, -8]],
+      gold: [[-9, -5], [-9, 8], [5, -12]], gunmetal: [[0, 0], [9, 5], [3, -6], [14, 8], [-14, -8]], chrome: [[0, 0], [9, 5]],
       paint: [[0, 0], [9, 5], [-9, -5], [14, 8], [-14, -8], [17, -10]],
     };
     cases.push({
@@ -831,7 +832,7 @@ export function buildInstrumentConformance(source: TokenGroup = strataSource): I
   return {
     format: "strata-conformance",
     model: "strata-scene/4",
-    status: "Version 4 is a draft. The sampled tolerance (16) was measured against core's instrument material on Lite 1.33 (Canary 158.0.8110.0, one RTX 3080): the suite's sampled points lie within 16 of the calibrated reference shading (rendering model 2D.5, 2D.10): median 1, 95th percentile 5, maximum 16 at one point; changing it is a change of version 4.",
+    status: "Version 4 is a draft. The sampled tolerance (16) was measured against core's instrument material on Lite 1.33. On Lite 1.44 (Canary 161.0.8208.0, one RTX 3080) the suite's sampled points lie within 7 of the calibrated reference shading (rendering model 2D.5, 2D.10): median 1, 95th percentile 6; changing the tolerance is a change of version 4.",
     tolerance: instrumentTolerance,
     scales: [...instrumentScales],
     description: "Strata rendering model, version 4: Instrument. Paint each case's capture (rounded rectangles in order, over transparent) as the layer's content and render the scene, and each variant (the scene with `set`'s dotted paths changed), over its backdrop at device scales 1 and 2. The layer stands at a whole device pixel, its vanishing point at the scene's camera.vanish. At scale s, a sample's pixel is the device pixel floor(at · s), layer-local, and expect[s] is the reference at its centre. Checks: exact (every channel within tolerance.exact), sampled (within tolerance.sampled), contained (at each t, every pixel the parts change lies inside the object's bounds), unchanged (identical pixels in every listed variant), presence (the feature on against off changes at least share of the object's part pixels by at least levels, and nothing outside its bounds or in protected rects), ratio (with the map on, shadowed points at most ratio of their lit value in every channel, lit points within lit levels) and relief (the objects are drawn as their Relief primitives and reported). A renderer conforms to version 4 when it passes this suite, scene-3.json, objects-2.json and relief-1.json.",

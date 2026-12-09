@@ -1,7 +1,7 @@
 {
   "format": "strata-conformance",
   "model": "strata-scene/4",
-  "status": "Version 4 is a draft. The sampled tolerance (16) was measured against core's instrument material on Lite 1.33 (Canary 158.0.8110.0, one RTX 3080): the suite's sampled points lie within 16 of the calibrated reference shading (rendering model 2D.5, 2D.10): median 1, 95th percentile 5, maximum 16 at one point; changing it is a change of version 4.",
+  "status": "Version 4 is a draft. The sampled tolerance (16) was measured against core's instrument material on Lite 1.33. On Lite 1.44 (Canary 161.0.8208.0, one RTX 3080) the suite's sampled points lie within 7 of the calibrated reference shading (rendering model 2D.5, 2D.10): median 1, 95th percentile 6; changing the tolerance is a change of version 4.",
   "tolerance": {
     "exact": 3,
     "sampled": 16
@@ -740,8 +740,8 @@
               ],
               "note": "the cap's crowned top at its centre",
               "expect": {
-                "1": "#8b8c8d",
-                "2": "#8b8c8d"
+                "1": "#e1e4e6",
+                "2": "#e1e3e5"
               }
             },
             {
@@ -753,8 +753,8 @@
               ],
               "note": "the cap's top towards the light",
               "expect": {
-                "1": "#8a8c8d",
-                "2": "#8a8c8d"
+                "1": "#fdffff",
+                "2": "#fcffff"
               }
             },
             {
@@ -792,8 +792,8 @@
               ],
               "note": "the detented knob's cap",
               "expect": {
-                "1": "#898a8c",
-                "2": "#898b8c"
+                "1": "#d8dbdd",
+                "2": "#d7dadc"
               }
             }
           ]
@@ -1231,8 +1231,8 @@
               ],
               "note": "the carriage's top, above its index line",
               "expect": {
-                "1": "#8c8d8e",
-                "2": "#8c8d8e"
+                "1": "#e9ecee",
+                "2": "#e9ecee"
               }
             },
             {
@@ -1244,8 +1244,8 @@
               ],
               "note": "the carriage's top, below its index line",
               "expect": {
-                "1": "#8c8d8f",
-                "2": "#8c8d8f"
+                "1": "#e5e8ea",
+                "2": "#e5e8ea"
               }
             }
           ]
@@ -2094,8 +2094,8 @@
               ],
               "note": "the slide's block, mid-travel",
               "expect": {
-                "1": "#a0a2a3",
-                "2": "#a0a2a3"
+                "1": "#abadaf",
+                "2": "#abadaf"
               }
             },
             {
@@ -2107,8 +2107,8 @@
               ],
               "note": "the rocker paddle's raised facet",
               "expect": {
-                "1": "#9fa1a2",
-                "2": "#9fa1a2"
+                "1": "#a8aaac",
+                "2": "#a8aaac"
               }
             },
             {
@@ -2120,8 +2120,8 @@
               ],
               "note": "the wall paddle's top",
               "expect": {
-                "1": "#abaeaf",
-                "2": "#abaeaf"
+                "1": "#a4a6a8",
+                "2": "#a4a6a8"
               }
             },
             {
@@ -2133,8 +2133,8 @@
               ],
               "note": "the wall plate below the paddle",
               "expect": {
-                "1": "#afb1b3",
-                "2": "#afb1b3"
+                "1": "#9fa2a3",
+                "2": "#9fa2a3"
               }
             }
           ]
@@ -3314,10 +3314,10 @@
           "feature": "emitter light on parts",
           "object": "patch",
           "variant": "emitters-off",
-          "share": 0.09,
+          "share": 0.08,
           "levels": 4,
           "note": "The lamp lights the plate beside it",
-          "measured": 0.193
+          "measured": 0.173
         },
         {
           "kind": "sampled",
@@ -3331,8 +3331,8 @@
               ],
               "note": "the matte plate, lit by the lamp",
               "expect": {
-                "1": "#b9bdc4",
-                "2": "#b9bdc4"
+                "1": "#bcc1c8",
+                "2": "#bcc1c8"
               }
             }
           ]
@@ -3854,8 +3854,8 @@
               ],
               "note": "the plate under the pointer light",
               "expect": {
-                "1": "#959ba4",
-                "2": "#959ba4"
+                "1": "#989ea6",
+                "2": "#989ea6"
               }
             }
           ]
@@ -5363,39 +5363,39 @@
               "object": "metal",
               "part": 0,
               "at": [
-                48.5,
-                36.5
+                44.5,
+                52.5
               ],
-              "note": "metal: the crown, (8.5, -3.5) px from its centre",
+              "note": "metal: the crown, (4.5, 12.5) px from its centre",
               "expect": {
-                "1": "#7f8182",
-                "2": "#7f8182"
+                "1": "#87898a",
+                "2": "#868889"
               }
             },
             {
               "object": "metal",
               "part": 0,
               "at": [
-                46.5,
-                35.5
+                34.5,
+                55.5
               ],
-              "note": "metal: the crown, (6.5, -4.5) px from its centre",
+              "note": "metal: the crown, (-5.5, 15.5) px from its centre",
               "expect": {
-                "1": "#808183",
-                "2": "#808182"
+                "1": "#848688",
+                "2": "#848687"
               }
             },
             {
               "object": "polished",
               "part": 0,
               "at": [
-                112.5,
-                31.5
+                114.5,
+                27.5
               ],
-              "note": "polished: the crown, (0.5, -8.5) px from its centre",
+              "note": "polished: the crown, (2.5, -12.5) px from its centre",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#898a8b",
+                "2": "#888a8b"
               }
             },
             {
@@ -5403,12 +5403,12 @@
               "part": 0,
               "at": [
                 106.5,
-                34.5
+                47.5
               ],
-              "note": "polished: the crown, (-5.5, -5.5) px from its centre",
+              "note": "polished: the crown, (-5.5, 7.5) px from its centre",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#676869",
+                "2": "#676869"
               }
             },
             {
@@ -5433,7 +5433,7 @@
               ],
               "note": "lacquer: the crown, (5.5, 5.5) px from its centre",
               "expect": {
-                "1": "#232325",
+                "1": "#232425",
                 "2": "#232325"
               }
             },
@@ -5441,13 +5441,13 @@
               "object": "gold",
               "part": 0,
               "at": [
-                248.5,
-                36.5
+                260.5,
+                46.5
               ],
-              "note": "gold: the crown, (-7.5, -3.5) px from its centre",
+              "note": "gold: the crown, (4.5, 6.5) px from its centre",
               "expect": {
-                "1": "#574a2f",
-                "2": "#574a2f"
+                "1": "#7f6c45",
+                "2": "#7e6b45"
               }
             },
             {
@@ -5459,8 +5459,8 @@
               ],
               "note": "gold: the crown, (0.5, -7.5) px from its centre",
               "expect": {
-                "1": "#4f432b",
-                "2": "#4f432b"
+                "1": "#ffffc9",
+                "2": "#ffffc9"
               }
             },
             {
@@ -5468,12 +5468,12 @@
               "part": 0,
               "at": [
                 338.5,
-                38.5
+                37.5
               ],
               "note": "gunmetal: the crown, (10.5, -1.5) px from its centre",
               "expect": {
-                "1": "#3e4145",
-                "2": "#3e4146"
+                "1": "#62666e",
+                "2": "#61656d"
               }
             },
             {
@@ -5481,38 +5481,38 @@
               "part": 0,
               "at": [
                 319.5,
-                45.5
+                47.5
               ],
               "note": "gunmetal: the crown, (-8.5, 5.5) px from its centre",
               "expect": {
-                "1": "#484b50",
-                "2": "#484b51"
+                "1": "#4d5056",
+                "2": "#4c4f55"
               }
             },
             {
               "object": "chrome",
               "part": 0,
               "at": [
-                404.5,
-                32.5
+                409.5,
+                27.5
               ],
-              "note": "chrome: the crown, (4.5, -7.5) px from its centre",
+              "note": "chrome: the crown, (9.5, -12.5) px from its centre",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#898b8c",
+                "2": "#898a8c"
               }
             },
             {
               "object": "chrome",
               "part": 0,
               "at": [
-                397.5,
-                34.5
+                395.5,
+                48.5
               ],
-              "note": "chrome: the crown, (-2.5, -5.5) px from its centre",
+              "note": "chrome: the crown, (-4.5, 8.5) px from its centre",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#666768",
+                "2": "#656668"
               }
             }
           ]
@@ -6800,52 +6800,52 @@
               "object": "metal-dome",
               "part": 0,
               "at": [
-                39.5,
-                36.5
+                33.5,
+                50.5
               ],
-              "note": "metal: the dome (0, 0) px from its top",
+              "note": "metal: the dome (-7, 10) px from its top",
               "expect": {
-                "1": "#7f8182",
-                "2": "#808182"
+                "1": "#6b6c6d",
+                "2": "#6a6c6d"
               }
             },
             {
               "object": "metal-dome",
               "part": 0,
               "at": [
-                50.5,
-                44.5
+                51.5,
+                48.5
               ],
               "note": "metal: the dome (9, 5) px from its top",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#474949",
+                "2": "#464748"
               }
             },
             {
               "object": "metal-dome",
               "part": 0,
               "at": [
-                34.5,
-                37.5
+                31.5,
+                35.5
               ],
               "note": "metal: the dome (-9, -5) px from its top",
               "expect": {
-                "1": "#8a8c8d",
-                "2": "#8a8c8d"
+                "1": "#ffffff",
+                "2": "#ffffff"
               }
             },
             {
               "object": "metal-dome",
               "part": 0,
               "at": [
-                54.5,
-                44.5
+                53.5,
+                25.5
               ],
-              "note": "metal: the dome (14, 8) px from its top",
+              "note": "metal: the dome (13, -15) px from its top",
               "expect": {
-                "1": "#ffffff",
-                "2": "#ffffff"
+                "1": "#868889",
+                "2": "#868889"
               }
             },
             {
@@ -6936,7 +6936,20 @@
               "note": "lacquer: the dome (-14, -8) px from its top",
               "expect": {
                 "1": "#575859",
-                "2": "#575759"
+                "2": "#575859"
+              }
+            },
+            {
+              "object": "gold-dome",
+              "part": 0,
+              "at": [
+                246.5,
+                32.5
+              ],
+              "note": "gold: the dome (-9, -5) px from its top",
+              "expect": {
+                "1": "#ffffff",
+                "2": "#ffffff"
               }
             },
             {
@@ -6944,38 +6957,25 @@
               "part": 0,
               "at": [
                 247.5,
-                36.5
+                48.5
               ],
-              "note": "gold: the dome (-9, -5) px from its top",
+              "note": "gold: the dome (-9, 8) px from its top",
               "expect": {
-                "1": "#594c31",
-                "2": "#594b30"
+                "1": "#665738",
+                "2": "#665637"
               }
             },
             {
               "object": "gold-dome",
               "part": 0,
               "at": [
-                240.5,
-                35.5
-              ],
-              "note": "gold: the dome (-14, -8) px from its top",
-              "expect": {
-                "1": "#55482e",
-                "2": "#55482e"
-              }
-            },
-            {
-              "object": "gold-dome",
-              "part": 0,
-              "at": [
-                263.5,
-                29.5
+                264.5,
+                27.5
               ],
               "note": "gold: the dome (5, -12) px from its top",
               "expect": {
-                "1": "#bca168",
-                "2": "#bca168"
+                "1": "#867249",
+                "2": "#857149"
               }
             },
             {
@@ -6983,12 +6983,12 @@
               "part": 0,
               "at": [
                 328.5,
-                38.5
+                44.5
               ],
               "note": "gunmetal: the dome (0, 0) px from its top",
               "expect": {
-                "1": "#3f4247",
-                "2": "#404247"
+                "1": "#37393d",
+                "2": "#36383c"
               }
             },
             {
@@ -6996,51 +6996,51 @@
               "part": 0,
               "at": [
                 337.5,
-                44.5
+                45.5
               ],
               "note": "gunmetal: the dome (9, 5) px from its top",
               "expect": {
-                "1": "#646870",
-                "2": "#646870"
+                "1": "#2a2c2f",
+                "2": "#292a2e"
               }
             },
             {
               "object": "gunmetal-dome",
               "part": 0,
               "at": [
-                320.5,
-                37.5
+                331.5,
+                34.5
               ],
-              "note": "gunmetal: the dome (-9, -5) px from its top",
+              "note": "gunmetal: the dome (3, -6) px from its top",
               "expect": {
-                "1": "#45484d",
-                "2": "#45474c"
+                "1": "#6a6e76",
+                "2": "#696d75"
               }
             },
             {
               "object": "gunmetal-dome",
               "part": 0,
               "at": [
-                342.5,
-                44.5
+                341.5,
+                47.5
               ],
               "note": "gunmetal: the dome (14, 8) px from its top",
               "expect": {
-                "1": "#676b73",
-                "2": "#676b73"
+                "1": "#232427",
+                "2": "#222326"
               }
             },
             {
               "object": "gunmetal-dome",
               "part": 0,
               "at": [
-                310.5,
-                35.5
+                317.5,
+                29.5
               ],
               "note": "gunmetal: the dome (-14, -8) px from its top",
               "expect": {
-                "1": "#404247",
-                "2": "#404247"
+                "1": "#ffffff",
+                "2": "#ffffff"
               }
             },
             {
@@ -7078,8 +7078,8 @@
               ],
               "note": "paint: the dome (0, 0) px from its top",
               "expect": {
-                "1": "#8d949e",
-                "2": "#8c939d"
+                "1": "#8e959f",
+                "2": "#8d949e"
               }
             },
             {
@@ -7091,8 +7091,8 @@
               ],
               "note": "paint: the dome (9, 5) px from its top",
               "expect": {
-                "1": "#787e86",
-                "2": "#777d85"
+                "1": "#737981",
+                "2": "#727880"
               }
             },
             {
@@ -7104,21 +7104,21 @@
               ],
               "note": "paint: the dome (-9, -5) px from its top",
               "expect": {
-                "1": "#a0a7b2",
-                "2": "#9fa7b1"
+                "1": "#aab1bb",
+                "2": "#a9b0ba"
               }
             },
             {
               "object": "paint-dome",
               "part": 0,
               "at": [
-                485.5,
+                483.5,
                 44.5
               ],
               "note": "paint: the dome (14, 8) px from its top",
               "expect": {
-                "1": "#737880",
-                "2": "#72777f"
+                "1": "#727880",
+                "2": "#70767f"
               }
             },
             {
@@ -7130,8 +7130,8 @@
               ],
               "note": "paint: the dome (-14, -8) px from its top",
               "expect": {
-                "1": "#aab2bc",
-                "2": "#a9b1bc"
+                "1": "#b7bec8",
+                "2": "#b7bec8"
               }
             },
             {
@@ -7143,8 +7143,8 @@
               ],
               "note": "paint: the dome (17, -10) px from its top",
               "expect": {
-                "1": "#7e858e",
-                "2": "#7d848d"
+                "1": "#7f868e",
+                "2": "#7e858d"
               }
             }
           ]
@@ -7713,12 +7713,12 @@
               "shadowed": true,
               "expect": {
                 "1": {
-                  "on": "#676c75",
-                  "off": "#767c86"
+                  "on": "#6f747d",
+                  "off": "#7d838c"
                 },
                 "2": {
-                  "on": "#676c75",
-                  "off": "#767c86"
+                  "on": "#6f747d",
+                  "off": "#7d838c"
                 }
               }
             },
@@ -7733,12 +7733,12 @@
               "shadowed": false,
               "expect": {
                 "1": {
-                  "on": "#767c86",
-                  "off": "#767c86"
+                  "on": "#7e848d",
+                  "off": "#7e848d"
                 },
                 "2": {
-                  "on": "#767c86",
-                  "off": "#767c86"
+                  "on": "#7e848d",
+                  "off": "#7e848d"
                 }
               }
             }
@@ -9627,8 +9627,8 @@
               ],
               "note": "the cap's top",
               "expect": {
-                "1": "#8a8c8d",
-                "2": "#8a8c8d"
+                "1": "#eaecee",
+                "2": "#e9ecee"
               }
             },
             {
@@ -9653,8 +9653,8 @@
               ],
               "note": "the gunmetal plate",
               "expect": {
-                "1": "#414348",
-                "2": "#414348"
+                "1": "#676b73",
+                "2": "#676b73"
               }
             },
             {
@@ -9666,8 +9666,8 @@
               ],
               "note": "the paddle",
               "expect": {
-                "1": "#e2e5e6",
-                "2": "#e2e5e6"
+                "1": "#8c8e8f",
+                "2": "#8c8e8f"
               }
             }
           ]
@@ -10282,8 +10282,8 @@
               ],
               "note": "the cap's top",
               "expect": {
-                "1": "#a9acad",
-                "2": "#a9abad"
+                "1": "#bfc2c4",
+                "2": "#bfc1c3"
               }
             },
             {
@@ -10295,8 +10295,8 @@
               ],
               "note": "the cap's top towards the light",
               "expect": {
-                "1": "#a6a8aa",
-                "2": "#a6a8aa"
+                "1": "#adafb1",
+                "2": "#adafb1"
               }
             },
             {
@@ -10321,8 +10321,8 @@
               ],
               "note": "the fader's carriage top, above its index line",
               "expect": {
-                "1": "#a6a8aa",
-                "2": "#a6a8aa"
+                "1": "#b8babc",
+                "2": "#b8babc"
               }
             }
           ]

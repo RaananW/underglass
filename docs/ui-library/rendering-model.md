@@ -785,7 +785,7 @@ shadows whatever lies beneath the layer. Conformance renders over the backdrop.
 | `brush`, `grain`, `sheen`, `iridescence`, `subsurface` | As in the design language | Presence only (2D.10) |
 
 **The reference shading of a part.** Unlike the face (2.1), parts are shaded in linear light, as PBR engines do, and
-encoded at the end. The shading is the split-sum approximation as Babylon Lite 1.33 computes it, so that the model
+encoded at the end. The shading is the split-sum approximation as Babylon Lite 1.44 computes it, so that the model
 describes what Underglass draws (the [change log](#change-log) records each convention and where Lite's source fixes
 it). With `lin` the sRGB decoding, `X` the point, `n` its interpolated normal turned towards the viewer, `C = (V.x, V.y,
 D)` the camera, `v = normalize(C − X)`, `h = normalize(v + L)` and `r = reflect(−v, n)`:
@@ -813,17 +813,11 @@ encodePart(c) = x + 0.2 · (x² · (3 − 2x) − x),   x = clamp((0.8 · c)^(1/
   (n · h_i)` and `m = (1 − v · h_i)⁵`, `A = Σ (1 − m) · G / 1024` and `B = Σ m · G / 1024`.
 - **The specular environment** `Lspec(r, α)` reads the prefiltered studio at lod `clamp(0.8 · log2(256 · α), 0, 8)`,
   linear between the mips about it. Mip 0 is `studio(r)`. Mip `k ≥ 1` is the prefilter at alpha `q_k = 2^(k / 0.8) /
-  256`: `Σ studio(T(ω_i)) · (r · ω_i) / Σ (r · ω_i)` over the reflections `ω_i` of `r` about the 1,024 half vectors at
-  `q_k` (with `n = v = r`), `T` as below.
+  256`: `Σ studio(ω_i) · (r · ω_i) / Σ (r · ω_i)` over the reflections `ω_i` of `r` about the 1,024 half vectors at
+  `q_k` (with `n = v = r`). Every mip sees the studio where it is.
 - **The irradiance** `E(n)` is the studio projected on the nine real spherical harmonics over a 512 × 256
   equirectangular grid, convolved with the clamped cosine and divided by π (Babylon's polynomial and its pre-scaled
   harmonics): average radiance, so a uniform studio of 1 gives 1.
-- **Lite's environment orientation, `T`:** Lite 1.33 computes mips 1 and up of its specular cube at the directions its
-  prefilter shader's face table gives each texel, a 180° turn from the direction WebGPU samples that texel at, so rough
-  reflections see `studio(T(ω))`: the 180° turn about the horizontal axis `((cos θ − sin θ), 0, −(sin θ + cos θ)) / √2`
-  (layer axes, `θ = studioRotation(light)`), which turns the screen's up to its down. Mirrors (mip 0) and the
-  irradiance see the studio where it is. This is an engine defect, followed until it is fixed upstream; the model then
-  drops `T` in a new version.
 - **Coat** (Lite's clear coat): the base's `F0` is remapped under the coat (`s = √F0`, `a = 1 − ior`, `b = 1 + ior`,
   `F0 ← mix(F0, ((a + b · s) / (b + a · s))², coat)`); with `F꜀(c) = F0꜀ + (1 − F0꜀)(1 − c)⁵`, `F0꜀ = ((1 − ior) / (1 +
   ior))²` and `α꜀ = coat.roughness² + 0.0005`, the key's lobe becomes `lobe · (1 − coat · F꜀(v · h)) + coat · F꜀(v · h)
@@ -1017,14 +1011,17 @@ checks parts at named points within a tolerance, and checks the layers it does n
     where the reference colour changes by at most 4 levels per px; on parts whose materials use only `base`, `coat`,
     `reflectance` and `emissive`, with `page` off. A case places each material's points where the materials it compares
     differ by at least 24 levels in some channel, so a wrong material fails.
-  - **Why 16, measured:** with 2D.5 calibrated to Lite, core's parts (Canary 158.0.8110.0, one RTX 3080, DPR 1 and
-    2) lie within these residuals of the reference at the suite's 61 sampled points: median 1, 95th percentile 5,
-    maximum 16. Over every unshadowed part pixel 2 px clear of an edge in six of the cases (3,577 pixels, every third
-    pixel), the median is 2, the 95th percentile 11 and the 99th 16; per material the median is 0 to 3, and the 95th
-    percentile 1 to 15, except polished mirrors (36), whose reflections of the strip's sharp edges move tens of levels
-    per pixel, where the placement rule keeps points away. 16 holds every measured point; the one point at 16 (a tilted
-    brushed-metal paddle on the dark theme) is the one to explain before the tolerance is tightened. A point Lite misses
-    moves or changes material; changing the tolerance is a change of version 4, recorded in the change log.
+  - **Today's residuals:** on Lite 1.44 (Canary 161.0.8208.0, one RTX 3080, DPR 1 and 2) core's parts lie within these
+    residuals of the reference at the suite's 65 sampled points: median 1, 95th percentile 6, maximum 7.
+  - **Why 16:** it was measured on Lite 1.33 (Canary 158.0.8110.0, the same GPU), with the environment turn the model
+    then had, at 61 points: median 1, 95th percentile 5, maximum 16. Over every unshadowed part pixel 2 px clear of an
+    edge in six of the cases (3,577 pixels, every third pixel), the median was 2, the 95th percentile 11 and the 99th 16;
+    per material the median was 0 to 3, and the 95th percentile 1 to 15, except polished mirrors (36), whose reflections
+    of the strip's sharp edges move tens of levels per pixel, where the placement rule keeps points away. The one point
+    at 16, a tilted brushed-metal paddle on the dark theme, is now within 7. The tolerance stays 16 until other GPUs are
+    measured.
+  - A point Lite misses moves or changes material; changing the tolerance is a change of version 4, recorded in the
+    change log.
 - **Presence.** For `brush`, `grain`, `sheen`, `iridescence`, `subsurface`, `dispersion`, page reflections, a lens's
   reflection, emitter light on parts and the shadow map, a case renders the feature on and off. At least the case's
   share of the part's pixels changes by at least its number of levels, and nothing changes outside the object's
@@ -1066,7 +1063,7 @@ too (`instrumentSettings` only there); the generators of the conformance suites 
 | `emitterTerm(emitter, point, normal)`, `partCaster(part, profile, t)`, `partShadow(scene, x, y)`, `faceFactor(scene, captured, x, y)` | Emitters, part shadows on the face and the guarded face factor `Φ` (2D.4, 2D.7) |
 | `studioRadiance(direction, studio, light)`, `studioHdr(studio, light, width)`, `studioRotation(light)` | The studio (2D.5), and the same function as an equirectangular Radiance image (core's canonical frame) with the rotation that brings it to the key light |
 | `shadePart(scene, part, point, normal)`, `partTerms(…)`, `encodePart(c)` | The reference shading of a part (2D.5), its linear terms and its output transform |
-| `specularEnvironment(r, α, studio, light)`, `studioIrradiance(n, studio, light)`, `reflectanceTable(nv, roughness)`, `environmentTurn(ω, light)` | The split-sum terms of 2D.5: `Lspec`, `E`, `[A, B]` and Lite's orientation `T` |
+| `specularEnvironment(r, α, studio, light)`, `studioIrradiance(n, studio, light)`, `reflectanceTable(nv, roughness)` | The split-sum terms of 2D.5: `Lspec`, `E` and `[A, B]`. `environmentTurn(ω, light)`, the turn of Lite up to 1.43.0, is deprecated and unused ([change log](#change-log)) |
 | `partHit(scene, x, y)`, `mapShadowed(scene, point)` | The part the camera sees at a screen point (its interpolated normal), and whether the shadow map shadows a part point (2D.7) |
 | `glassSample(scene, captured, hit, x, y, scale)`, `captureTexture(captured, scale)` | Glass (2D.6), reading the capture as texels at a device scale |
 | `shadeFace(scene, captured, x, y)`, `capColour(…)`, `instrumentFaceScene(scene)` | Steps 1, 2 and 6 of 2D.8: the face with `Φ` (stepped-down objects in its list) and captured caps |
@@ -1237,6 +1234,19 @@ version 4 is geometric and sampled (2D):
   renderer states which versions it conforms to.
 
 ## Change log
+
+- 2026-12-09: version 4, draft: **rough reflections see the studio the right way up** (2D.5). Babylon Lite 1.43.1 fixed the
+  orientation of its prefiltered mips, and core now uses 1.44.0, so the model drops the turn `T` it followed since the
+  calibration of 2026-10-18 ([L1](../upstream/babylon-lite.md#l1-prefiltered-environment-mips-are-rotated-180-against-mip-0)).
+  - **What changes:** the expected colours of rough and brushed parts. The centre of the `knob` case's
+    metal cap is now #e1e4e6 instead of #8b8c8d. Mirrors (polished, chrome), glass, the face and every geometric
+    guarantee are unchanged.
+  - **The suite:** the same 14 cases and 65 sampled points in `instrument-4.json`. In `presets` and `preset-domes` some
+    points moved, because the old places now change too quickly or no longer tell two materials apart (2D.10).
+  - **Results** (Canary 161.0.8208.0, RTX 3080, DPR 1 and 2): every check passes; the sampled points have a median
+    deviation of 1, a 95th percentile of 6 and a maximum of 7. The tolerance stays 16. Against Lite 1.43.0 the new suite
+    fails at 25 (DPR 1) and 26 (DPR 2) of the 65 points, so it tells the two orientations apart.
+  - `environmentTurn` stays exported from `@underglass/ui/reference`, deprecated. The model does not use it.
 
 - 2026-10-18: version 4, draft: **glass drawn by core** (2D.6; core work item 4). Nothing in the model's glass changes: core's
   shader traces 2D.6 as written, and at DPR 1 and 2 the suite's `glass` case passes (4 exact points at 0, the lens's 4

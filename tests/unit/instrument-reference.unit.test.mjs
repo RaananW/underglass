@@ -338,9 +338,14 @@ test("the reference shading follows Lite's conventions: no π on the key light, 
   assert.equal(encodePart(1.25), 1);
   const x = 0.16 ** (1 / 2.2);
   assert.ok(Math.abs(encodePart(0.2) - (x + 0.2 * (x * x * (3 - 2 * x) - x))) < 1e-12);
-  // The environment turn of Lite's rough mips and irradiance: an involution that turns the screen's up to its down.
-  const light = { azimuth: 323, elevation: 41 }, up = environmentTurn([0, -1, 0], light);
-  assert.ok(Math.abs(up[1] - 1) < 1e-12, "up is seen as down");
+  // Rough reflections see the studio the same way up as mirrors do: the ceiling above, the floor below.
+  const light = { azimuth: 323, elevation: 41 }, sky = { key: 0, fill: 0, front: 0, strip: 0, floor: 0, ceiling: 1 };
+  for (const alpha of [0.0005, 0.02, 0.1, 0.3]) {
+    const above = specularEnvironment([0, -1, 0], alpha, sky, light), below = specularEnvironment([0, 1, 0], alpha, sky, light);
+    above.forEach((c, i) => assert.ok(c > 0.8 && below[i] < 0.1, `alpha ${alpha}: ${c} above, ${below[i]} below`));
+  }
+  // The deprecated turn of Lite up to 1.43.0 stays exported: an involution that turns the screen's up to its down.
+  assert.ok(Math.abs(environmentTurn([0, -1, 0], light)[1] - 1) < 1e-12, "up is turned to down");
   for (const w of [[0.3, -0.4, 0.866], [1, 0, 0], lightVector(135, 30)]) environmentTurn(environmentTurn(w, light), light).forEach((c, i) => assert.ok(Math.abs(c - w[i]) < 1e-12));
   // A mirror reads the studio itself (mip 0); a uniform studio's irradiance is its radiance.
   const r = [0.2, -0.3, 0.93], length = Math.hypot(...r), unit = r.map(c => c / length);
