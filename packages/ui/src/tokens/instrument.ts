@@ -499,6 +499,8 @@ export const STUDIO_DEFAULTS: StudioTokens = { key: 12, keyRadius: 0.24, fill: 1
  * triangles of one group share interpolated normals, and a change of group is a crease or facet edge (2D.10).
  */
 export interface PartMesh { positions: Float64Array; normals: Float64Array; uvs: Float64Array; indices: Uint32Array; groups: Uint16Array }
+/** Bounded LRU capacity for `profileMesh`: holds multiple dense scenes while preventing unbounded growth from animated dimensions. */
+export const PROFILE_MESH_CACHE_LIMIT = 256;
 const meshes = new Map<string, PartMesh>();
 const unit = (x: number, y: number, z: number): Vec3 => { const length = Math.hypot(x, y, z) || 1; return [x / length, y / length, z / length]; };
 
@@ -522,7 +524,11 @@ export function profileHeight(shape: InstrumentProfile): number {
 export function profileMesh(shape: InstrumentProfile): PartMesh {
   const key = JSON.stringify(shape);
   const cached = meshes.get(key);
-  if (cached) return cached;
+  if (cached) {
+    meshes.delete(key);
+    meshes.set(key, cached);
+    return cached;
+  }
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = [], groups: number[] = [];
   const vertex = (p: Vec3, n: Vec3, uv: Vec2) => { positions.push(...p); normals.push(...n); uvs.push(...uv); return positions.length / 3 - 1; };
   const triangle = (a: number, b: number, c: number, group: number) => {
@@ -600,6 +606,10 @@ export function profileMesh(shape: InstrumentProfile): PartMesh {
     }
   }
   const result = { positions: new Float64Array(positions), normals: new Float64Array(normals), uvs: new Float64Array(uvs), indices: new Uint32Array(indices), groups: new Uint16Array(groups) };
+  if (meshes.size >= PROFILE_MESH_CACHE_LIMIT) {
+    const oldest = meshes.keys().next().value;
+    if (oldest !== undefined) meshes.delete(oldest);
+  }
   meshes.set(key, result);
   return result;
 }

@@ -24,9 +24,10 @@ export const StrataProvider = defineComponent({
   },
   setup(props, { slots }) {
     const built = computed(() => (props.theme === undefined ? undefined : isTheme(props.theme) ? props.theme : createStrataTheme(props.theme)));
+    const css = computed(() => built.value?.css());
     return () => {
       if (built.value) report(built.value.issues, props.report, "theme");
-      return h(Fragment, [built.value && h("style", { "data-strata-theme-sheet": "" }, built.value.css()), slots.default?.()]);
+      return h(Fragment, [built.value && h("style", { "data-strata-theme-sheet": "" }, css.value), slots.default?.()]);
     };
   },
 });
@@ -50,11 +51,18 @@ export const StrataScope = defineComponent({
     report: { type: String as PropType<ReportMode>, default: "error" },
   },
   setup(props, { slots }) {
-    return () => {
+    const resolved = computed(() => {
       const { depth, theme, density, size, level, material, colour, tokens, feedback } = props;
-      const resolved = resolveStrataScope({ depth, theme, density, size, level, material, colour, tokens, feedback }, props.base);
-      report(resolved.issues, props.report, "scope");
-      return h("div", { ...Object.fromEntries(resolved.attributes), style: Object.fromEntries(resolved.properties) }, slots.default?.());
+      const result = resolveStrataScope({ depth, theme, density, size, level, material, colour, tokens, feedback }, props.base);
+      return {
+        issues: result.issues,
+        properties: Object.fromEntries(result.properties),
+        attributes: Object.fromEntries(result.attributes),
+      };
+    });
+    return () => {
+      report(resolved.value.issues, props.report, "scope");
+      return h("div", { ...resolved.value.attributes, style: resolved.value.properties }, slots.default?.());
     };
   },
 });

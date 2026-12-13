@@ -27,7 +27,7 @@ import type { StrataSwitchForm } from "../shared/switch-forms.ts";
 import { bezelCaster, displayHeight, displayMaterials, displayObject } from "./instrument-display.ts";
 import { tabPosition, tabState } from "./tabs-forms.ts";
 import { createKeyRegistry, INSTRUMENT_KEY_BODY_MATERIALS, INSTRUMENT_PUSH_MATERIALS, type StrataGpuDiagnostics } from "./instrument-keys.ts";
-import { hex, radiiOf, radiusOf, reader, rectWithin, reducedMotion } from "./read.ts";
+import { createRectCache, hex, radiiOf, radiusOf, reader, reducedMotion, type RectCache } from "./read.ts";
 import type { FoundDisplays, FoundPushes, FoundTabs, LampInfo, MeterInfo, PlateInfo, StrataInstrumentScene, StrataSceneOptions } from "./scene-model.ts";
 
 /**
@@ -55,6 +55,7 @@ export interface InstrumentContext {
   instrumentIndicators: Set<HTMLElement>;
   states: (element: Element) => { hover: boolean; pressed: boolean; focus: boolean; disabled: boolean };
   materialFor: (element: Element, face: SceneFace) => string; tokens: ReturnType<typeof reader>; reach: number;
+  rects?: RectCache;
 }
 
 /**
@@ -83,8 +84,10 @@ export function instrumentScene(panel: HTMLElement, options: StrataSceneOptions,
   const springOf = (name: string, fallback: { stiffness: number; damping: number }) =>
     ({ stiffness: tokens.number(`spring.${name}.stiffness`, fallback.stiffness), damping: tokens.number(`spring.${name}.damping`, fallback.damping) });
   const use = (name: string) => { materials[name] ??= character?.[name] ?? premiumMaterials[name] ?? faderMaterials[name as keyof typeof faderMaterials] ?? switchMaterials[name as keyof typeof switchMaterials] ?? meterMaterials[name as keyof typeof meterMaterials] ?? plateMaterials[name as keyof typeof plateMaterials]; return name; };
+  const rects = context.rects ?? createRectCache();
+  const rectWithin = rects.within;
   const scale = depthScale(tokens.number("depth", 0.5)), raised = tokens.number("elevation.raised", 3);
-  const outer = panel.getBoundingClientRect(), stageBox = (options.stage ?? panel.parentElement ?? panel).getBoundingClientRect();
+  const outer = rects.rect(panel), stageBox = rects.rect(options.stage ?? panel.parentElement ?? panel);
   const zoom = outer.width / Math.max(panel.offsetWidth, 1) || 1;
   const stage = { width: stageBox.width / zoom, height: stageBox.height / zoom };
   const objects: InstrumentObject[] = [];
@@ -357,9 +360,12 @@ export function instrumentScene(panel: HTMLElement, options: StrataSceneOptions,
     if (!materials[name] && Object.keys(materials).length >= INSTRUMENT_PUSH_MATERIALS) { keyCaps.keyAtRelief(root); entries.push({ face: "raised", rect: box, radius: radiusOf(root, box[2]), height: raised, material: context.materialFor(cap, "raised"), state }); continue; }
     const layers = settings.materials[context.materialFor(cap, "raised")];
     materials[name] ??= { base: { colour, roughness: layers?.base?.roughness ?? 0.45, metallic: layers?.base?.metallic ?? 0 }, coat: { ...layers?.coat } };
-    const pushInput = { id: idOf(input?.id ? input : root, "push"), form: info.form, box, ...(bezel ? { bezel: rectWithin(bezel, panel) } : {}), ...(ring && info.ring !== undefined ? { ring: rectWithin(ring, panel) } : {}), cap: rectWithin(cap, panel),
+    const bezelBox = bezel ? rectWithin(bezel, panel) : undefined;
+    const ringBox = ring && info.ring !== undefined ? rectWithin(ring, panel) : undefined;
+    const capBox = rectWithin(cap, panel);
+    const pushInput = { id: idOf(input?.id ? input : root, "push"), form: info.form, box, ...(bezelBox ? { bezel: bezelBox } : {}), ...(ringBox ? { ring: ringBox } : {}), cap: capBox,
       ...(led && info.led !== undefined ? { led: rectWithin(led, panel) } : {}),
-      ...(info.latch ? { radii: { box: radiusOf(root, box[2]), cap: radiusOf(cap, rectWithin(cap, panel)[2]), ...(bezel ? { bezel: radiusOf(bezel, rectWithin(bezel, panel)[2]) } : {}), ...(ring ? { ring: radiusOf(ring, rectWithin(ring, panel)[2]) } : {}) } } : {}),
+      ...(info.latch ? { radii: { box: radiusOf(root, box[2]), cap: radiusOf(cap, capBox[2]), ...(bezel && bezelBox ? { bezel: radiusOf(bezel, bezelBox[2]) } : {}), ...(ring && ringBox ? { ring: radiusOf(ring, ringBox[2]) } : {}) } } : {}),
       scale, role: info.role, emitters: { ...(info.ring !== undefined ? { ring: info.ring } : {}), ...(info.led !== undefined ? { led: info.led } : {}) }, t, material: name, opaque,
       state: { hover: state.hover, pressed: state.pressed, disabled: state.disabled }, light, relief: { height: raised, material: use("keyCap") } };
     objects.push(pushObject(pushInput, profile) as unknown as InstrumentObject);

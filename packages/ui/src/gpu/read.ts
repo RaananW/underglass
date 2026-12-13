@@ -26,6 +26,41 @@ export function reader(element: Element) {
   return { raw, number, colour: (role: string) => hex(raw(`colour.${role}`)) };
 }
 
+/** Per-pass `getBoundingClientRect()` cache so one sync or scene extraction measures each element at most once. */
+export interface RectCache {
+  rect(element: Element): DOMRect;
+  within(element: Element, panel: HTMLElement): [number, number, number, number];
+}
+
+/** Creates a fresh per-pass rect cache, optionally seeded with already-measured boxes. */
+export function createRectCache(initial?: Iterable<readonly [Element, DOMRect]>): RectCache {
+  const rects = new Map<Element, DOMRect>(initial);
+  const scales = new Map<HTMLElement, number>();
+  const rect = (element: Element): DOMRect => {
+    let box = rects.get(element);
+    if (!box) {
+      box = element.getBoundingClientRect();
+      rects.set(element, box);
+    }
+    return box;
+  };
+  const scaleOf = (panel: HTMLElement, outer: DOMRect): number => {
+    let scale = scales.get(panel);
+    if (scale === undefined) {
+      scale = outer.width / Math.max(panel.offsetWidth, 1) || 1;
+      scales.set(panel, scale);
+    }
+    return scale;
+  };
+  const within = (element: Element, panel: HTMLElement): [number, number, number, number] => {
+    const outer = rect(panel);
+    const inner = rect(element);
+    const scale = scaleOf(panel, outer);
+    return [(inner.left - outer.left) / scale, (inner.top - outer.top) / scale, inner.width / scale, inner.height / scale];
+  };
+  return { rect, within };
+}
+
 /** The element's border box relative to the panel's, in the panel's CSS px (transforms inside the panel included). */
 export function rectWithin(element: Element, panel: HTMLElement): [number, number, number, number] {
   const outer = panel.getBoundingClientRect(), inner = element.getBoundingClientRect();

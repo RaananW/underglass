@@ -30,10 +30,11 @@ const isTheme = (value: StrataTheme | StrataThemeInput): value is StrataTheme =>
  */
 export function StrataProvider({ theme, report: mode = "error", children }: StrataProviderProps) {
   const built = useMemo(() => (theme === undefined ? undefined : isTheme(theme) ? theme : createStrataTheme(theme)), [theme]);
+  const css = useMemo(() => built?.css(), [built]);
   if (built) report(built.issues, mode, "theme");
   return (
     <>
-      {built && <style data-strata-theme-sheet="">{built.css()}</style>}
+      {built && <style data-strata-theme-sheet="">{css}</style>}
       {children}
     </>
   );
@@ -53,8 +54,15 @@ export interface StrataScopeProps extends ScopeOverrides, Omit<HTMLAttributes<HT
 export const StrataScope = forwardRef<HTMLDivElement, StrataScopeProps>(function StrataScope(
   { depth, theme, density, size, level, material, colour, tokens, feedback, base, report: mode = "error", style, children, ...rest }, ref,
 ) {
-  const resolved = resolveStrataScope({ depth, theme, density, size, level, material, colour, tokens, feedback }, base);
+  const resolved = useMemo(() => {
+    const result = resolveStrataScope({ depth, theme, density, size, level, material, colour, tokens, feedback }, base);
+    return {
+      issues: result.issues,
+      properties: Object.fromEntries(result.properties) as CSSProperties,
+      attributes: Object.fromEntries(result.attributes),
+    };
+  }, [depth, theme, density, size, level, material, colour, tokens, feedback, base]);
   report(resolved.issues, mode, "scope");
-  const properties = Object.fromEntries(resolved.properties) as CSSProperties;
-  return <div ref={ref} {...Object.fromEntries(resolved.attributes)} {...rest} style={{ ...properties, ...style }}>{children}</div>;
+  const mergedStyle = useMemo(() => (style ? { ...resolved.properties, ...style } : resolved.properties), [resolved.properties, style]);
+  return <div ref={ref} {...resolved.attributes} {...rest} style={mergedStyle}>{children}</div>;
 });

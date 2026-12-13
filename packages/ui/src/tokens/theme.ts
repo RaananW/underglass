@@ -141,10 +141,11 @@ export function createStrataTheme(input: StrataThemeInput = {}, options: CreateT
 
   issues.push(...validateTokens(source));
   if (options.strict && issues.length) throw new StrataThemeError(issues);
+  let cachedCss: string | undefined;
   return {
     source,
     issues,
-    css: () => tokensToCss(source, { layer: "strata.theme" }),
+    css: () => (cachedCss ??= tokensToCss(source, { layer: "strata.theme" })),
     toJSON: () => structuredClone(source),
     ...(character ? { character } : {}),
   };

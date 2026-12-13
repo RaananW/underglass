@@ -19,7 +19,7 @@ import { displayFormEntries } from "./display-forms.ts";
 import { displayEmitterDefaults, displayEmitters, finishAllowed, type DisplayEmitterTokens } from "../shared/display.ts";
 import { RAIL_LIST, RAIL_TAB, tabState } from "./tabs-forms.ts";
 import type { StrataGpuDiagnostics } from "./instrument-keys.ts";
-import { drawerEdge, hex, milliseconds, radiusOf, reader, rectWithin, reducedMotion } from "./read.ts";
+import { createRectCache, drawerEdge, hex, milliseconds, radiusOf, reader, reducedMotion, type RectCache } from "./read.ts";
 import { presetMaterials, registerMaterial, registerTokens } from "./register-tokens.ts";
 import { instrumentScene } from "./instrument-scene.ts";
 import { lower, strataLevel, type DisplayInfo, type LampInfo, type MeterInfo, type PlateInfo, type PushInfo,
@@ -57,15 +57,15 @@ const MAX_PROTECTED = 4096;
  * of every text run in `panel`, and the boxes of its text fields, grown by 2 px (`display.textGrow`), and the whole cap of each pad. Past 4,096
  * the whole box is protected, which core also does for more than 64 rects a layer.
  */
-function protectedRects(panel: HTMLElement, grow = 2): [number, number, number, number][] | "extent" {
-  const outer = panel.getBoundingClientRect(), scale = outer.width / Math.max(panel.offsetWidth, 1) || 1;
+function protectedRects(panel: HTMLElement, rectsCache: RectCache, grow = 2): [number, number, number, number][] | "extent" {
+  const outer = rectsCache.rect(panel), scale = outer.width / Math.max(panel.offsetWidth, 1) || 1;
   const rects: [number, number, number, number][] = [];
   const add = (box: DOMRect) => {
     if (box.width > 0 && box.height > 0) rects.push([(box.left - outer.left) / scale - grow, (box.top - outer.top) / scale - grow, box.width / scale + 2 * grow, box.height / scale + 2 * grow]);
   };
   // A pad's cap is protected whole (its label is on it): the pad's own light would otherwise leave the label's box dark in a lit cap, a patch. The labels in
   // those caps are not listed again, so a grid of pads stays far under core's 64 rects a layer.
-  const caps = [...panel.querySelectorAll<HTMLElement>(".ug-pad__cap")].filter(cap => cap.checkVisibility({ visibilityProperty: true })).map(cap => cap.getBoundingClientRect());
+  const caps = [...panel.querySelectorAll<HTMLElement>(".ug-pad__cap")].filter(cap => cap.checkVisibility({ visibilityProperty: true })).map(cap => rectsCache.rect(cap));
   const inCap = (box: DOMRect) => caps.some(cap => box.left >= cap.left - 0.5 && box.right <= cap.right + 0.5 && box.top >= cap.top - 0.5 && box.bottom <= cap.bottom + 0.5);
   for (const cap of caps) add(new DOMRect(cap.left + grow, cap.top + grow, Math.max(0, cap.width - 2 * grow), Math.max(0, cap.height - 2 * grow)));
   const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
@@ -77,13 +77,13 @@ function protectedRects(panel: HTMLElement, grow = 2): [number, number, number, 
     for (const box of range.getClientRects()) if (!inCap(box)) add(box);
   }
   for (const field of panel.querySelectorAll("input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], [type='reset'], [type='image'], [type='file'], [type='hidden'], [type='color'], .ug-display__text), textarea, select:not(.ug-display__text)")) {
-    if (field.checkVisibility({ visibilityProperty: true })) add(field.getBoundingClientRect());
+    if (field.checkVisibility({ visibilityProperty: true })) add(rectsCache.rect(field));
   }
   // A display's native element covers the whole display, bezel included: only its content box (the text's room, the window's inside) is
   // protected, an output's as an input's, so the window is one even colour and the bezel and the padding round it take the backlight in full.
   for (const field of panel.querySelectorAll<HTMLElement>(".ug-display__text")) {
     if (!field.checkVisibility({ visibilityProperty: true })) continue;
-    const box = field.getBoundingClientRect(), style = getComputedStyle(field), edge = (name: string) => (Number.parseFloat(style.getPropertyValue(name)) || 0) * scale;
+    const box = rectsCache.rect(field), style = getComputedStyle(field), edge = (name: string) => (Number.parseFloat(style.getPropertyValue(name)) || 0) * scale;
     const left = edge("border-left-width") + edge("padding-left"), right = edge("border-right-width") + edge("padding-right");
     const top = edge("border-top-width") + edge("padding-top"), bottom = edge("border-bottom-width") + edge("padding-bottom");
     add(new DOMRect(box.left + left, box.top + top, Math.max(0, box.width - left - right), Math.max(0, box.height - top - bottom)));
@@ -111,8 +111,9 @@ export interface ExtractedScene {
 }
 
 /** `strataScene`, with the report an Instrument scene carries returned beside it. */
-export function extractScene(panel: HTMLElement, options: StrataSceneOptions = {}): ExtractedScene {
+export function extractScene(panel: HTMLElement, options: StrataSceneOptions = {}, rects: RectCache = createRectCache()): ExtractedScene {
   registerTokens();
+  const rectWithin = rects.within;
   const tokens = reader(panel);
   const level = (element: Element, fallback: string) =>
     tokens.number(`elevation.${element.getAttribute("data-strata-elevation") ?? fallback}`, tokens.number(`elevation.${fallback}`));
@@ -310,8 +311,8 @@ export function extractScene(panel: HTMLElement, options: StrataSceneOptions = {
     if (!(native instanceof HTMLInputElement || native instanceof HTMLSelectElement)) {
       const range = document.createRange();
       range.selectNodeContents(native);
-      const [run] = range.getClientRects(), scale = panel.getBoundingClientRect().width / Math.max(panel.offsetWidth, 1) || 1;
-      textTop = run ? (run.top - panel.getBoundingClientRect().top) / scale - paneBox[1] : Number.POSITIVE_INFINITY;
+      const [run] = range.getClientRects(), outer = rects.rect(panel), scale = outer.width / Math.max(panel.offsetWidth, 1) || 1;
+      textTop = run ? (run.top - outer.top) / scale - paneBox[1] : Number.POSITIVE_INFINITY;
     }
     mineDisplays.infos.set(root, { native, box, pane: paneBox, finish: finishAllowed(paneBox[3], textTop) });
   }
@@ -585,10 +586,10 @@ export function extractScene(panel: HTMLElement, options: StrataSceneOptions = {
     materials,
   };
   // The lights of the panel's lenses, with the text they must not wash out (the guard, design language section 3).
-  const lights = emitters.length ? { emitters, protected: protectedRects(panel), feather: Math.max(...[...lamps.values(), ...segmentInfos.values()].map(info => info.feather)) } : undefined;
+  const lights = emitters.length ? { emitters, protected: protectedRects(panel, rects), feather: Math.max(...[...lamps.values(), ...segmentInfos.values()].map(info => info.feather)) } : undefined;
   if (instrumentLayer) {
     return instrumentScene(panel, options, { settings, entries: entries as ScenePrimitive[], knobs, faders, switches, keys, plates, found: mine, displays: mineDisplays, tabs: mineTabs,
-      states, materialFor, tokens, reach, lamps, instrumentLamps, lights, instrumentMeters, meterInfos, segmentInfos, instrumentIndicators });
+      states, materialFor, tokens, reach, lamps, instrumentLamps, lights, instrumentMeters, meterInfos, segmentInfos, instrumentIndicators, rects });
   }
   if (!entries.some(isSceneObject)) {
     return { scene: lights ? { format: "strata-scene", version: 4, ...settings, primitives: entries as ScenePrimitive[], ...lights }
@@ -596,7 +597,7 @@ export function extractScene(panel: HTMLElement, options: StrataSceneOptions = {
   }
   // The camera (design language section 2): centred on the stage, at D = max(camera.distance, r · h / taper + h),
   // with r the stage's half-diagonal, so every solid keeps the taper rule wherever its panel sits.
-  const outer = panel.getBoundingClientRect(), stage = (options.stage ?? panel.parentElement ?? panel).getBoundingClientRect();
+  const outer = rects.rect(panel), stage = rects.rect(options.stage ?? panel.parentElement ?? panel);
   const scale = outer.width / Math.max(panel.offsetWidth, 1) || 1;
   const steepest = Math.max(0, ...entries.filter(isSceneObject).filter(entry => entry.taper).map(entry => entry.height / entry.taper!));
   const highest = Math.max(0, ...entries.map(top));
