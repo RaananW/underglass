@@ -150,8 +150,9 @@ them. The worker uses public Lite and
 GPU-only animation reuses uploaded textures without React renders/capture.
 Each dirty native paint currently captures every enrolled layer; dirty-layer
 optimization is not implemented. The mailbox holds at most one in-flight batch
-and the newest pending complete batch. Superseded unsent images are closed;
-transferred images are closed only after submitted GPU work completes.
+and defers capturing a pending update until that in-flight slot opens, avoiding
+allocating and discarding superseded unsent images; transferred images are
+closed only after submitted GPU work completes.
 Two million output pixels and the prebuilt layer capacity bound admission.
 
 `state()` exposes main resource/capture/transfer counters.

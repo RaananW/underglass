@@ -11,7 +11,10 @@ import {
   setEffectTexture, setEffectUniforms, setEngineSize, renderFrame, waitForGpuIdle, captureScreenshot, decodeError, startEngine, stopEngine,
   type EngineContext, type DynamicTexture2D, type EffectWrapper,
 } from "@babylonjs/lite";
-import { LAYER_BLOCK_FLOATS, validateWorkerProgram, validateWorkerFrame, type WorkerRequest, type WorkerResponse, type WorkerStats, type WorkerSnapshot } from "./worker-protocol.js";
+import {
+  LAYER_BLOCK_FLOATS, WorkerSampleRing, validateWorkerProgram, validateWorkerFrame,
+  type WorkerRequest, type WorkerResponse, type WorkerStats, type WorkerSnapshot,
+} from "./worker-protocol.js";
 
 // The part of the worker global scope this module uses: the message handler and `postMessage`.
 interface WorkerScope {
@@ -37,20 +40,41 @@ export function startWorkerCompositor(scope: WorkerScope) {
   const snapshots = new Set<WorkerSnapshot>();
   let scheduled = 0, playing = false, reduced = false, stopping = false, lost = false;
   let capacity = 0, lastFrame: number | undefined, lastRAF: number | undefined, origin = 0;
-  const stats: WorkerStats = { frames: 0, uploads: 0, textureBytes: 0, frameIntervals: [], frameWork: [],
-    resources: { engines: 0, textures: 0, effects: 0, renderers: 0, scheduledFrames: 0, snapshots: 0 } };
+  let frames = 0, uploads = 0, textureBytes = 0;
+  const frameIntervals = new WorkerSampleRing();
+  const frameWork = new WorkerSampleRing();
+  const resources: WorkerStats["resources"] = {
+    engines: 0, textures: 0, effects: 0, renderers: 0, scheduledFrames: 0, snapshots: 0,
+  };
+  // Builds a stats payload with full retained sample histories (advancing the incremental drain cursor).
+  function fullStats(): WorkerStats {
+    return {
+      frames,
+      uploads,
+      textureBytes,
+      frameIntervals: frameIntervals.snapshotAndDrain(),
+      frameWork: frameWork.snapshotAndDrain(),
+      resources: { ...resources },
+    };
+  }
+  // Builds a stats payload carrying only the new samples since the previous reply (O(delta)).
+  function incrementalStats(): WorkerStats {
+    return {
+      frames,
+      uploads,
+      textureBytes,
+      frameIntervals: frameIntervals.drainDelta(),
+      frameWork: frameWork.drainDelta(),
+      resources: { ...resources },
+    };
+  }
   // Closes (releases) snapshots and forgets them.
   function closeSnapshots(images: Iterable<WorkerSnapshot>) {
     for (const image of [...images]) {
       snapshots.delete(image);
       try { image.close(); } catch { /* Best-effort release so remaining snapshots still close. */ }
     }
-    stats.resources.snapshots = snapshots.size;
-  }
-  // Appends to a bounded history (the oldest value is dropped after 20,000 entries).
-  function sample(values: number[], value: number) {
-    if (values.length >= 20_000) values.shift();
-    values.push(value);
+    resources.snapshots = snapshots.size;
   }
   function reply(id: number, type: WorkerResponse["type"], extra: Partial<WorkerResponse> = {}) {
     scope.postMessage({ id, type, ...extra });
@@ -59,7 +83,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
   function cancel(resetClock = true) {
     if (scheduled) cancelAnimationFrame(scheduled);
     scheduled = 0;
-    stats.resources.scheduledFrames = 0;
+    resources.scheduledFrames = 0;
     if (resetClock) { lastFrame = undefined; lastRAF = undefined; }
   }
   // Renders one frame: refreshes the time uniforms (zero under reduced motion), then draws.
@@ -78,17 +102,17 @@ export function startWorkerCompositor(scope: WorkerScope) {
     setEffectUniforms(effect, uniforms);
     renderFrame(engine, lastFrame === undefined ? 0 : Math.max(0, time - lastFrame) / 1000);
     lastFrame = time;
-    stats.frames++;
-    sample(stats.frameWork, performance.now() - start);
+    frames++;
+    frameWork.push(performance.now() - start);
   }
   // Starts the decorative animation loop when playing and not reduced; draws again every animation frame.
   function schedule() {
     if (scheduled || !playing || reduced || !uniforms || stopping || lost) return;
-    stats.resources.scheduledFrames = 1;
+    resources.scheduledFrames = 1;
     scheduled = requestAnimationFrame(time => {
       scheduled = 0;
-      stats.resources.scheduledFrames = 0;
-      if (lastRAF !== undefined) sample(stats.frameIntervals, time - lastRAF);
+      resources.scheduledFrames = 0;
+      if (lastRAF !== undefined) frameIntervals.push(time - lastRAF);
       lastRAF = time;
       try { draw(time); schedule(); }
       catch (error) { cancel(); reply(0, "error", { error: String(error) }); }
@@ -98,13 +122,13 @@ export function startWorkerCompositor(scope: WorkerScope) {
   let serial = Promise.resolve();
   scope.onmessage = ({ data }) => {
     serial = serial.then(async () => {
-      let frameReply: WorkerResponse | undefined;
+      let frameReply: { id: number; type: "frame" | "error"; pixels?: number; error?: string } | undefined;
       let uploaded = false;
       // Own every transferred snapshot before any validation so each is closed exactly once.
       const owned: WorkerSnapshot[] = data?.type === "frame" && Array.isArray(data.images)
         ? data.images.flatMap(entry => typeof entry?.image?.close === "function" ? [entry.image] : []) : [];
       for (const image of owned) snapshots.add(image);
-      stats.resources.snapshots = snapshots.size;
+      resources.snapshots = snapshots.size;
       try {
         switch (data?.type) {
           case "init": {
@@ -112,7 +136,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
             validateWorkerProgram(data.program);
             capacity = data.program.capacity;
             engine = await createEngine(data.canvas);
-            stats.resources.engines = 1;
+            resources.engines = 1;
             const context = data.canvas.getContext("webgpu");
             device = context instanceof GPUCanvasContext ? context.getConfiguration()?.device : undefined;
             if (!device || typeof Reflect.get(device.queue, "drawElementImageToTexture") !== "function") {
@@ -131,7 +155,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
               reply(0, "lost", { error: `${info.reason}: ${info.message}` });
             });
             effect = createEffectWrapper(engine, { name: "prebuilt-worker-compositor", ...data.program.shader });
-            stats.resources.effects = 1;
+            resources.effects = 1;
             // One texture and sampler pair per layer slot, named to match the prebuilt shader's bindings.
             // Textures start at 1x1 and are replaced when a snapshot of another size arrives.
             for (let slot = 0; slot < capacity; slot++) {
@@ -139,13 +163,13 @@ export function startWorkerCompositor(scope: WorkerScope) {
               textures.push(texture);
               setEffectTexture(effect, `layer${slot}`, texture);
             }
-            stats.resources.textures = textures.length;
-            stats.textureBytes = textures.length * 4;
+            resources.textures = textures.length;
+            textureBytes = textures.length * 4;
             renderer = createEffectRenderer(engine, effect);
             registerEffectRenderer(renderer);
-            stats.resources.renderers = 1;
+            resources.renderers = 1;
             origin = performance.now();
-            reply(data.id, "ready", { stats: structuredClone(stats) });
+            reply(data.id, "ready", { stats: fullStats() });
             break;
           }
           case "frame": {
@@ -155,24 +179,36 @@ export function startWorkerCompositor(scope: WorkerScope) {
             cancel(false);
             unregisterEffectRenderer(renderer!);
             setEngineSize(engine, data.width, data.height);
-            for (const image of data.images) {
-              let texture = textures[image.slot]!;
-              // A snapshot of a different size gets a new texture, created once the GPU is idle.
-              if (texture.texture.width !== image.width || texture.texture.height !== image.height) {
-                await waitForGpuIdle(engine);
-                // Create the replacement first: a failure must not leave a released texture in the slot table.
+            // Batch all layer texture resizes behind a single GPU idle fence before any upload runs.
+            const resizes = data.images.filter(image => {
+              const texture = textures[image.slot]!;
+              return texture.texture.width !== image.width || texture.texture.height !== image.height;
+            });
+            if (resizes.length) {
+              await waitForGpuIdle(engine);
+              for (const image of resizes) {
+                const previous = textures[image.slot]!;
+                // Create and bind the replacement first: a failure must not leave a released texture in the slot table.
                 const replacement = createDynamicTexture(engine, image.width, image.height, { minFilter: "nearest", magFilter: "nearest" });
+                try {
+                  setEffectTexture(effect, `layer${image.slot}`, replacement);
+                } catch (error) {
+                  releaseTexture(replacement);
+                  throw error;
+                }
                 textures[image.slot] = replacement;
-                setEffectTexture(effect, `layer${image.slot}`, replacement);
-                releaseTexture(texture);
-                texture = replacement;
+                releaseTexture(previous);
+                textureBytes += (replacement.texture.width * replacement.texture.height - previous.texture.width * previous.texture.height) * 4;
               }
-              uploaded = true;
-              queue.drawElementImageToTexture({ source: image.image }, { texture: texture.texture });
-              stats.uploads++;
             }
-            stats.textureBytes = textures.reduce((sum, texture) => sum + texture.texture.width * texture.texture.height * 4, 0);
-            baseUniforms = data.uniforms; uniforms = baseUniforms.slice();
+            for (const image of data.images) {
+              uploaded = true;
+              queue.drawElementImageToTexture({ source: image.image }, { texture: textures[image.slot]!.texture });
+              uploads++;
+            }
+            baseUniforms = data.uniforms;
+            if (!uniforms || uniforms.length !== baseUniforms.length) uniforms = baseUniforms.slice();
+            else uniforms.set(baseUniforms);
             registerEffectRenderer(renderer!);
             draw();
             // A first real readback is part of admission, never the steady-state benchmark.
@@ -182,7 +218,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
               const capture = captureScreenshot(engine);
               void capture.catch(() => undefined);
               startEngine(engine);
-              stats.resources.scheduledFrames = 1;
+              resources.scheduledFrames = 1;
               let shot;
               try {
                 shot = await Promise.race([capture, new Promise<never>((_, reject) => {
@@ -191,7 +227,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
               } finally {
                 clearTimeout(timer);
                 stopEngine(engine);
-                stats.resources.scheduledFrames = 0;
+                resources.scheduledFrames = 0;
               }
               // The probe layer is a solid 8x8 square at the origin; its pixel at (2, 2) must be that colour.
               const pixel = [...shot.data.slice((2 * shot.width + 2) * 4, (2 * shot.width + 2) * 4 + 4)];
@@ -200,7 +236,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
               }
               pixels = 1;
             }
-            frameReply = { id: data.id, type: "frame", stats: structuredClone(stats), pixels };
+            frameReply = { id: data.id, type: "frame", pixels };
             schedule();
             break;
           }
@@ -210,12 +246,14 @@ export function startWorkerCompositor(scope: WorkerScope) {
             reply(data.id, "clock");
             break;
           case "stats":
-            reply(data.id, "stats", { stats: structuredClone(stats) });
+            reply(data.id, "stats", data.incremental
+              ? { stats: incrementalStats(), statsIncremental: true }
+              : { stats: fullStats() });
             break;
           case "lose":
             if (!device) throw new Error("Worker device unavailable");
             device.destroy();
-            reply(data.id, "stats", { stats: structuredClone(stats) });
+            reply(data.id, "stats", { stats: fullStats() });
             break;
           default:
             throw new Error(`Unknown worker message type: ${String((data as { type?: unknown } | undefined)?.type)}`);
@@ -234,15 +272,15 @@ export function startWorkerCompositor(scope: WorkerScope) {
             if (engine) disposeEngine(engine);
             textures = []; uniforms = undefined; baseUniforms = undefined;
             engine = undefined; effect = undefined; renderer = undefined; device = undefined; queue = undefined;
-            stats.textureBytes = 0;
-            for (const key of Object.keys(stats.resources) as (keyof WorkerStats["resources"])[]) stats.resources[key] = 0;
-            reply(data.id, "stopped", { stats: structuredClone(stats) });
+            textureBytes = 0;
+            for (const key of Object.keys(resources) as (keyof WorkerStats["resources"])[]) resources[key] = 0;
+            reply(data.id, "stopped", { stats: fullStats() });
             break;
         }
       } catch (error) {
         // A failed frame is answered after its snapshots are released (below); others reply at once.
         cancel();
-        if (data?.type === "frame") frameReply = { id: data.id, type: "error", error: decodeError(error), stats: structuredClone(stats) };
+        if (data?.type === "frame") frameReply = { id: data.id, type: "error", error: decodeError(error) };
         else reply(data?.id ?? 0, "error", { error: decodeError(error) });
       } finally {
         if (data?.type === "frame") {
@@ -252,7 +290,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
           } catch (error) {
             cancel();
             if (!frameReply || frameReply.type !== "error") {
-              frameReply = { id: data.id, type: "error", error: decodeError(error), stats: structuredClone(stats) };
+              frameReply = { id: data.id, type: "error", error: decodeError(error) };
             }
           } finally {
             closeSnapshots(owned);
@@ -260,8 +298,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
         }
       }
       if (frameReply) {
-        if (frameReply.stats) frameReply.stats = structuredClone(stats);
-        scope.postMessage(frameReply);
+        scope.postMessage({ ...frameReply, stats: incrementalStats(), statsIncremental: true });
       }
     }).catch(error => {
       cancel();

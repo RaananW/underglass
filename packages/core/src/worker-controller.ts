@@ -10,8 +10,9 @@ import type { Layout } from "./compiler.js";
 import { decorative as isDecorative } from "./ripple.js";
 import { capabilities, enableDrawable, validateAppliedGeometry, waitForPaint, type DrawableCanvas } from "./native.js";
 import {
-  LAYER_BLOCK_FLOATS, WORKER_MAX_PIXELS, validateWorkerProgram, writeWorkerLayer, type WorkerProgram, type WorkerAnimation,
-  type WorkerSnapshot, type WorkerFrame, type WorkerRequest, type WorkerResponse, type WorkerStats,
+  LAYER_BLOCK_FLOATS, WORKER_MAX_PIXELS, WorkerSampleRing, validateWorkerProgram, writeWorkerLayer,
+  type WorkerProgram, type WorkerAnimation, type WorkerSnapshot, type WorkerFrame, type WorkerRequest,
+  type WorkerResponse, type WorkerStats,
 } from "./worker-protocol.js";
 
 // Bounded fallback for the two-frame post-restore wait so hidden or stalled tabs cannot deadlock `stop()`.
@@ -90,11 +91,13 @@ export class WorkerCanvasController {
   private readonly pending = new Map<number, { type: WorkerRequest["type"]; resolve(response: WorkerResponse): void; reject(error: Error): void; timer?: ReturnType<typeof setTimeout> }>();
   // Request IDs; the worker echoes the ID, which `pending` uses to match replies.
   private nextID = 0;
-  // At most one frame is in flight and one newer frame waits in `mailbox`; a newer capture replaces
-  // an unsent one, so the queue never grows.
+  // At most one frame is in flight; updates arriving while the worker is busy set `pendingPublish`
+  // so native snapshots are captured only once the send slot opens instead of being allocated and discarded.
   private inflight: Promise<WorkerResponse> | undefined;
-  private mailbox: WorkerFrame | undefined;
-  private latest: WorkerStats | undefined;
+  private pendingPublish = false;
+  private latestCounters: Omit<WorkerStats, "frameIntervals" | "frameWork"> | undefined;
+  private readonly workerFrameIntervals = new WorkerSampleRing();
+  private readonly workerFrameWork = new WorkerSampleRing();
   private lifecycle = Promise.resolve();
   // Bumped whenever publication stops or restarts, so an interrupted `enable` can detect it was superseded.
   private epoch = 0;
@@ -179,11 +182,36 @@ export class WorkerCanvasController {
   }
   // Reports the current state to `onStatus`.
   private status() { this.options.onStatus(JSON.stringify(this.state())); }
+  // Merges a full or incremental worker stats payload into the controller's bounded ring buffers.
+  private applyWorkerStats(stats: WorkerStats, incremental: boolean) {
+    this.latestCounters = {
+      frames: stats.frames,
+      uploads: stats.uploads,
+      textureBytes: stats.textureBytes,
+      resources: { ...stats.resources },
+    };
+    if (incremental) {
+      if (Array.isArray(stats.frameIntervals)) this.workerFrameIntervals.pushAll(stats.frameIntervals);
+      if (Array.isArray(stats.frameWork)) this.workerFrameWork.pushAll(stats.frameWork);
+    } else {
+      this.workerFrameIntervals.replace(Array.isArray(stats.frameIntervals) ? stats.frameIntervals : []);
+      this.workerFrameWork.replace(Array.isArray(stats.frameWork) ? stats.frameWork : []);
+    }
+  }
   /** Snapshot of the mode, reason, counters, resource counts and last worker statistics. */
   state(): WorkerControllerState {
     return { mode: this.mode, reason: this.reason, captures: this.captures, transfers: this.transfers,
-      droppedSnapshots: this.droppedSnapshots, queuedBatches: Number(!!this.mailbox), inflightBatches: Number(!!this.inflight),
-      resources: { ...this.resources }, worker: this.latest && structuredClone(this.latest), enrolledLayers: this.layers.size,
+      droppedSnapshots: this.droppedSnapshots, queuedBatches: Number(this.pendingPublish), inflightBatches: Number(!!this.inflight),
+      resources: { ...this.resources },
+      worker: this.latestCounters ? {
+        frames: this.latestCounters.frames,
+        uploads: this.latestCounters.uploads,
+        textureBytes: this.latestCounters.textureBytes,
+        frameIntervals: this.workerFrameIntervals.toArray(),
+        frameWork: this.workerFrameWork.toArray(),
+        resources: { ...this.latestCounters.resources },
+      } : undefined,
+      enrolledLayers: this.layers.size,
       paintNotifications: this.paintNotifications, paintElements: this.paintElements.map(elements => [...elements]) };
   }
   /**
@@ -265,21 +293,8 @@ export class WorkerCanvasController {
       }
     });
   }
-  // Drops the waiting frame and releases its snapshots, counting them as dropped.
-  private closeMailbox() {
-    if (!this.mailbox) return;
-    const frame = this.mailbox;
-    this.mailbox = undefined;
-    for (const { image } of frame.images) {
-      this.resources.snapshots--; this.droppedSnapshots++;
-      try { image.close(); } catch { /* Best-effort release so remaining snapshots still close. */ }
-    }
-  }
-  // Sends the waiting frame if none is in flight, then repeats when the worker has replied.
-  private pump() {
-    if (this.inflight || !this.mailbox || this.mode !== "gpu" && this.mode !== "admitting") return;
-    const frame = this.mailbox;
-    this.mailbox = undefined;
+  // Sends a freshly captured frame to the worker and captures any deferred update when the slot opens.
+  private sendFrame(frame: WorkerFrame) {
     let transferred = false;
     const current = this.request(frame, frame.images.map(({ image }) => image), true, () => {
       transferred = true;
@@ -300,6 +315,13 @@ export class WorkerCanvasController {
       if (this.mode === "gpu" || this.mode === "admitting") this.fail(error);
     });
   }
+  // Captures and sends a deferred update once the worker send slot is open and no newer paint is pending.
+  private pump() {
+    if (this.mode !== "gpu" && this.mode !== "admitting") { this.pendingPublish = false; return; }
+    if (this.inflight || !this.pendingPublish || this.paintRequested) return;
+    this.pendingPublish = false;
+    try { this.publish(); } catch (error) { this.fail(error); }
+  }
   /** Backing-store scale: the device ratio, reduced only as far as needed to fit the pixel budget (DPR 1 always fits). */
   private backing() {
     const { width: w, height: h } = this.options;
@@ -318,6 +340,9 @@ export class WorkerCanvasController {
   private publish() {
     const canvas = this.canvas;
     if (!canvas || this.mode !== "gpu" && this.mode !== "admitting") return;
+    // Defer snapshot capture while a frame is in flight so superseded paints never allocate and discard snapshots.
+    if (this.inflight) { this.pendingPublish = true; return; }
+    this.pendingPublish = false;
     const actualDPR = devicePixelRatio;
     const { dpr, width, height } = this.backing();
     // Uniform block: 4 header floats (the first is the pixel ratio), then LAYER_BLOCK_FLOATS per layer slot.
@@ -371,10 +396,8 @@ export class WorkerCanvasController {
         images.push({ slot: layer.slot, width: w, height: h, image });
         this.resources.snapshots++; this.captures++;
       }
-      // A full newest batch replaces the previous unsent batch, never an unbounded queue.
-      this.closeMailbox();
-      this.mailbox = { type: "frame", id: ++this.nextID, width, height, uniforms, images: images.splice(0) };
-      this.pump();
+      // The worker send slot is open, so transfer the freshly captured batch immediately.
+      this.sendFrame({ type: "frame", id: ++this.nextID, width, height, uniforms, images: images.splice(0) });
     } catch (error) {
       for (const { image } of images) {
         this.resources.snapshots--;
@@ -430,7 +453,7 @@ export class WorkerCanvasController {
     this.epoch++;
     if (!this.disposed) this.mode = "restoring";
     this.paintRequested = false;
-    this.closeMailbox();
+    this.pendingPublish = false;
     if (this.canvas && this.paintListener) {
       this.canvas.removeEventListener("paint", this.paintListener);
       this.paintListener = undefined; this.resources.listeners--;
@@ -440,7 +463,7 @@ export class WorkerCanvasController {
   private restoreDOM() {
     this.epoch++;
     if (!this.disposed) this.mode = "dom";
-    this.closeMailbox();
+    this.pendingPublish = false;
     for (const layer of this.layers.values()) {
       if (this.canvas && layer.element.isConnected && layer.element.closest("canvas") === this.canvas) this.canvas.clearElementGeometry(layer.element);
       layer.geometryKey = undefined;
@@ -566,7 +589,7 @@ export class WorkerCanvasController {
         this.resources.listeners += 3;
         worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
           if (worker !== this.worker) return;
-          if (data.stats) this.latest = data.stats;
+          if (data.stats) this.applyWorkerStats(data.stats, data.statsIncremental === true);
           const pending = this.pending.get(data.id);
           if (pending) {
             clearTimeout(pending.timer); this.pending.delete(data.id); this.resources.requests--;
@@ -632,7 +655,7 @@ export class WorkerCanvasController {
           if (Array.isArray(changed)) {
             if (this.paintElements.length === 16) this.paintElements.shift();
             this.paintElements.push(changed.map(element => element instanceof Element ? element.id || element.tagName : String(element)));
-            if (!requested && !changed.some(element => element instanceof Element && [...this.layers.values()]
+            if (!requested && !this.pendingPublish && !changed.some(element => element instanceof Element && [...this.layers.values()]
               .some(layer => layer.element.contains(element) || element.contains(layer.element)))) return;
           }
           try { this.publish(); } catch (error) { this.fail(error); }
@@ -655,7 +678,7 @@ export class WorkerCanvasController {
   /** Resolves when no paint is requested and no frame is queued or in flight. Throws if the page is hidden mid-wait. */
   async settle() {
     await Promise.resolve();
-    while (this.paintRequested || this.inflight || this.mailbox) {
+    while (this.paintRequested || this.inflight || this.pendingPublish) {
       if (this.paintRequested) {
         if (!this.canvas || !this.paintListener) { this.paintRequested = false; continue; }
         if (document.hidden) throw new Error("Worker settle requires visible native paint");
@@ -668,7 +691,7 @@ export class WorkerCanvasController {
   }
   /** Refreshes the worker's counters and returns the state. */
   async statistics() {
-    if (this.worker && !this.workerFaulted) await this.request({ type: "stats", id: ++this.nextID });
+    if (this.worker && !this.workerFaulted) await this.request({ type: "stats", id: ++this.nextID, incremental: true });
     return this.state();
   }
   /** Test hook: destroys the worker's GPU device to exercise the loss path. Requires active GPU mode. */
