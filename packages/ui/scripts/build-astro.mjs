@@ -24,7 +24,6 @@ const out = join(dist, "astro");
 
 const statementPattern = /^([ \t]*(?:import|export)\b)([ \t]+type\b)?([^;"'\n]*(?:\{[^};"']*\}[^;"'\n]*)?\bfrom[ \t]*|[ \t]+)(["'])(\.[^"'\n]+)\4/gm;
 const frontmatterPattern = /^(---[ \t]*\r?\n)([\s\S]*?)(\r?\n---(?=[ \t]*(?:\r?\n|$)))/;
-const scriptPattern = /(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g;
 
 async function collectFiles(dir) {
   const result = [];
@@ -113,23 +112,54 @@ async function rewriteCode(code, file) {
   return rewritten;
 }
 
-async function rewriteAstro(text, file) {
-  let result = text;
-  const fm = result.match(frontmatterPattern);
-  if (fm) {
-    const body = await rewriteCode(fm[2], file);
-    result = `${fm[1]}${body}${fm[3]}${result.slice(fm[0].length)}`;
-  }
-  const scripts = [...result.matchAll(scriptPattern)];
-  if (!scripts.length) return result;
+/** Rewrites relative imports inside every `<script>` element of an `.astro` template body. */
+async function rewriteScripts(body, file) {
   let outText = "";
   let cursor = 0;
-  for (const match of scripts) {
-    outText += result.slice(cursor, match.index);
-    outText += `${match[1]}${await rewriteCode(match[2], file)}${match[3]}`;
-    cursor = match.index + match[0].length;
+  const lower = body.toLowerCase();
+  while (cursor < body.length) {
+    const open = lower.indexOf("<script", cursor);
+    if (open === -1) break;
+    const afterTag = body[open + 7];
+    if (afterTag && !/[\s/>]/.test(afterTag)) {
+      outText += body.slice(cursor, open + 7);
+      cursor = open + 7;
+      continue;
+    }
+    const openEnd = body.indexOf(">", open + 7);
+    if (openEnd === -1) break;
+    if (body[openEnd - 1] === "/") {
+      outText += body.slice(cursor, openEnd + 1);
+      cursor = openEnd + 1;
+      continue;
+    }
+    let close = openEnd + 1;
+    let closeEnd = -1;
+    while (close < body.length) {
+      close = lower.indexOf("</script", close);
+      if (close === -1) break;
+      const afterClose = body[close + 8];
+      if (!afterClose || /[\s>]/.test(afterClose)) {
+        closeEnd = body.indexOf(">", close + 8);
+        break;
+      }
+      close += 8;
+    }
+    if (close === -1 || closeEnd === -1) break;
+    outText += body.slice(cursor, openEnd + 1);
+    outText += await rewriteCode(body.slice(openEnd + 1, close), file);
+    outText += body.slice(close, closeEnd + 1);
+    cursor = closeEnd + 1;
   }
-  return outText + result.slice(cursor);
+  return outText + body.slice(cursor);
+}
+
+async function rewriteAstro(text, file) {
+  const fm = text.match(frontmatterPattern);
+  if (!fm) return rewriteScripts(text, file);
+  const frontmatter = await rewriteCode(fm[2], file);
+  const template = await rewriteScripts(text.slice(fm[0].length), file);
+  return `${fm[1]}${frontmatter}${fm[3]}${template}`;
 }
 
 await rm(out, { recursive: true, force: true });
