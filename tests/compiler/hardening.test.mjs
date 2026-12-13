@@ -109,6 +109,11 @@ test("Vite plugin hoists a single IIFE on repeated placeholder occurrences and o
     assert.equal(a, b, "all placeholder references evaluate to the same compiled object");
     assert.equal(original, 0, "existing identifiers do not collide with the hoisted binding");
     assert.equal(a.animations[0].id, "card/float");
+
+    // Leading shebang + whitespace + directive prologue stays intact in linear time.
+    const shebangChunk = `#!/usr/bin/env node\n${" ".repeat(4000)}'use strict';\nconst x = "__UNDERGLASS_BUILD_PROGRAMS__";\nconst y = "__UNDERGLASS_BUILD_PROGRAMS__";\n`;
+    const withShebang = plugin.renderChunk(shebangChunk);
+    assert.ok(withShebang.code.startsWith(`#!/usr/bin/env node\n${" ".repeat(4000)}'use strict';\nconst __underglass_compiled__=`));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
