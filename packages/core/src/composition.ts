@@ -47,17 +47,22 @@ const BLOCK_VEC4S = BLOCK / 4;
  * with `===`.
  */
 export interface PassShaders { readonly effect?: ApplicationEffect; readonly displacement?: ApplicationEffect; readonly material?: ApplicationEffect; readonly relief: boolean }
-type Interned<K, V> = Map<K | undefined, V>;
-const interned: Interned<ApplicationEffect, Interned<ApplicationEffect | "relief", Interned<ApplicationEffect, PassShaders>>> = new Map();
+// WeakMap-based interning avoids retaining dynamic ApplicationEffect definitions after callers drop them.
+const NONE = {};
+const RELIEF = {};
+const interned = new WeakMap<object, WeakMap<object, WeakMap<object, PassShaders>>>();
+const effectKey = (value: ApplicationEffect | undefined): object => value ?? NONE;
+const materialKey = (value: ApplicationEffect | "relief" | undefined): object => value === "relief" ? RELIEF : value ?? NONE;
 /** The interned combination for `effect`, `material` and `displacement`, or undefined when the pass needs none of them. */
 export function passShaders(effect?: ApplicationEffect, material?: ApplicationEffect | "relief", displacement?: ApplicationEffect): PassShaders | undefined {
   if (!effect && !material && !displacement) return undefined;
-  let row = interned.get(effect);
-  if (!row) interned.set(effect, row = new Map());
-  let cell = row.get(material);
-  if (!cell) row.set(material, cell = new Map());
-  let shaders = cell.get(displacement);
-  if (!shaders) cell.set(displacement, shaders = Object.freeze({ effect, displacement, material: material === "relief" ? undefined : material, relief: material === "relief" }));
+  const k0 = effectKey(effect), k1 = materialKey(material), k2 = effectKey(displacement);
+  let row = interned.get(k0);
+  if (!row) interned.set(k0, row = new WeakMap());
+  let cell = row.get(k1);
+  if (!cell) row.set(k1, cell = new WeakMap());
+  let shaders = cell.get(k2);
+  if (!shaders) cell.set(k2, shaders = Object.freeze({ effect, displacement, material: material === "relief" ? undefined : material, relief: material === "relief" }));
   return shaders;
 }
 
@@ -144,8 +149,11 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
   decorativeAnimation: boolean, emit: (alpha: string) => string, materials: readonly (ApplicationEffect | undefined)[] = [], relief = false) {
   return `{
       // Canvas to layer-local through the inverse homography; the third row is (0, 0, 1) for an affine layer.
+      // Guard w near/behind the projective horizon without branching before dpdx/dpdy.
+      let w = dot(state[${base + 13}].xyz, vec3f(p, 1.0));
+      let validW = w > 1e-6;
       var local = vec2f(dot(state[${base}].xyz, vec3f(p, 1.0)),
-        dot(state[${base + 1}].xyz, vec3f(p, 1.0))) / dot(state[${base + 13}].xyz, vec3f(p, 1.0));
+        dot(state[${base + 1}].xyz, vec3f(p, 1.0))) / select(1.0, w, validW);
       var compiledOpacity = 1.0;
       ${playback !== undefined ? `let playback = state[${playback}];
       if (playback.x > 0.0) {
@@ -166,14 +174,14 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
       // Layer units per output pixel along each local axis (exact for affine maps).
       let footprint = max(vec2f(length(vec2f(dpdx(local.x), dpdy(local.x))), length(vec2f(dpdx(local.y), dpdy(local.y)))), vec2f(1e-6));
       let inside = min(local - low, high - local) / footprint;
-      let coverage = clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0);
+      let coverage = select(0.0, clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0), validW);
       // A relief material also draws its shadow outset: drawCoverage covers the grown rectangle, and the captured
       // alpha is scaled so that layer pixels keep their coverage while outset pixels hold no content.
       var drawCoverage = coverage;
       ${relief ? `if (state[${base + 11}].x == 2.0) {
         let draw = state[${base + 12}];
         let inDraw = min(local - draw.xy, draw.zw - local) / footprint;
-        drawCoverage = max(coverage, clamp(min(inDraw.x, inDraw.y) + 0.5, 0.0, 1.0));
+        drawCoverage = max(coverage, select(0.0, clamp(min(inDraw.x, inDraw.y) + 0.5, 0.0, 1.0), validW));
       }` : ""}
       if (drawCoverage > 0.0) {
         let wave = state[${base + 3}];
@@ -395,13 +403,16 @@ export function layerUniforms(layer: CompositeLayer, dpr: number, frame: { width
     shaders?.material && material === shaders.material ? 0 : -1, shaders?.displacement && displacement === shaders.displacement ? 1 : -1);
   if (compiled) values.set([motion ? motion.index + 1 : 0, motion?.phase ?? 0, 0, 0], LAYER_HEADER + BLOCK);
   // Compiled motion moves the layer inside the shader, so it may cover the whole frame.
+  // Any draw corner near or behind the projective horizon (w <= 1e-6) also falls back to full-frame bounds.
   const corners = motion ? [] : [[draw.x0, draw.y0], [draw.x1, draw.y0], [draw.x0, draw.y1], [draw.x1, draw.y1]]
-    .map(([x, y]) => { const point = matrix.transformPoint({ x: x!, y: y! }); return { x: point.x / point.w, y: point.y / point.w }; });
+    .map(([x, y]) => matrix.transformPoint({ x: x!, y: y! }));
+  const fullFrame = !!motion || corners.some(point => !(point.w > 1e-6));
+  const projected = fullFrame ? [] : corners.map(point => ({ x: point.x / point.w, y: point.y / point.w }));
   // Pixels of padding so antialiased edges are not cut off by the bounding triangle.
   const pad = 2;
-  const bounds = motion ? [0, 0, frame.width, frame.height] : [
-    Math.max(0, Math.min(...corners.map(point => point.x)) - pad), Math.max(0, Math.min(...corners.map(point => point.y)) - pad),
-    Math.min(frame.width, Math.max(...corners.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...corners.map(point => point.y)) + pad),
+  const bounds = fullFrame ? [0, 0, frame.width, frame.height] : [
+    Math.max(0, Math.min(...projected.map(point => point.x)) - pad), Math.max(0, Math.min(...projected.map(point => point.y)) - pad),
+    Math.min(frame.width, Math.max(...projected.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...projected.map(point => point.y)) + pad),
   ];
   values.set([dpr, tint, 0, 0, ...bounds, frame.width, frame.height, 0, 0]);
   return values;

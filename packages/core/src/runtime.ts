@@ -29,8 +29,45 @@ import { validateCompiledPrograms, verifyCompiledAnimation, type CompiledAnimati
 const MAX_LAYERS = 64;
 /** CSS pixels of the stage frame, per axis, that `enable({ whenVisible })` waits for: room for the admission probe. */
 const STAGE_VISIBLE_PX = 96;
+/**
+ * Visible CSS pixels per axis required for the admission probe on a stage of `width × height`.
+ * Mirrors `createAdmissionProbe`'s probe extent (`min(32, floor(min(w, h) / 4))`), which needs `extent * 3`
+ * (96 px for stages >= 128 px per axis, proportionally smaller for compact stages).
+ */
+export function stageNeed(width: number, height: number): number {
+  if (!(width > 0 && height > 0)) return STAGE_VISIBLE_PX;
+  const extent = Math.min(32, Math.floor(Math.min(width, height) / 4));
+  return extent >= 4 ? extent * 3 : STAGE_VISIBLE_PX;
+}
 /** Whether `visible` CSS pixels of a stage side of `size` are enough for the probe (half a pixel of rounding allowed). */
-function enoughOfStage(visible: number, size: number) { return visible >= Math.min(size, STAGE_VISIBLE_PX) - 0.5; }
+export function enoughOfStage(visible: number, size: number, need = STAGE_VISIBLE_PX): boolean {
+  return size > 0 && visible >= Math.min(size, need) - 0.5;
+}
+/**
+ * Builds IntersectionObserver thresholds that include the exact visibility ratios where a stage of `width × height`
+ * crosses its `stageNeed` boundary on either axis, preventing stalls between coarse ratio buckets.
+ */
+export function stageVisibleThresholds(width: number, height: number): number[] {
+  const values = new Set<number>([0, 0.01, 0.02, 0.03, 0.04, 0.98, 0.99, 1]);
+  for (let step = 1; step < 20; step++) values.add(Number((step / 20).toFixed(2)));
+  const addRatio = (ratio: number) => {
+    if (!Number.isFinite(ratio)) return;
+    const clamped = Math.max(0, Math.min(1, ratio));
+    values.add(clamped);
+    if (clamped > 1e-4) values.add(Math.max(0, clamped - 1e-4));
+    if (clamped < 1 - 1e-4) values.add(Math.min(1, clamped + 1e-4));
+  };
+  if (width > 0 && height > 0) {
+    const need = stageNeed(width, height);
+    const rx = Math.min(1, need / width), ry = Math.min(1, need / height);
+    addRatio(rx);
+    addRatio(ry);
+    addRatio(rx * ry);
+    if (width <= need) addRatio((width - 0.5) / width);
+    if (height <= need) addRatio((height - 0.5) / height);
+  }
+  return [...values].sort((a, b) => a - b);
+}
 /**
  * How GPU admission starts. Only `"explicit"` exists: initial entry and reentry after a diagnosed fallback both
  * require `enable()`. `"automatic"` was removed in 0.8.0 (it had behaved exactly like `"explicit"` since #269).
@@ -1625,12 +1662,16 @@ export class CanvasRuntime {
     this.startClock();
     return result;
   }
-  // Whether enough of the stage frame is in the viewport for the admission probe: `STAGE_VISIBLE_PX` per axis, or all
+  // Whether enough of the stage frame is in the viewport for the admission probe: `stageNeed` per axis, or all
   // of a smaller frame (the probe's own check, `verifyProbeGeometry`, is against the viewport too).
   private stageInView() {
-    const box = this.options.ordinaryHost.parentElement!.getBoundingClientRect();
+    const frame = this.options.ordinaryHost.parentElement!;
+    const view = frame.ownerDocument.defaultView ?? globalThis;
+    const box = frame.getBoundingClientRect();
+    const need = stageNeed(box.width, box.height);
     const shown = (start: number, end: number, limit: number) => Math.min(end, limit) - Math.max(start, 0);
-    return enoughOfStage(shown(box.left, box.right, innerWidth), box.width) && enoughOfStage(shown(box.top, box.bottom, innerHeight), box.height);
+    return enoughOfStage(shown(box.left, box.right, view.innerWidth), box.width, need)
+      && enoughOfStage(shown(box.top, box.bottom, view.innerHeight), box.height, need);
   }
   // Records a `whenVisible` wait: the request stands (intent `enabled`), the reason says why it waits.
   private waitForStage(reason: string) {
@@ -1644,22 +1685,49 @@ export class CanvasRuntime {
    */
   private stageVisible(epoch: number, afterRefusal: boolean) {
     return new Promise<boolean>(resolve => {
+      const frame = this.options.ordinaryHost.parentElement!;
+      const doc = frame.ownerDocument;
+      const view = doc.defaultView ?? globalThis;
+      const initialBox = frame.getBoundingClientRect();
+      let done = false;
       let initial = afterRefusal;
-      const observer = new IntersectionObserver(entries => {
-        const entry = entries[entries.length - 1]!, first = initial;
-        initial = false;
-        if (first || !entry.isIntersecting || !enoughOfStage(entry.intersectionRect.width, entry.boundingClientRect.width)
-          || !enoughOfStage(entry.intersectionRect.height, entry.boundingClientRect.height)) return;
-        end(true);
-      }, { threshold: [0, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1] });
+      let resizeInitial = afterRefusal;
+      const checkEntry = (entry: IntersectionObserverEntry) => {
+        const need = stageNeed(entry.boundingClientRect.width, entry.boundingClientRect.height);
+        return entry.isIntersecting
+          && enoughOfStage(entry.intersectionRect.width, entry.boundingClientRect.width, need)
+          && enoughOfStage(entry.intersectionRect.height, entry.boundingClientRect.height, need);
+      };
       const end = (visible: boolean) => {
+        if (done) return;
+        done = true;
         observer.disconnect();
+        resizeObserver?.disconnect();
+        doc.removeEventListener("scroll", onLayout, true);
+        view.removeEventListener("resize", onLayout);
         this.endStageWait = undefined; this.admissionWaiting = undefined; this.resources.stageWaits = 0;
         resolve(visible && epoch === this.admissionEpoch && !this.stopped);
       };
+      const onLayout = () => { if (!done && this.stageInView()) end(true); };
+      const IntersectionObserverCtor = (view as typeof globalThis).IntersectionObserver ?? globalThis.IntersectionObserver;
+      const observer = new IntersectionObserverCtor(entries => {
+        const entry = entries[entries.length - 1]!, first = initial;
+        initial = false;
+        if (first || !checkEntry(entry)) return;
+        end(true);
+      }, { threshold: stageVisibleThresholds(initialBox.width, initialBox.height) });
+      const ResizeObserverCtor = (view as typeof globalThis).ResizeObserver ?? globalThis.ResizeObserver;
+      const resizeObserver = typeof ResizeObserverCtor === "function" ? new ResizeObserverCtor(() => {
+        const first = resizeInitial;
+        resizeInitial = false;
+        if (!first) onLayout();
+      }) : undefined;
       this.endStageWait = () => end(false);
       this.admissionWaiting = "visible"; this.resources.stageWaits = 1;
-      observer.observe(this.options.ordinaryHost.parentElement!);
+      doc.addEventListener("scroll", onLayout, { capture: true, passive: true });
+      view.addEventListener("resize", onLayout, { passive: true });
+      resizeObserver?.observe(frame);
+      observer.observe(frame);
     });
   }
   /** Caller-owned exit from GPU: cancels admission intent, transitions and motion, then recovers to ordinary DOM. */

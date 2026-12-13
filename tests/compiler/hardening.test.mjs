@@ -4,7 +4,12 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import postcss from "postcss";
 import { compileStylesheet } from "../../packages/css-compiler/src/index.mjs";
+import { underglass } from "../../packages/css-compiler/src/vite.mjs";
 import { sameEasing } from "../../packages/core/src/compiled.ts";
 
 // Minimal keyframes (translate and fade) named `name`.
@@ -58,4 +63,53 @@ test("cubic-bezier easings are canonical numbers and compare numerically with br
   assert.ok(sameEasing("linear", "cubic-bezier(0,0,1,1)"));
   assert.ok(!sameEasing("ease-in", "ease-out"));
   assert.ok(!sameEasing("steps(2)", "linear"));
+});
+
+test("Vite plugin hoists a single IIFE on repeated placeholder occurrences and omits deprecated css.devSourcemap", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "underglass-vite-"));
+  try {
+    const cssPath = join(dir, "card.css");
+    const cssText = `.card { animation: float 1s linear both; }\n${frames()}`;
+    await writeFile(cssPath, cssText);
+    await writeFile(join(dir, "underglass.config.json"), JSON.stringify({
+      version: 1,
+      target: "webgpu",
+      unsupported: "error",
+      entries: [{ id: "card", stylesheet: "./card.css", selector: ".card", animations: ["float"] }],
+    }));
+
+    const plugin = underglass();
+    const inlineCfg = await plugin.config({ root: dir, css: { postcss: { plugins: [] } } }, { command: "build" });
+    assert.equal("devSourcemap" in (inlineCfg?.css ?? {}), false, "must not inject deprecated css.devSourcemap");
+
+    const fileCfg = await plugin.config({ root: dir }, { command: "build" });
+    assert.equal("devSourcemap" in (fileCfg?.css ?? {}), false, "must not inject deprecated css.devSourcemap");
+    await plugin.buildStart.call({
+      async resolve(specifier) { return { id: specifier, external: false }; },
+      addWatchFile() {},
+    });
+    const postcssPlugin = fileCfg.css.postcss.plugins.at(-1);
+    await postcss([postcssPlugin]).process(cssText, { from: cssPath });
+
+    // Unquoted marker (e.g. inside a comment) must return null without fabricating a sourcemap.
+    assert.equal(plugin.renderChunk("// __UNDERGLASS_BUILD_PROGRAMS__\nexport const n = 1;"), null);
+
+    // Single occurrence replaces inline with one IIFE and produces a non-empty sourcemap.
+    const single = plugin.renderChunk('const a = "__UNDERGLASS_BUILD_PROGRAMS__";\nconst tail = 1;\n');
+    assert.equal(single.code.match(/\(\(\)=>\{/g)?.length, 1);
+    assert.ok(single.map?.mappings?.length > 0);
+
+    // Repeated occurrences hoist one IIFE after the directive prologue so both references share one instance.
+    const chunk = '"use strict";\nconst __underglass_compiled__ = 0;\nconst a = "__UNDERGLASS_BUILD_PROGRAMS__";\nconst b = \'__UNDERGLASS_BUILD_PROGRAMS__\';\nreturn [a, b, __underglass_compiled__];\n';
+    const multi = plugin.renderChunk(chunk);
+    assert.equal(multi.code.match(/\(\(\)=>\{/g)?.length, 1, "IIFE must only be emitted once per chunk");
+    assert.ok(multi.code.startsWith('"use strict";\n'), "directive prologue stays first");
+    assert.ok(multi.map?.mappings?.length > 0, "sourcemap mappings are preserved");
+    const [a, b, original] = new Function(multi.code)();
+    assert.equal(a, b, "all placeholder references evaluate to the same compiled object");
+    assert.equal(original, 0, "existing identifiers do not collide with the hoisted binding");
+    assert.equal(a.animations[0].id, "card/float");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

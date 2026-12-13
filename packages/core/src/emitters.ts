@@ -480,7 +480,9 @@ fn poolAlpha(p: vec2f) -> f32 {
 }
 @fragment fn effectFragment(input: EffectVertexOutput) -> @location(0) vec4f {
   let q = vec3f(input.position.xy / pool[0].x, 1.0);
-  let p = vec2f(dot(pool[2].xyz, q), dot(pool[3].xyz, q)) / dot(pool[4].xyz, q);
+  let w = dot(pool[4].xyz, q);
+  if (w <= 1e-6) { discard; }
+  let p = vec2f(dot(pool[2].xyz, q), dot(pool[3].xyz, q)) / w;
   let draw = pool[5];
   if (any(p < draw.xy) || any(p > draw.zw)) { discard; }
   let header = lampData(0u);

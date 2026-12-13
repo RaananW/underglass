@@ -351,6 +351,59 @@ test("the reader refuses what it cannot honour, with the reason, and caps before
   void glb;
 });
 
+test("glTF loader caps DAG fanout and validates GLB header/chunk, bufferView, stride and alignment bounds", () => {
+  const buildGltf = (mutate, bytes = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer) => {
+    const json = {
+      asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: "n", mesh: 0 }],
+      meshes: [{ name: "m", primitives: [{ attributes: { POSITION: 0 }, mode: 4 }] }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" }],
+      bufferViews: [{ buffer: 0, byteLength: bytes.byteLength }],
+      buffers: [{ byteLength: bytes.byteLength, uri: `data:application/octet-stream;base64,${Buffer.from(bytes).toString("base64")}` }],
+    };
+    mutate?.(json);
+    return new TextEncoder().encode(JSON.stringify(json)).buffer;
+  };
+  const read = file => readGltf(file, { mesh: "m", scale: 1, offset: [0, 0, 0] });
+
+  // Exponential DAG fanout: depth 14 (well below MAX_DEPTH = 64) with 2^14 = 16384 visits (> MAX_VISITS = 4096).
+  assert.throws(() => read(buildGltf(json => {
+    json.nodes = Array.from({ length: 15 }, (_, i) => i < 14 ? { children: [i + 1, i + 1] } : { name: "n", mesh: 0 });
+  })), /exceeds 4096 node visits/);
+
+  // GLB header total length invalid (< 12 or > byteLength), truncated chunk header, and 32-bit overflow chunk length.
+  const makeGlb = (headerTotal, chunkLen) => {
+    const buf = new ArrayBuffer(24);
+    const view = new DataView(buf);
+    view.setUint32(0, 0x46546c67, true);
+    view.setUint32(4, 2, true);
+    view.setUint32(8, headerTotal, true);
+    view.setUint32(12, chunkLen, true);
+    view.setUint32(16, 0x4e4f534a, true);
+    return buf;
+  };
+  assert.throws(() => read(makeGlb(8, 0)), /glB header length is invalid/);
+  assert.throws(() => read(makeGlb(1024, 0)), /glB header length is invalid/);
+  assert.throws(() => read(makeGlb(16, 0)), /glB chunk header runs past the end of the file/);
+  assert.throws(() => read(makeGlb(24, 0xffffffff)), /a glB chunk runs past the end of the file/);
+
+  // BufferView missing byteLength or exceeding its buffer.
+  assert.throws(() => read(buildGltf(json => { delete json.bufferViews[0].byteLength; })), /byteLength is not a non-negative integer/);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteLength = 40; })), /its buffer view exceeds its buffer/);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteOffset = 4; })), /its buffer view exceeds its buffer/);
+
+  // Byte stride and offset alignment validation.
+  const interleaved = new ArrayBuffer(48);
+  const f32 = new Float32Array(interleaved);
+  f32.set([0, 0, 0, 99, 1, 0, 0, 99, 0, 1, 0, 99]);
+  assert.equal(read(buildGltf(json => { json.bufferViews[0].byteStride = 16; }, interleaved)).indices.length, 3);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteStride = 8; }, interleaved)), /smaller than the element size/);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteStride = 14; }, interleaved)), /not aligned to 4 bytes/);
+  assert.throws(() => read(buildGltf(json => { json.accessors[0].byteOffset = 2; }, interleaved)), /not aligned to 4 bytes/);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteOffset = 2; json.bufferViews[0].byteLength = 40; }, interleaved)), /not aligned to 4 bytes/);
+  assert.throws(() => read(buildGltf(json => { json.bufferViews[0].byteStride = 20; }, interleaved)), /it reads past its buffer/);
+  assert.throws(() => read(buildGltf(json => { json.buffers[0].uri = "data:application/octet-stream;base64,!!!not-base64!!!"; })), /invalid base64 data URI/);
+});
+
 /** A fake `fetch`: files by URL, with a count of requests. */
 function network(files, { delay = 0 } = {}) {
   const log = [];

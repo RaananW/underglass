@@ -373,26 +373,35 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const shader = shaderFor(custom);
     const effect = createEffectWrapper(engine!, { name, bindings: shader.bindings, fragmentWGSL: shader.fragmentWGSL, vertexWGSL: shader.vertexWGSL, blend: layerBlend });
     resources.effects++;
+    let renderer: ReturnType<typeof createEffectRenderer> | undefined;
     try {
       setEffectTexture(effect, "layer0", layer.texture);
-      const renderer = createEffectRenderer(engine!.surfaces[0], effect, { name, clear: false });
+      renderer = createEffectRenderer(engine!.surfaces[0], effect, { name, clear: false });
       resources.renderers++;
       const pass: Pass = { effect, renderer, texture: layer.texture, custom };
       // A layer whose scene already has emitters gets its face pool with the pass, its pipeline built now (registered and
       // taken off again, as the successor's passes are), so the first frame of a new composition does not compile it.
       const material = layer.material?.();
       if (custom?.relief && isSceneMaterial(material) && material.scene.format === "strata-scene" && material.scene.emitters !== undefined) {
+        let lightRegistered = false;
         try {
           pass.light = createLight(pass, layer.id);
           registerFrameGraphContext(pass.light.context);
+          lightRegistered = true;
           unregisterFrameGraphContext(pass.light.context);
+          lightRegistered = false;
         } catch (error) {
           console.error("Underglass face pool preparation failed; it is created on first use", error);
-          if (pass.light) { disposeFrameGraphContext(pass.light.context); disposeEffectWrapper(pass.light.effect); resources.lightPasses--; pass.light = undefined; }
+          if (pass.light) {
+            if (lightRegistered) unregisterFrameGraphContext(pass.light.context);
+            disposeFrameGraphContext(pass.light.context); disposeEffectWrapper(pass.light.effect);
+            resources.lightPasses--; pass.light = undefined;
+          }
         }
       }
       return pass;
     } catch (error) {
+      if (renderer) { disposeEffectRenderer(renderer); resources.renderers--; }
       disposeEffectWrapper(effect); resources.effects--;
       throw error;
     }
@@ -459,12 +468,26 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const effect = createEffectWrapper(engine!, { name: "underglass-background",
         fragmentWGSL: "@fragment fn effectFragment(input: EffectVertexOutput) -> @location(0) vec4f { return vec4f(0.0); }" });
       resources.effects++;
-      const renderer = createEffectRenderer(engine!.surfaces[0], effect, { name: "underglass-background", clear: true, clearColor: { r: 0, g: 0, b: 0, a: 0 } });
-      resources.renderers++;
-      background = { effect, renderer };
+      try {
+        const renderer = createEffectRenderer(engine!.surfaces[0], effect, { name: "underglass-background", clear: true, clearColor: { r: 0, g: 0, b: 0, a: 0 } });
+        resources.renderers++;
+        background = { effect, renderer };
+      } catch (error) {
+        disposeEffectWrapper(effect); resources.effects--;
+        throw error;
+      }
     }
-    registerEffectRenderer(background.renderer);
-    for (const pass of next) registerEffectRenderer(pass.renderer);
+    const mounted: ReturnType<typeof createEffectRenderer>[] = [];
+    try {
+      registerEffectRenderer(background.renderer);
+      mounted.push(background.renderer);
+      for (const pass of next) { registerEffectRenderer(pass.renderer); mounted.push(pass.renderer); }
+    } catch (error) {
+      for (const renderer of mounted) unregisterEffectRenderer(renderer);
+      passes = [];
+      registered = false;
+      throw error;
+    }
     passes = next;
     registered = true;
   }
@@ -617,10 +640,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       ? (() => { const inverse = matrix.inverse(); return [[inverse.a, inverse.c, inverse.e], [inverse.b, inverse.d, inverse.f], [0, 0, 1]]; })()
       : invertRows(homography(matrix)) as unknown as [number[], number[], number[]];
     const corners = [[light.draw.x0, light.draw.y0], [light.draw.x1, light.draw.y0], [light.draw.x0, light.draw.y1], [light.draw.x1, light.draw.y1]]
-      .map(([x, y]) => { const point = matrix.transformPoint({ x: x!, y: y! }); return { x: point.x / point.w, y: point.y / point.w }; });
+      .map(([x, y]) => matrix.transformPoint({ x: x!, y: y! }));
     const pad = 2, frame = light.frame;
-    const bounds: [number, number, number, number] = [Math.max(0, Math.min(...corners.map(point => point.x)) - pad), Math.max(0, Math.min(...corners.map(point => point.y)) - pad),
-      Math.min(frame.width, Math.max(...corners.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...corners.map(point => point.y)) + pad)];
+    const fullFrame = corners.some(point => !(point.w > 1e-6));
+    const projected = fullFrame ? [] : corners.map(point => ({ x: point.x / point.w, y: point.y / point.w }));
+    const bounds: [number, number, number, number] = fullFrame
+      ? [0, 0, frame.width, frame.height]
+      : [Math.max(0, Math.min(...projected.map(point => point.x)) - pad), Math.max(0, Math.min(...projected.map(point => point.y)) - pad),
+        Math.min(frame.width, Math.max(...projected.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...projected.map(point => point.y)) + pad)];
     const content = layer.contentExtent;
     packPoolHeader(data, { dpr: frame.dpr, frame, opacity: light.opacity, bounds, rows, draw: light.draw,
       grid: [content.pixelWidth / Math.max(1, content.width), content.pixelHeight / Math.max(1, content.height), content.pixelWidth, content.pixelHeight], extent: layer.extent });
@@ -1379,24 +1406,40 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (![size.width, size.height, size.dpr].every(value => Number.isFinite(value) && value > 0)
       || Math.max(outputWidth, outputHeight) > observer!.maxTextureDimension2D
       || outputWidth * outputHeight > budget.pixels * 4) throw new Error("GPU output size/device budget exceeded");
-    const next = current.map((spec, index) => {
-      const extent = extents[index]!;
-      // Reuse a texture only for the same layer slot and only if it is already large enough.
-      const retained = (pending?.layers ?? layers).find(layer => layer.id === spec.id
-        && layer.coverage.slot === logicalSlots.get(spec.id)
-        && layer.texture.texture.width >= Math.ceil(extent.pixelWidth) && layer.texture.texture.height >= Math.ceil(extent.pixelHeight));
-      const layout = { width: extent.width, height: extent.height };
-      if (retained) return { ...retained, ...spec, extent: layout };
-      // Nearest taps: the composition shader filters bilinearly in premultiplied space.
-      // The native grid can be fractional (a layer laid out at 377.25 px); the texture holds whole texels.
-      const texture = createDynamicTexture(engine!, Math.ceil(extent.pixelWidth), Math.ceil(extent.pixelHeight), { minFilter: "nearest", magFilter: "nearest" });
-      textures.add(texture); resources.textures++;
-      return { ...spec, extent: layout, texture,
-        coverage: { slot: logicalSlots.get(spec.id)!, capturedSlot: -1, width: 0, height: 0, pixelWidth: 0, pixelHeight: 0 },
-        contentExtent: { width: 0, height: 0, pixelWidth: 0, pixelHeight: 0 } };
-    });
-    for (const spec of current) metrics.perLayer[spec.id] ??= { captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, inputCapturesSkipped: 0, mutationsIgnored: 0 };
-    const custom = next.map(customOf);
+    const createdTextures: DynamicTexture2D[] = [];
+    const releaseCreatedTextures = () => {
+      for (const texture of createdTextures) {
+        if (!textures.delete(texture)) continue;
+        releaseTexture(texture);
+        resources.textures--;
+      }
+    };
+    let next: Layer[];
+    let custom: (PassShaders | undefined)[];
+    try {
+      next = current.map((spec, index) => {
+        const extent = extents[index]!;
+        // Reuse a texture only for the same layer slot and only if it is already large enough.
+        const retained = (pending?.layers ?? layers).find(layer => layer.id === spec.id
+          && layer.coverage.slot === logicalSlots.get(spec.id)
+          && layer.texture.texture.width >= Math.ceil(extent.pixelWidth) && layer.texture.texture.height >= Math.ceil(extent.pixelHeight));
+        const layout = { width: extent.width, height: extent.height };
+        if (retained) return { ...retained, ...spec, extent: layout };
+        // Nearest taps: the composition shader filters bilinearly in premultiplied space.
+        // The native grid can be fractional (a layer laid out at 377.25 px); the texture holds whole texels.
+        const texture = createDynamicTexture(engine!, Math.ceil(extent.pixelWidth), Math.ceil(extent.pixelHeight), { minFilter: "nearest", magFilter: "nearest" });
+        textures.add(texture); resources.textures++;
+        createdTextures.push(texture);
+        return { ...spec, extent: layout, texture,
+          coverage: { slot: logicalSlots.get(spec.id)!, capturedSlot: -1, width: 0, height: 0, pixelWidth: 0, pixelHeight: 0 },
+          contentExtent: { width: 0, height: 0, pixelWidth: 0, pixelHeight: 0 } };
+      });
+      for (const spec of current) metrics.perLayer[spec.id] ??= { captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, inputCapturesSkipped: 0, mutationsIgnored: 0 };
+      custom = next.map(customOf);
+    } catch (error) {
+      releaseCreatedTextures();
+      throw error;
+    }
     // Each layer keeps its pass while its texture, custom effect and material are unchanged.
     // Finds an existing pass bound to the same texture and custom definitions, searching the given compositions.
     const reuse = (layer: Layer, definition: PassShaders | undefined, from: (Composition | undefined)[]) =>
@@ -1430,10 +1473,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         options.onMeasure?.({ kind: "effectCompileMs", at: performance.now(), durationMs: performance.now() - compileStarted, phase: "admission" });
       });
       // Public registration prepares pipelines/bindings, without a submitted frame.
-      for (const pass of created) { registerEffectRenderer(pass.renderer); unregisterEffectRenderer(pass.renderer); }
+      for (const pass of created) {
+        registerEffectRenderer(pass.renderer);
+        unregisterEffectRenderer(pass.renderer);
+      }
     } catch (error) {
-      // No commands were submitted by preparation, so these bindings are idle.
+      // No commands were submitted by preparation, so these bindings and newly created textures are idle.
       for (const pass of created) disposePass(pass);
+      releaseCreatedTextures();
       void compilation.catch(reportFailure);
       void device.popErrorScope().catch(reportFailure);
       throw error;
@@ -1603,9 +1650,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         }
       }
       const created: Pass[] = [];
-      try { for (const [index, layer] of layers.entries()) created.push(createPass(layer, admittedCustom[index], `${name}-${index}`)); }
-      catch (error) { for (const pass of created) disposePass(pass); throw error; }
-      present(created);
+      try {
+        for (const [index, layer] of layers.entries()) created.push(createPass(layer, admittedCustom[index], `${name}-${index}`));
+        present(created);
+      } catch (error) { for (const pass of created) disposePass(pass); throw error; }
     }
     /** Resolves on the next animation frame; rejects with the signal's reason if aborted first. */
     function admissionFrame(signal: AbortSignal): Promise<void> {
