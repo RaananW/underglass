@@ -40,8 +40,104 @@ import { canvasPixelScale } from "./viewport.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
 import { LAYER_PASS_FLOATS, type CompiledMotion, type CompiledProgramSet } from "./compiled.js";
-import { instrumentFaceScene, type InstrumentScene } from "./instrument.js";
-import { createInstrumentController, INSTRUMENT_SUCCESSOR_DEFERRAL_MS, type InstrumentController, type InstrumentLayerInput, type InstrumentTestHook } from "./instrument-pass.js";
+import { instrumentFaceScene, INSTRUMENT_SUCCESSOR_DEFERRAL_MS, type InstrumentScene } from "./instrument-scene.js";
+import type { InstrumentController, InstrumentControllerOptions, InstrumentLayerInput, InstrumentTestHook } from "./instrument-pass.js";
+
+let instrumentControllerFactory: ((options: InstrumentControllerOptions) => InstrumentController) | undefined;
+let instrumentControllerLoad: Promise<(options: InstrumentControllerOptions) => InstrumentController> | undefined;
+function loadInstrumentController() {
+  if (instrumentControllerFactory) return Promise.resolve(instrumentControllerFactory);
+  return instrumentControllerLoad ??= import("./instrument-pass.js").then(module => {
+    instrumentControllerFactory = module.createInstrumentController;
+    return instrumentControllerFactory;
+  }, error => {
+    instrumentControllerLoad = undefined;
+    throw error;
+  });
+}
+
+/**
+ * Manages lazy dynamic loading and lifecycle for the 3D Instrument controller on one renderer.
+ * Keeps `instrument-pass.ts` and its 3D-only dependencies out of the initial `@underglass/core`
+ * entry chunk until a layer actually uses `material.kind === "instrument"`, and prevents stale
+ * loads from creating controllers or leaking GPU resources across disposal or device loss.
+ * @internal
+ */
+export function createLazyInstrumentSlot<Options, Controller extends { dispose(): void }>(
+  load: () => Promise<(options: Options) => Controller>,
+  onError: (error: unknown) => void = error => console.error("Underglass instrument pass failed to load; keeping Relief presentation", error),
+  getCached?: () => ((options: Options) => Controller) | undefined,
+) {
+  let factory: ((options: Options) => Controller) | undefined;
+  let pending: Promise<void> | undefined;
+  let readyCallback: (() => void) | undefined;
+  let controller: Controller | undefined;
+  let failed = false;
+  let epoch = 0;
+
+  function startLoad() {
+    if (pending) return pending;
+    const loadEpoch = epoch;
+    const request = load().then(loaded => {
+      factory = loaded;
+      if (pending === request) pending = undefined;
+      if (loadEpoch !== epoch) return;
+      const notify = readyCallback;
+      readyCallback = undefined;
+      notify?.();
+    }, error => {
+      if (pending === request) pending = undefined;
+      if (loadEpoch !== epoch) return;
+      readyCallback = undefined;
+      failed = true;
+      onError(error);
+    });
+    pending = request;
+    return request;
+  }
+
+  return {
+    get current() { return controller; },
+    get pending() { return pending; },
+    get loading() { return pending !== undefined; },
+    get failed() { return failed; },
+    clearFailure() { failed = false; },
+    preload(): Promise<void> {
+      if (controller || factory) return Promise.resolve();
+      const cached = getCached?.();
+      if (cached) { factory = cached; return Promise.resolve(); }
+      if (failed) return Promise.resolve();
+      return startLoad();
+    },
+    acquire(createOptions: () => Options, onReady: () => void): Controller | undefined {
+      if (controller) return controller;
+      const create = factory ?? getCached?.();
+      if (create) {
+        factory = create;
+        controller = create(createOptions());
+        return controller;
+      }
+      if (failed) return undefined;
+      readyCallback = onReady;
+      startLoad();
+      return undefined;
+    },
+    cancelPending() {
+      epoch++;
+      pending = undefined;
+      readyCallback = undefined;
+    },
+    reset() {
+      epoch++;
+      pending = undefined;
+      readyCallback = undefined;
+      failed = false;
+      const previous = controller;
+      controller = undefined;
+      previous?.dispose();
+    },
+  };
+}
 
 /** Marks an element whose presenter draws its value itself with its native paint hidden: its `input` events queue no capture. */
 export const GPU_VALUE_ATTRIBUTE = "data-underglass-gpu-value";
@@ -312,9 +408,15 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // probe context it has returned (those it no longer returns are kept off the surface).
   let instrumentAttached = false;
   const instrumentKnown = new Set<RenderingContext>();
-  // The `instrument` material's mesh passes on the current engine (`instrument-pass.ts`), created with the first
-  // instrument layer and released with the engine.
-  let instrument: InstrumentController | undefined;
+  // The `instrument` material's mesh passes on the current engine (`instrument-pass.ts`), lazily loaded and created
+  // with the first instrument layer and released with the engine.
+  const instrumentSlot = createLazyInstrumentSlot<InstrumentControllerOptions, InstrumentController>(
+    loadInstrumentController,
+    undefined,
+    () => instrumentControllerFactory,
+  );
+  // Set if the lazy instrument chunk finishes loading while admission is still in `mode === "admitting"`.
+  let instrumentNeedsDraw = false;
   // Emitters (`emitters.ts`, `docs/archive/instrument-phase2.md` item 2): what each lit layer draws this frame, the
   // diagnostics of the last frame, why the face pools are off (the draw order was refused), their task timings.
   const lightFrame = new Map<string, FrameLight>();
@@ -544,7 +646,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function orderContexts() {
     const hook = options.instrumentProbe;
     const probe = !!hook && instrumentAttached;
-    const owned = instrument?.scenes();
+    const owned = instrumentSlot.current?.scenes();
     // Face pools on the surface: right after their layer's pass, before its mesh scene.
     const pools = new Set<RenderingContext>(passes.flatMap(pass => (pass.light?.registered ? [pass.light.context as unknown as RenderingContext] : [])));
     if (!engine || !registered || !probe && !owned?.size && !pools.size) return;
@@ -554,7 +656,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       desired.push(passes[index]!.renderer);
       const light = passes[index]!.light;
       if (light?.registered) desired.push(light.context as unknown as RenderingContext);
-      if (owned?.size) for (const context of instrument!.contexts(layer.id)) if (!desired.includes(context)) desired.push(context);
+      if (owned?.size) for (const context of instrumentSlot.current!.contexts(layer.id)) if (!desired.includes(context)) desired.push(context);
       if (probe) for (const context of hook.contexts({ id: layer.id, element: layer.element, matrix: () => layer.matrix(), texture: layer.texture })) {
         // Only contexts the probe registered (or that core took off the surface earlier) are drawn.
         if (desired.includes(context) || !list.includes(context) && !instrumentKnown.has(context)) continue;
@@ -565,7 +667,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const next = [...desired, ...list.filter(context => !desired.includes(context) && !instrumentKnown.has(context) && !owned?.has(context) && !pools.has(context))];
     if (next.length === list.length && next.every((context, index) => context === list[index])) return;
     const refused = (reason: string) => {
-      if (owned?.size) instrument!.orderFailed(reason);
+      if (owned?.size) instrumentSlot.current!.orderFailed(reason);
       if (pools.size) lightsOff(reason);
     };
     try { list.length = 0; for (const context of next) list.push(context); }
@@ -626,7 +728,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   /** The face scene a layer's guard is bounded on: the relief scene as drawn (an Instrument layer's with its step-downs). */
   function faceOf(id: string, scene: ReliefScene | InstrumentScene): ReliefScene {
     return scene.version === 4 && "objects" in scene && (scene as InstrumentScene).kind === "instrument"
-      ? instrumentFaceScene(scene as InstrumentScene, instrument?.stepped(id) ?? (scene as InstrumentScene).objects.map((_, index) => index))
+      ? instrumentFaceScene(scene as InstrumentScene, instrumentSlot.current?.stepped(id) ?? (scene as InstrumentScene).objects.map((_, index) => index))
       : scene as ReliefScene;
   }
   /**
@@ -698,7 +800,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (!engine) return;
     const any = passes.some(pass => pass.light?.registered);
     if (!any) {
-      if (lightTiming.enabled && !instrument?.active()) { lightTiming.enabled = false; void setRenderTaskGpuTimingEnabled(engine, false).catch(() => undefined); }
+      if (lightTiming.enabled && !instrumentSlot.current?.active()) { lightTiming.enabled = false; void setRenderTaskGpuTimingEnabled(engine, false).catch(() => undefined); }
       lightTiming.enabled = false;
       return;
     }
@@ -742,31 +844,47 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       }),
     };
   }
+  /** Schedules one GPU redraw for the instrument pass (shared by lazy chunk arrival and controller rebuilds). */
+  function scheduleInstrumentDraw() {
+    if (scheduled || mode !== "gpu") return;
+    resources.scheduledFrames++;
+    scheduled = requestAnimationFrame(() => {
+      scheduled = 0; resources.scheduledFrames--;
+      try { draw(); } catch (error) { console.error("Underglass instrument frame failed", error); }
+    });
+  }
   /**
    * The `instrument` material's frame, inside `draw()` after native geometry: hands the controller every presented
    * layer (an instrument one with its scene), so it can step objects down, start builds and write instances in this
-   * frame. Creates the controller with the first instrument layer.
+   * frame. Lazily loads and creates the controller with the first instrument layer; while loading, the face renders at
+   * the Relief level with zero blank frames and redraws once the chunk arrives.
    */
   function instrumentFrame(shift: number) {
     if (!engine || !queue || !observer) return;
     const any = layers.some(layer => layer.material?.()?.kind === "instrument");
-    if (!any && !instrument?.active()) return;
-    if (!instrument) {
-      const lost = observer.lost;
-      instrument = createInstrumentController({ engine, queue: queue as unknown as GPUQueue, device: () => configuredDevice(output), lost, stage: () => options.size(),
+    if (!any && !instrumentSlot.current?.active()) {
+      instrumentSlot.clearFailure();
+      return;
+    }
+    const activeEngine = engine, activeObserver = observer, activeGeneration = generation;
+    const controller = instrumentSlot.acquire(
+      () => ({
+        engine: activeEngine, queue: queue as unknown as GPUQueue, device: () => configuredDevice(output),
+        lost: activeObserver.lost, stage: () => options.size(),
         texture: id => layers.find(layer => layer.id === id)?.texture,
         preparation: () => preparation, onMeasure: options.onMeasure, testHook: options.instrumentTestHook,
         keepTiming: () => lightTiming.enabled,
-        requestDraw: () => {
-          if (scheduled || mode !== "gpu") return;
-          resources.scheduledFrames++;
-          scheduled = requestAnimationFrame(() => {
-            scheduled = 0; resources.scheduledFrames--;
-            try { draw(); } catch (error) { console.error("Underglass instrument frame failed", error); }
-          });
-        } });
-    }
-    instrument.frame(layers.map((layer): InstrumentLayerInput => {
+        requestDraw: scheduleInstrumentDraw,
+      }),
+      () => {
+        if (engine !== activeEngine || observer !== activeObserver || generation !== activeGeneration || lostInfo) return;
+        if (!layers.some(layer => layer.material?.()?.kind === "instrument")) return;
+        if (mode === "gpu") scheduleInstrumentDraw();
+        else if (mode === "admitting") instrumentNeedsDraw = true;
+      },
+    );
+    if (!controller) return;
+    controller.frame(layers.map((layer): InstrumentLayerInput => {
       const material = layer.material?.();
       const matrix = shift === 0 ? layer.matrix() : new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
       return { id: layer.id, scene: material?.kind === "instrument" ? material.scene : undefined, matrix,
@@ -806,7 +924,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         const material = layer.material?.();
         // An instrument layer's face is its relief primitives plus the objects drawn at the Relief level this frame.
         const scene = material?.kind === "instrument"
-          ? instrumentFaceScene(material.scene, instrument?.stepped(layer.id) ?? material.scene.objects.map((_, object) => object))
+          ? instrumentFaceScene(material.scene, instrumentSlot.current?.stepped(layer.id) ?? material.scene.objects.map((_, object) => object))
           : isSceneMaterial(material) ? material.scene : undefined;
         let relief = scene ? reliefUniforms(scene) : noRelief;
         // A lit layer's relief binding carries its emitter block (the specular term), written into the pass's own copy.
@@ -944,7 +1062,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       // An element that left the canvas has no native transform to read (a layer the runtime holds while a commit removes it).
       transforms: mode === "gpu" ? current.filter(layer => inHost(layer.element)).map(layer => ({ id: layer.element.id, matrix: Array.from(nativeHost().getElementTransform(layer.element).toFloat64Array()) })) : [],
       /** The `instrument` material's diagnostics, or null before the first instrument layer on this engine. */
-      instrument: instrument?.state() ?? null,
+      instrument: instrumentSlot.current?.state() ?? null,
       /** Emitters (`emitters.ts`): per lit layer what it draws and drops, its guard and its face pool. */
       emitters: lightState(),
     };
@@ -1010,8 +1128,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (observer) { observer.release(); observer = undefined; resources.lossObservers--; }
     detachInstrument();
     // Instrument scenes go before the engine; the caller has fenced the GPU or the device is lost.
-    instrument?.dispose();
-    instrument = undefined;
+    instrumentNeedsDraw = false;
+    instrumentSlot.reset();
     releaseComposition();
     lightFrame.clear();
     lightStates.clear();
@@ -1091,6 +1209,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     reason = message;
     reasonCode = undefined;
     generation++;
+    instrumentNeedsDraw = false;
+    instrumentSlot.cancelPending();
     cancelScheduled();
     output.hidden = true;
     releaseOutputHold();
@@ -1146,7 +1266,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (work) await work;
       if (preparation) await preparation;
       if (engine) {
-       const outstanding = Promise.all([...retirements, ...(instrument?.retirements() ?? []), ...(probeReadback?.active ? [probeReadback.completion] : [])]).then(() => undefined);
+       const outstanding = Promise.all([...retirements, ...(instrumentSlot.current?.retirements() ?? []), ...(probeReadback?.active ? [probeReadback.completion] : [])]).then(() => undefined);
        const { outcome, completion } = await waitForTeardown(engine, observer?.lost, TEARDOWN_FENCE_MS, outstanding);
         sample(metrics.fenceOutcomes, outcome);
         metrics.fenceCount++;
@@ -1277,7 +1397,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       writeUniforms(dx, tint);
       renderFrame(engine, 16.67);
       submittedGeneration = publicationGeneration;
-      instrument?.afterFrame();
+      instrumentSlot.current?.afterFrame();
       lightsAfterFrame();
     } catch (error) {
       if (mode === "gpu") {
@@ -1337,10 +1457,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   async function settle() {
     const deadline = performance.now() + SETTLE_TIMEOUT_MS;
     const paints = completedPaints;
-    while (scheduled || work || preparation || pending || paintRequested && completedPaints === paints) {
+    while (scheduled || work || preparation || pending || mode === "gpu" && instrumentSlot.loading || paintRequested && completedPaints === paints) {
       if (performance.now() > deadline) throw new Error(`Native refresh did not settle within ${SETTLE_TIMEOUT_MS} ms`);
       if (work) await work;
       else if (preparation) await preparation;
+      else if (mode === "gpu" && instrumentSlot.pending) await instrumentSlot.pending;
       else await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     }
   }
@@ -1552,10 +1673,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         if (preparationSettled) return;
         preparationTimer = setTimeout(() => reject(new Error(`Successor composition preparation timed out after ${PREPARATION_TIMEOUT_MS} ms`)), PREPARATION_TIMEOUT_MS);
       };
-      const gate = instrument?.gate();
-      if (!gate) { start(); return; }
+      const controller = instrumentSlot.current;
+      const gate = controller?.gate();
+      if (!gate || !controller) { start(); return; }
       // The deferral has a ceiling (`INSTRUMENT_SUCCESSOR_DEFERRAL_MS`, 3 s): a build that hangs cannot hold a successor longer.
-      const waiting = performance.now(), controller = instrument!;
+      const waiting = performance.now();
       let ceiling: ReturnType<typeof setTimeout> | undefined, begun = false;
       const begin = (byCeiling = false) => {
         if (begun) return;
@@ -1902,6 +2024,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       boundary.assertMovable();
       if (!navigator.gpu) throw new Error("WebGPU unavailable");
       if (admissionCancellation) throw new Error(admissionCancellation);
+      // Overlap the lazy 3D Instrument chunk fetch with engine creation when an instrument layer is already present.
+      if (options.layers().some(layer => layer.material?.()?.kind === "instrument")) void instrumentSlot.preload();
       resources.pendingEngines++;
       const engineStarted = performance.now();
       // The engine is adopted whenever it arrives. It is disposed instead only if admission gave up on it
@@ -2026,6 +2150,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         }
         reconcile(true);
         if (preparation) await preparation;
+        // Wait for the lazy 3D Instrument chunk before the first GPU frame when an instrument layer is enrolled,
+        // so the admission frame instantiates the controller synchronously and holds the compile gate on return.
+        if (current.some(layer => layer.material?.()?.kind === "instrument")) {
+          await Promise.race([instrumentSlot.preload(), cancelled]);
+        }
         assertCurrentAdmission("dom", true);
         const latest = options.layers(), latestSize = options.size();
         // The output is still invisible, so its bitmap follows the frame as measured now: a resize during the probe, or the
@@ -2089,6 +2218,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       output.hidden = false;
       reason = "Current content=drawable owning WebGPU canvas; synchronous native-paint direct public textures; complete same-root GPU successors.";
       reasonCode = undefined;
+      if (instrumentNeedsDraw) {
+        instrumentNeedsDraw = false;
+        scheduleInstrumentDraw();
+      }
       if (options.instrumentProbe && !instrumentAttached) {
         instrumentAttached = true;
         try { options.instrumentProbe.attach({ engine: engine!, draw }); }
@@ -2111,6 +2244,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   async function disable() {
     if (mode === "disposed") return state();
     if (terminalCleanupPending) return state();
+    instrumentNeedsDraw = false;
+    instrumentSlot.cancelPending();
     await settle();
     await recoverToDOM("Explicit disable: original controls and React root retained in ordinary DOM.");
     return state();

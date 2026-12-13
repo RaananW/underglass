@@ -7,7 +7,7 @@
  */
 import { validateReliefScene, type ReliefScene } from "./relief.js";
 import { validateStageScene, type StageScene } from "./stage.js";
-import { validateInstrumentScene, type InstrumentScene } from "./instrument.js";
+import { validateInstrumentScene, type InstrumentScene } from "./instrument-scene.js";
 import { validateEmitters, type SceneEmitter } from "./emitters.js";
 
 /** Effect clock: `seconds` is the effect time (0..1e6) and `playing` whether it advances each frame. */

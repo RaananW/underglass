@@ -225,7 +225,7 @@ export function compositionUniforms(layers: CompositeLayer[], dpr: number, shift
  */
 function layerBody(index: number, base: number, playback: number | undefined, custom: readonly (ApplicationEffect | undefined)[],
   decorativeAnimation: boolean, emit: (alpha: string) => string, materials: readonly (ApplicationEffect | undefined)[] = [], relief = false) {
-  return `{
+  return /* wgsl */ `{
       // Canvas to layer-local through the inverse homography; the third row is (0, 0, 1) for an affine layer.
       // Guard w near/behind the projective horizon without branching before dpdx/dpdy.
       let w = dot(state[${base + 13}].xyz, vec3f(p, 1.0));
@@ -233,7 +233,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
       var local = vec2f(dot(state[${base}].xyz, vec3f(p, 1.0)),
         dot(state[${base + 1}].xyz, vec3f(p, 1.0))) / select(1.0, w, validW);
       var compiledOpacity = 1.0;
-      ${playback !== undefined ? `let playback = state[${playback}];
+      ${playback !== undefined ? /* wgsl */ `let playback = state[${playback}];
       if (playback.x > 0.0) {
         let motion = compiled_sample(u32(playback.x), playback.y);
         let delta = local - motion.position;
@@ -256,7 +256,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
       // A relief material also draws its shadow outset: drawCoverage covers the grown rectangle, and the captured
       // alpha is scaled so that layer pixels keep their coverage while outset pixels hold no content.
       var drawCoverage = coverage;
-      ${relief ? `if (state[${base + 11}].x == 2.0) {
+      ${relief ? /* wgsl */ `if (state[${base + 11}].x == 2.0) {
         let draw = state[${base + 12}];
         let inDraw = min(local - draw.xy, draw.zw - local) / footprint;
         drawCoverage = max(coverage, select(0.0, clamp(min(inDraw.x, inDraw.y) + 0.5, 0.0, 1.0), validW));
@@ -282,7 +282,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
             blueAt -= delta;
           }
           ${custom.map((definition, customIndex) => displaces(definition)
-            ? `if (control.x == 5.0 && control.z == ${customIndex}.0) {
+            ? /* wgsl */ `if (control.x == 5.0 && control.z == ${customIndex}.0) {
             // The three channels sample one position unless a chromatic operation has parted them.
             let before = greenAt;
             greenAt = custom${customIndex}(before, extent, control.y, parameters);
@@ -298,13 +298,13 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
         var sample = green;
         if (!all(redAt == greenAt)) { sample.r = filtered(layer${index}, sampler${index}, redAt * grid, captured).r; }
         if (!all(blueAt == greenAt)) { sample.b = filtered(layer${index}, sampler${index}, blueAt * grid, captured).b; }
-        ${custom.some(displaces) ? `// A displacement draws nothing from outside the layer's visible box: the edge is one captured pixel wide,
+        ${custom.some(displaces) ? /* wgsl */ `// A displacement draws nothing from outside the layer's visible box: the edge is one captured pixel wide,
         // and an identity displacement leaves every pixel of an aligned layer whole.
         if (displaced) {
           let room = min(greenAt - low, high - greenAt) * grid;
           sample.a *= clamp(min(room.x, room.y) + 0.5, 0.0, 1.0);
         }` : ""}
-        ${materials.some(Boolean) ? `// The material: one brightness factor per point, from the material on a neutral input (never the
+        ${materials.some(Boolean) ? /* wgsl */ `// The material: one brightness factor per point, from the material on a neutral input (never the
         // captured colour), within interior.max, so text and its face change together (Strata Rendering Model 2.9).
         let materialControl = state[${base + 11}];
         if (materialControl.x == 1.0) {
@@ -316,7 +316,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
           let factor = clamp(2.0 * dot(lit.rgb, vec3f(0.2126, 0.7152, 0.0722)), 1.0 - budget, 1.0 + budget);
           sample = vec4f(min(sample.rgb * factor, vec3f(1.0)), sample.a);
         }` : ""}
-        ${relief ? `// The built-in relief material (Strata Rendering Model), shading the scene in the relief binding.
+        ${relief ? /* wgsl */ `// The built-in relief material (Strata Rendering Model), shading the scene in the relief binding.
         if (state[${base + 11}].x == 2.0) { sample = reliefShade(local, vec4f(sample.rgb, sample.a * coverage / drawCoverage)); }` : ""}
         for (var operation = 0u; operation < 3u; operation++) {
           let control = state[${base + 4}u + operation * 2u];
@@ -331,7 +331,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
             ? `if (control.x == 4.0 && state[${base + 2}].w == ${customIndex}.0) { sample = clamp(custom${customIndex}(sample, local, extent, control.y, parameters), vec4f(0.0), vec4f(1.0)); }`
             : "").join("\n")}
         }
-        ${decorativeAnimation ? `if (state[${base + 2}].w == 1.0) {
+        ${decorativeAnimation ? /* wgsl */ `if (state[${base + 2}].w == 1.0) {
           sample.a *= 1.0 - 0.65 * (1.0 - abs(2.0 * fract(state[0].z / 2.0) - 1.0));
         }` : ""}
         ${emit(`sample.a * state[${base + 2}].z * compiledOpacity * drawCoverage`)}
@@ -348,7 +348,7 @@ function customDeclarations(custom: readonly (ApplicationEffect | undefined)[], 
 }
 
 /** Shared WGSL helpers: edge falloff, the ripple `warp` and premultiplied bilinear `filtered` sampling. */
-const helpers = `
+const helpers = /* wgsl */ `
       fn edge(local: vec2f, extent: vec2f) -> f32 { return smoothstep(0.0, 16.0, min(min(local.x, local.y), min(extent.x - local.x, extent.y - local.y))); }
       fn warp(local: vec2f, extent: vec2f, amplitude: f32, seconds: f32) -> vec2f {
         if (amplitude == 0.0) { return local; }
@@ -395,7 +395,7 @@ export function compositionShader(count: number, custom: readonly (ApplicationEf
   for (let index = 0; index < count; index++) {
     bindings.push({ binding: index * 2, kind: "texture", name: `layer${index}` },
       { binding: index * 2 + 1, kind: "sampler", textureBinding: `layer${index}` });
-    declarations += `@group(0) @binding(${index * 2}) var layer${index}: texture_2d<f32>;
+    declarations += /* wgsl */ `@group(0) @binding(${index * 2}) var layer${index}: texture_2d<f32>;
       @group(0) @binding(${index * 2 + 1}) var sampler${index}: sampler;\n`;
     // State layout in vec4s: [0] header, then 13 per layer, then (compiled only) one motion slot per layer.
     body += layerBody(index, 1 + index * BLOCK_VEC4S, compiledWGSL ? 1 + count * BLOCK_VEC4S + index : undefined, custom, decorativeAnimation,
@@ -406,7 +406,7 @@ export function compositionShader(count: number, custom: readonly (ApplicationEf
   return {
     bindings,
     // `state` holds the header vec4 followed by the layer blocks (and compiled slots).
-    fragmentWGSL: `${declarations}${helpers}
+    fragmentWGSL: /* wgsl */ `${declarations}${helpers}
       @group(0) @binding(${count * 2}) var<uniform> state: array<vec4f, ${1 + count * (compiledWGSL ? BLOCK_VEC4S + 1 : BLOCK_VEC4S)}>;
       @fragment fn effectFragment(input: EffectVertexOutput) -> @location(0) vec4f {
         let p = input.position.xy / state[0].x;
@@ -449,7 +449,7 @@ export function layerShader(custom?: ApplicationEffect, compiledWGSL?: string, m
       { binding: 2, kind: "uniform", uniformByteLength: LAYER_PASS_FLOATS * 4, visibility: VERTEX_AND_FRAGMENT },
       ...(relief ? [{ binding: 3, kind: "uniform" as const, uniformByteLength: RELIEF_VEC4S * 16, visibility: FRAGMENT }] : []),
     ],
-    vertexWGSL: `struct EffectVertexOutput { @builtin(position) position: vec4f, @location(0) uv: vec2f };
+    vertexWGSL: /* wgsl */ `struct EffectVertexOutput { @builtin(position) position: vec4f, @location(0) uv: vec2f };
       @vertex fn effectFullscreenVertex(@builtin(vertex_index) vertex: u32) -> EffectVertexOutput {
         // state[1]: layer bounding box (x0, y0, x1, y1) and state[2].xy: frame size, in CSS pixels.
         let bounds = state[1];
@@ -461,14 +461,14 @@ export function layerShader(custom?: ApplicationEffect, compiledWGSL?: string, m
         output.uv = corner;
         return output;
       }`,
-    fragmentWGSL: `${compiledWGSL ?? ""}${customDeclarations(definitions)}${customDeclarations(materials, "material")}${relief ? reliefWGSL : ""}
+    fragmentWGSL: /* wgsl */ `${compiledWGSL ?? ""}${customDeclarations(definitions)}${customDeclarations(materials, "material")}${relief ? reliefWGSL : ""}
       @group(0) @binding(0) var layer0: texture_2d<f32>;
       @group(0) @binding(1) var sampler0: sampler;${helpers}
       @group(0) @binding(2) var<uniform> state: array<vec4f, ${LAYER_PASS_FLOATS / 4}>;
       @fragment fn effectFragment(input: EffectVertexOutput) -> @location(0) vec4f {
         let p = input.position.xy / state[0].x;
         ${layerBody(0, LAYER_HEADER / 4, compiledWGSL ? (LAYER_HEADER + BLOCK) / 4 : undefined, definitions, false,
-          alpha => `let rgb = mix(sample.rgb, sample.bgr, state[0].y);
+          alpha => /* wgsl */ `let rgb = mix(sample.rgb, sample.bgr, state[0].y);
         return vec4f(rgb, ${alpha});`, materials, relief)}
         discard;
         return vec4f(0.0);
