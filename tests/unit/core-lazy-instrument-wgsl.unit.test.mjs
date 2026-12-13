@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { stripWgslSource, transformWgslTemplates } from "../../packages/core/wgsl-strip.mjs";
+import { stripWgslPlugin, stripWgslSource, transformWgslTemplates } from "../../packages/core/wgsl-strip.mjs";
 
 function transpileCoreTs(url) {
   const filePath = fileURLToPath(url.split("?")[0]);
@@ -235,12 +235,52 @@ test("createLazyInstrumentSlot handles dynamic import failure cleanly and retrie
   assert.ok(slot.acquire(() => ({ ok: true }), () => {}));
 });
 
-test("built @underglass/core splits 3D Instrument stack out of index.js and strips WGSL comments", () => {
-  const dir = "packages/core/dist/library";
-  const indexPath = `${dir}/index.js`;
-  const passPath = `${dir}/instrument-pass.js`;
-  const scenePath = `${dir}/instrument-scene.js`;
-  assert.ok(existsSync(indexPath), "packages/core/dist/library/index.js must exist (run npm run build)");
+test("wgsl-strip normalizes Windows paths and CRLF line endings identically to POSIX", () => {
+  const crlfSource = [
+    "export const shader = /* wgsl */ `\r\n",
+    "  // Windows CRLF comment\r\n",
+    "  /* multiline\r\n",
+    "     block comment */\r\n",
+    "  @fragment fn main() -> @location(0) vec4f {\r\n",
+    "    let x = ${value} + 1.0; // trailing\r\n",
+    "    return vec4f(x);\r\n",
+    "  }\r\n",
+    "`;\r\n",
+  ].join("");
+  const lfSource = crlfSource.replace(/\r\n/g, "\n");
+
+  const strippedCrlf = transformWgslTemplates(crlfSource);
+  const strippedLf = transformWgslTemplates(lfSource);
+  assert.ok(!strippedCrlf.includes("Windows CRLF comment"));
+  assert.ok(!strippedCrlf.includes("block comment"));
+  assert.ok(!strippedCrlf.includes("trailing"));
+  assert.equal(
+    strippedCrlf.replace(/\r\n/g, "\n"),
+    strippedLf,
+    "CRLF WGSL output matches LF output",
+  );
+
+  // Vite on Windows passes POSIX-style `D:/...` ids while `import.meta.dirname` produces `D:\...` roots.
+  const plugin = stripWgslPlugin("D:\\a\\underglass\\packages\\core/src");
+  const fromPosixId = plugin.transform(crlfSource, "D:/a/underglass/packages/core/src/composition.ts");
+  assert.ok(fromPosixId && !fromPosixId.code.includes("Windows CRLF comment"), "matches POSIX id against Windows root");
+
+  const fromLowerDriveWinId = plugin.transform(crlfSource, "d:\\a\\underglass\\packages\\core\\src\\relief.ts?raw");
+  assert.ok(fromLowerDriveWinId && !fromLowerDriveWinId.code.includes("Windows CRLF comment"), "matches backslash id and drive casing");
+
+  const outsideRoot = plugin.transform(crlfSource, "D:/a/underglass/packages/react/src/index.ts");
+  assert.equal(outsideRoot, null, "ignores files outside srcRoot");
+});
+
+test("built @underglass/core splits 3D Instrument stack out of index.js and strips WGSL comments", t => {
+  const dir = new URL("../../packages/core/dist/library/", import.meta.url);
+  const indexPath = new URL("index.js", dir);
+  if (!existsSync(indexPath)) {
+    t.skip("packages/core/dist not built");
+    return;
+  }
+  const passPath = new URL("instrument-pass.js", dir);
+  const scenePath = new URL("instrument-scene.js", dir);
   assert.ok(existsSync(passPath), "packages/core/dist/library/instrument-pass.js must exist");
   assert.ok(existsSync(scenePath), "packages/core/dist/library/instrument-scene.js must exist");
 
@@ -265,7 +305,7 @@ test("built @underglass/core splits 3D Instrument stack out of index.js and stri
 
   // Worker and build sub-entries must never pull in the 3D Instrument chunk.
   for (const entry of ["build.js", "worker.js", "worker-thread.js"]) {
-    const code = readFileSync(`${dir}/${entry}`, "utf8");
+    const code = readFileSync(new URL(entry, dir), "utf8");
     assert.ok(!code.includes("instrument-pass"), `${entry} must not reference instrument-pass`);
   }
 

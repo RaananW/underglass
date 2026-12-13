@@ -300,14 +300,18 @@ export function transformWgslTemplates(code) {
   return scanRange(code, 0, false).text;
 }
 
+function normalizePath(path) {
+  return path.replace(/\\/g, "/").replace(/^([A-Za-z]):\//, (_, drive) => `${drive.toLowerCase()}:/`);
+}
+
 /** Vite build plugin that strips WGSL comments and unnecessary whitespace from `@underglass/core` sources. */
 export function stripWgslPlugin(srcRoot) {
-  const normalizedRoot = srcRoot ? `${srcRoot.replace(/\/+$/, "")}/` : undefined;
+  const normalizedRoot = srcRoot ? `${normalizePath(srcRoot).replace(/\/+$/, "")}/` : undefined;
   return {
     name: "underglass-strip-wgsl",
     enforce: "pre",
     transform(code, id) {
-      const file = id.split("?")[0];
+      const file = normalizePath(id.split("?")[0]);
       if (!file.endsWith(".ts")) return null;
       if (normalizedRoot && !file.startsWith(normalizedRoot)) return null;
       const transformed = transformWgslTemplates(code);
