@@ -81,61 +81,139 @@ export function drawRectangle(clip: { x: number; y: number; width: number; heigh
   };
 }
 
-/** Writes one layer's 14-vec4 uniform block at `offset` and returns its canvas-space matrix and clip. */
+/**
+ * Computes the padded, frame-clamped canvas-space bounding box of `draw` under `matrix`, writing `[x0, y0, x1, y1]`
+ * into `out` at `offset` with zero allocations. Falls back to the full frame if any corner is non-finite or near/behind
+ * the projective horizon (`w <= 1e-6`).
+ */
+export function writeProjectedBounds(out: Float32Array<ArrayBufferLike>, offset: number, matrix: DOMMatrixReadOnly,
+  draw: { x0: number; y0: number; x1: number; y1: number }, frame: { width: number; height: number }, pad: number): void {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let fullFrame = false;
+  if (matrix.is2D) {
+    const a = matrix.a, b = matrix.b, c = matrix.c, d = matrix.d, e = matrix.e, f = matrix.f;
+    for (let i = 0; i < 4; i++) {
+      const x = (i & 1) ? draw.x1 : draw.x0;
+      const y = (i & 2) ? draw.y1 : draw.y0;
+      const px = a * x + c * y + e;
+      const py = b * x + d * y + f;
+      if (!Number.isFinite(px) || !Number.isFinite(py)) { fullFrame = true; break; }
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+  } else {
+    const m11 = matrix.m11, m21 = matrix.m21, m41 = matrix.m41;
+    const m12 = matrix.m12, m22 = matrix.m22, m42 = matrix.m42;
+    const m14 = matrix.m14, m24 = matrix.m24, m44 = matrix.m44;
+    for (let i = 0; i < 4; i++) {
+      const x = (i & 1) ? draw.x1 : draw.x0;
+      const y = (i & 2) ? draw.y1 : draw.y0;
+      const w = m14 * x + m24 * y + m44;
+      if (!(w > 1e-6)) { fullFrame = true; break; }
+      const px = (m11 * x + m21 * y + m41) / w;
+      const py = (m12 * x + m22 * y + m42) / w;
+      if (!Number.isFinite(px) || !Number.isFinite(py)) { fullFrame = true; break; }
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+  }
+  out[offset] = fullFrame ? 0 : Math.max(0, minX - pad);
+  out[offset + 1] = fullFrame ? 0 : Math.max(0, minY - pad);
+  out[offset + 2] = fullFrame ? frame.width : Math.min(frame.width, maxX + pad);
+  out[offset + 3] = fullFrame ? frame.height : Math.min(frame.height, maxY + pad);
+}
+
+/** Writes one layer's 14-vec4 uniform block at `offset` and returns its canvas-space matrix, clip, motion and draw box. */
 function writeLayerBlock(values: Float32Array, offset: number, layer: CompositeLayer, shift: number, customIndex: number, compiled: boolean,
   materialIndex = -1, displacementIndex = -1) {
-  // Compiled motion is evaluated in the shader, so the matrix only carries the motion's origin.
+  // Compiled motion is evaluated in the shader, so the inverse matrix only carries the motion's origin,
+  // while `worldMatrix` holds the full canvas-space transform (used for clipping and conservative bounds).
   const motion = compiled ? layer.compiledMotion?.() : undefined;
-  const base = motion ? new DOMMatrix().translate(motion.origin.x, motion.origin.y) : layer.matrix();
-  // `shift` is a horizontal canvas-space offset applied to the whole layer.
-  const matrix = new DOMMatrix().translate(shift, 0).multiply(base);
-  validateGeometry(matrix, layer.extent);
+  const layerMatrix = layer.matrix();
+  // `shift` is a horizontal canvas-space offset applied to the whole layer (0 outside diagnostic `frames()`).
+  const worldMatrix = shift === 0 ? layerMatrix : new DOMMatrix().translate(shift, 0).multiply(layerMatrix);
   // The shader maps canvas -> layer-local, so it needs the inverse: the 2D rows of an affine matrix, or the inverse
   // homography of a tilted one (its third row divides).
-  const inverse = matrix.is2D ? matrix.inverse() : undefined;
-  const rows = matrix.is2D ? undefined : invertRows(homography(matrix));
+  let r00: number, r01: number, r02: number;
+  let r10: number, r11: number, r12: number;
+  let r20 = 0, r21 = 0, r22 = 1;
+  if (motion) {
+    const ox = shift + motion.origin.x, oy = motion.origin.y;
+    if (!Number.isFinite(ox) || !Number.isFinite(oy)) {
+      throw new Error("Native geometry requires a finite invertible 2D transform");
+    }
+    r00 = 1; r01 = 0; r02 = -ox;
+    r10 = 0; r11 = 1; r12 = -oy;
+  } else {
+    validateGeometry(worldMatrix, layer.extent);
+    if (worldMatrix.is2D) {
+      const a = worldMatrix.a, b = worldMatrix.b, c = worldMatrix.c, d = worldMatrix.d, e = worldMatrix.e, f = worldMatrix.f;
+      const det = a * d - b * c;
+      r00 = d / det; r01 = -c / det; r02 = (c * f - d * e) / det;
+      r10 = -b / det; r11 = a / det; r12 = (b * e - a * f) / det;
+    } else {
+      const rows = invertRows(homography(worldMatrix));
+      r00 = rows[0][0]; r01 = rows[0][1]; r02 = rows[0][2];
+      r10 = rows[1][0]; r11 = rows[1][1]; r12 = rows[1][2];
+      r20 = rows[2][0]; r21 = rows[2][1]; r22 = rows[2][2];
+    }
+  }
   const content = layer.contentExtent ?? { width: layer.extent.width, height: layer.extent.height,
     pixelWidth: layer.extent.width, pixelHeight: layer.extent.height };
   // vec4 0-1: inverse rows plus texels per CSS pixel; vec4 2: extent, opacity, custom effect slot
   // (the worker's decorative shader reads that `.w` as its opacity-preset flag, 1 or -1);
   // vec4 3: ripple amplitude, ripple time (wrapped to keep f32 precision) and captured pixel size.
   // With compiled motion the uniform opacity is 1; the shader applies the animated opacity instead.
-  values.set([
-    ...(inverse ? [inverse.a, inverse.c, inverse.e] : rows![0]), content.pixelWidth / Math.max(1, content.width),
-    ...(inverse ? [inverse.b, inverse.d, inverse.f] : rows![1]), content.pixelHeight / Math.max(1, content.height),
-    layer.extent.width, layer.extent.height, motion ? 1 : layer.opacity(), customIndex,
-    layer.ripple?.()?.amplitude ?? 0, (layer.ripple?.()?.seconds ?? 0) % 1000, content.pixelWidth, content.pixelHeight,
-  ], offset);
+  const ripple = layer.ripple?.();
+  values[offset] = r00; values[offset + 1] = r01; values[offset + 2] = r02; values[offset + 3] = content.pixelWidth / Math.max(1, content.width);
+  values[offset + 4] = r10; values[offset + 5] = r11; values[offset + 6] = r12; values[offset + 7] = content.pixelHeight / Math.max(1, content.height);
+  values[offset + 8] = layer.extent.width; values[offset + 9] = layer.extent.height; values[offset + 10] = motion ? 1 : layer.opacity(); values[offset + 11] = customIndex;
+  values[offset + 12] = ripple?.amplitude ?? 0; values[offset + 13] = (ripple?.seconds ?? 0) % 1000; values[offset + 14] = content.pixelWidth; values[offset + 15] = content.pixelHeight;
   // vec4 4-9: the effect chain, left empty while effects are disabled for the layer.
   effectUniforms(layer.effectsEnabled?.() === false ? [] : layer.effects?.(), displacementIndex, values, offset + 16);
   // vec4 10: clip rectangle in layer-local pixels; defaults to the whole content.
-  const clip = layer.clip?.(new DOMMatrix().translate(shift, 0).multiply(layer.matrix())) ?? { x: 0, y: 0, width: content.width, height: content.height };
-  values.set([clip.x, clip.y, clip.width, clip.height], offset + 40);
+  const clip = layer.clip?.(worldMatrix) ?? { x: 0, y: 0, width: content.width, height: content.height };
+  values[offset + 40] = clip.x; values[offset + 41] = clip.y; values[offset + 42] = clip.width; values[offset + 43] = clip.height;
   // vec4 11-12: the material, applied before the effect chain.
   const material = layer.material?.();
   materialUniforms(material, materialIndex, values, offset + 44);
   // Relief passes read the drawn rectangle from vec4 12; hits keep using the clip alone.
   const draw = drawRectangle(clip, layer.extent, isSceneMaterial(material) && material.scene.format === "strata-scene" ? material.scene.outset : undefined);
-  if (isSceneMaterial(material)) values.set([draw.x0, draw.y0, draw.x1, draw.y1], offset + 48);
+  if (isSceneMaterial(material)) {
+    values[offset + 48] = draw.x0; values[offset + 49] = draw.y0; values[offset + 50] = draw.x1; values[offset + 51] = draw.y1;
+  }
   // vec4 13: the inverse's projective row, (0, 0, 1) for an affine layer.
-  values.set([...(rows ? rows[2] : [0, 0, 1]), 0], offset + 52);
-  return { matrix, clip, motion, draw };
+  values[offset + 52] = r20; values[offset + 53] = r21; values[offset + 54] = r22; values[offset + 55] = 0;
+  return { matrix: worldMatrix, clip, motion, draw };
 }
 
 /**
  * Uniforms for the single-pass compositor: a 4-float header (`dpr`, `tint`), then `capacity` layer
  * blocks, then (when `compiled`) one 4-float motion slot per layer. `custom` lists the registered
  * custom effects, color functions and displacements; each block stores its layer's index into it for each, or -1
- * when none applies.
+ * when none applies. Writes into `out` without allocating when provided.
  */
 export function compositionUniforms(layers: CompositeLayer[], dpr: number, shift = 0, tint = 0, capacity = layers.length,
-  custom: readonly (ApplicationEffect | undefined)[] = [], compiled = false) {
-  const values = new Float32Array(4 + capacity * (compiled ? BLOCK + 4 : BLOCK));
-  values.set([dpr, tint, 0, 0]);
+  custom: readonly (ApplicationEffect | undefined)[] = [], compiled = false, out?: Float32Array) {
+  const length = 4 + capacity * (compiled ? BLOCK + 4 : BLOCK);
+  if (out && out.length < length) throw new RangeError(`compositionUniforms output buffer requires at least ${length} floats`);
+  const values = out ?? new Float32Array(length);
+  if (out && layers.length < capacity) values.fill(0, 4 + layers.length * BLOCK, length);
+  values[0] = dpr; values[1] = tint; values[2] = 0; values[3] = 0;
   layers.forEach((layer, index) => {
     const { motion } = writeLayerBlock(values, 4 + index * BLOCK, layer, shift,
       custom.indexOf(customDefinition(layer.effects?.(), "color")), compiled, -1, custom.indexOf(customDefinition(layer.effects?.(), "displacement")));
-    if (compiled) values.set([motion ? motion.index + 1 : 0, motion?.phase ?? 0, 0, 0], 4 + capacity * BLOCK + index * 4);
+    if (compiled) {
+      const slot = 4 + capacity * BLOCK + index * 4;
+      values[slot] = motion ? motion.index + 1 : 0;
+      values[slot + 1] = motion?.phase ?? 0;
+      values[slot + 2] = 0;
+      values[slot + 3] = 0;
+    }
   });
   return values;
 }
@@ -191,6 +269,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
         ${custom.some(displaces) ? "var displaced = false;" : ""}
         for (var operation = 0u; operation < 3u; operation++) {
           let control = state[${base + 4}u + operation * 2u];
+          if (control.x == 0.0) { break; }
           let parameters = state[${base + 5}u + operation * 2u];
           if (control.x == 1.0) {
             redAt = warp(redAt, extent, parameters.x, control.y);
@@ -215,10 +294,10 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
         }
         let grid = vec2f(state[${base}].w, state[${base + 1}].w);
         let captured = wave.zw;
-        let red = filtered(layer${index}, sampler${index}, redAt * grid, captured);
         let green = filtered(layer${index}, sampler${index}, greenAt * grid, captured);
-        let blue = filtered(layer${index}, sampler${index}, blueAt * grid, captured);
-        var sample = vec4f(red.r, green.g, blue.b, green.a);
+        var sample = green;
+        if (!all(redAt == greenAt)) { sample.r = filtered(layer${index}, sampler${index}, redAt * grid, captured).r; }
+        if (!all(blueAt == greenAt)) { sample.b = filtered(layer${index}, sampler${index}, blueAt * grid, captured).b; }
         ${custom.some(displaces) ? `// A displacement draws nothing from outside the layer's visible box: the edge is one captured pixel wide,
         // and an identity displacement leaves every pixel of an aligned layer whole.
         if (displaced) {
@@ -241,6 +320,7 @@ function layerBody(index: number, base: number, playback: number | undefined, cu
         if (state[${base + 11}].x == 2.0) { sample = reliefShade(local, vec4f(sample.rgb, sample.a * coverage / drawCoverage)); }` : ""}
         for (var operation = 0u; operation < 3u; operation++) {
           let control = state[${base + 4}u + operation * 2u];
+          if (control.x == 0.0) { break; }
           let parameters = state[${base + 5}u + operation * 2u];
           if (control.x == 3.0) {
             let noise = fract(sin(dot(floor(local) + vec2f(control.y * parameters.y), vec2f(12.9898, 78.233))) * 43758.5453);
@@ -271,25 +351,35 @@ function customDeclarations(custom: readonly (ApplicationEffect | undefined)[], 
 const helpers = `
       fn edge(local: vec2f, extent: vec2f) -> f32 { return smoothstep(0.0, 16.0, min(min(local.x, local.y), min(extent.x - local.x, extent.y - local.y))); }
       fn warp(local: vec2f, extent: vec2f, amplitude: f32, seconds: f32) -> vec2f {
+        if (amplitude == 0.0) { return local; }
         let delta = local - extent * 0.5;
         return local + delta / max(length(delta), 1.0) * sin(length(delta) * 0.18 - seconds * 4.0) * amplitude * edge(local, extent);
       }
-      fn premultipliedTexel(layer: texture_2d<f32>, tap: sampler, texel: vec2f) -> vec4f {
-        let value = textureSampleLevel(layer, tap, texel / vec2f(textureDimensions(layer)), 0.0);
+      fn premultipliedTexel(layer: texture_2d<f32>, tap: sampler, texel: vec2f, invDims: vec2f) -> vec4f {
+        let value = textureSampleLevel(layer, tap, texel * invDims, 0.0);
         return vec4f(value.rgb * value.a, value.a);
       }
       // Bilinear filtering in premultiplied space over the straight-alpha native capture,
       // so transparent neighbours do not darken antialiased edges. Pixel-aligned samples
-      // have zero fractional weight and return the exact texel.
+      // have zero fractional weight and take a single texel fetch instead of four.
       fn filtered(layer: texture_2d<f32>, tap: sampler, texel: vec2f, captured: vec2f) -> vec4f {
-        let position = clamp(texel, vec2f(0.5), captured - vec2f(0.5)) - vec2f(0.5);
+        let upper = max(captured - vec2f(0.5), vec2f(0.5));
+        let position = clamp(texel, vec2f(0.5), upper) - vec2f(0.5);
         let base = floor(position);
         let weight = position - base;
+        let invDims = 1.0 / vec2f(textureDimensions(layer));
         let low = base + vec2f(0.5);
-        let high = min(base + vec2f(1.5), max(captured - vec2f(0.5), vec2f(0.5)));
+        let high = min(base + vec2f(1.5), upper);
+        let nearLow = weight <= vec2f(1e-4);
+        let nearHigh = weight >= vec2f(1.0 - 1e-4);
+        if (all(nearLow | nearHigh)) {
+          let snapped = select(high, low, nearLow);
+          let value = textureSampleLevel(layer, tap, snapped * invDims, 0.0);
+          return select(vec4f(0.0), value, value.a > 1e-5);
+        }
         let value = mix(
-          mix(premultipliedTexel(layer, tap, low), premultipliedTexel(layer, tap, vec2f(high.x, low.y)), weight.x),
-          mix(premultipliedTexel(layer, tap, vec2f(low.x, high.y)), premultipliedTexel(layer, tap, high), weight.x), weight.y);
+          mix(premultipliedTexel(layer, tap, low, invDims), premultipliedTexel(layer, tap, vec2f(high.x, low.y), invDims), weight.x),
+          mix(premultipliedTexel(layer, tap, vec2f(low.x, high.y), invDims), premultipliedTexel(layer, tap, high, invDims), weight.x), weight.y);
         return select(vec4f(0.0), vec4f(value.rgb / value.a, value.a), value.a > 1e-5);
       }`;
 
@@ -387,12 +477,14 @@ export function layerShader(custom?: ApplicationEffect, compiledWGSL?: string, m
 }
 
 /**
- * Uniforms for one layer pass. Also returns the pass's canvas-space bounding box
- * (padded for antialiasing, clamped to the frame) used by its vertex stage.
+ * Uniforms for one layer pass. Packs the pass's canvas-space bounding box (padded for
+ * antialiasing, clamped to the frame) used by its vertex stage. Writes into `out` without
+ * allocating when provided.
  */
 export function layerUniforms(layer: CompositeLayer, dpr: number, frame: { width: number; height: number }, shift = 0, tint = 0,
-  shaders?: PassShaders, compiled = false) {
-  const values = new Float32Array(LAYER_PASS_FLOATS);
+  shaders?: PassShaders, compiled = false, out?: Float32Array) {
+  if (out && out.length < LAYER_PASS_FLOATS) throw new RangeError(`layerUniforms output buffer requires at least ${LAYER_PASS_FLOATS} floats`);
+  const values = out ?? new Float32Array(LAYER_PASS_FLOATS);
   // The per-layer pass only binds its own custom effects and material, so each slot is its fixed index (0, or 1 for
   // the displacement) when it matches and -1 otherwise.
   const definition = customDefinition(layer.effects?.(), "color");
@@ -401,19 +493,17 @@ export function layerUniforms(layer: CompositeLayer, dpr: number, frame: { width
   const material = assigned?.kind === "custom" ? assigned.definition : undefined;
   const { matrix, motion, draw } = writeLayerBlock(values, LAYER_HEADER, layer, shift, shaders?.effect && definition === shaders.effect ? 0 : -1, compiled,
     shaders?.material && material === shaders.material ? 0 : -1, shaders?.displacement && displacement === shaders.displacement ? 1 : -1);
-  if (compiled) values.set([motion ? motion.index + 1 : 0, motion?.phase ?? 0, 0, 0], LAYER_HEADER + BLOCK);
-  // Compiled motion moves the layer inside the shader, so it may cover the whole frame.
-  // Any draw corner near or behind the projective horizon (w <= 1e-6) also falls back to full-frame bounds.
-  const corners = motion ? [] : [[draw.x0, draw.y0], [draw.x1, draw.y0], [draw.x0, draw.y1], [draw.x1, draw.y1]]
-    .map(([x, y]) => matrix.transformPoint({ x: x!, y: y! }));
-  const fullFrame = !!motion || corners.some(point => !(point.w > 1e-6));
-  const projected = fullFrame ? [] : corners.map(point => ({ x: point.x / point.w, y: point.y / point.w }));
-  // Pixels of padding so antialiased edges are not cut off by the bounding triangle.
-  const pad = 2;
-  const bounds = fullFrame ? [0, 0, frame.width, frame.height] : [
-    Math.max(0, Math.min(...projected.map(point => point.x)) - pad), Math.max(0, Math.min(...projected.map(point => point.y)) - pad),
-    Math.min(frame.width, Math.max(...projected.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...projected.map(point => point.y)) + pad),
-  ];
-  values.set([dpr, tint, 0, 0, ...bounds, frame.width, frame.height, 0, 0]);
+  const compiledSlot = LAYER_HEADER + BLOCK;
+  values[compiledSlot] = compiled && motion ? motion.index + 1 : 0;
+  values[compiledSlot + 1] = compiled ? (motion?.phase ?? 0) : 0;
+  values[compiledSlot + 2] = 0;
+  values[compiledSlot + 3] = 0;
+  values[0] = dpr; values[1] = tint; values[2] = 0; values[3] = 0;
+  // Project the draw box through the current canvas-space transform (`matrix`, which already includes the
+  // CPU-evaluated compiled animation transform for native hit geometry). Use extra padding for compiled motion
+  // to stay conservative across CPU/GPU f32 trig differences; fall back to full-frame if any corner is invalid
+  // or near/behind the projective horizon (w <= 1e-6).
+  writeProjectedBounds(values, 4, matrix, draw, frame, motion ? 4 : 2);
+  values[8] = frame.width; values[9] = frame.height; values[10] = 0; values[11] = 0;
   return values;
 }
