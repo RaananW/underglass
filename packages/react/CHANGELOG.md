@@ -1,5 +1,16 @@
 # @underglass/react
 
+## 0.9.2
+
+### Patch Changes
+
+- Updated dependencies [df953cc]
+- Updated dependencies [30275c0]
+- Updated dependencies [dabfc79]
+- Updated dependencies [f8ef532]
+- Updated dependencies [3a84a36]
+  - @underglass/core@0.9.2
+
 ## 0.9.1
 
 ### Patch Changes
