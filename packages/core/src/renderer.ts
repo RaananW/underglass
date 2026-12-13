@@ -29,7 +29,7 @@ import { cloneData } from "./clone-data.js";
 import { completeCoverage, type CaptureCoverage } from "./publication.js";
 import { createMountBoundary, type MountBoundaryOptions } from "./mount-boundary.js";
 import { configuredDevice, observeConfiguredDevice, waitForTeardown, type IdleOutcome } from "./device-lifecycle.js";
-import { drawRectangle, layerBlend, layerShader, layerUniforms, passShaders, type PassShaders } from "./composition.js";
+import { drawRectangle, layerBlend, layerShader, layerUniforms, passShaders, writeProjectedBounds, type PassShaders } from "./composition.js";
 import { RELIEF_EMITTER_BASE, RELIEF_VEC4S, reliefUniforms, type ReliefScene } from "./relief.js";
 import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, packEmitters, packPoolHeader, poolBlend, poolWGSL, POOL_HEADER_VEC4S, POOL_VEC4S, selectEmitters,
   type Bounds, type Guard, type LayerEmitters, type SceneLight } from "./emitters.js";
@@ -39,7 +39,7 @@ import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyPro
 import { canvasPixelScale } from "./viewport.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
-import type { CompiledMotion, CompiledProgramSet } from "./compiled.js";
+import { LAYER_PASS_FLOATS, type CompiledMotion, type CompiledProgramSet } from "./compiled.js";
 import { instrumentFaceScene, type InstrumentScene } from "./instrument.js";
 import { createInstrumentController, INSTRUMENT_SUCCESSOR_DEFERRAL_MS, type InstrumentController, type InstrumentLayerInput, type InstrumentTestHook } from "./instrument-pass.js";
 
@@ -341,9 +341,17 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let previousFrame: number | undefined;
   // The custom effect and material definitions per presented layer, aligned with `layers`.
   let admittedCustom: (PassShaders | undefined)[] = [];
+  // Cached generated WGSL per pass shader key (weakly held so disposed custom definitions can be collected).
+  let plainShader: ReturnType<typeof layerShader> | undefined;
+  const customShaders = new WeakMap<PassShaders, ReturnType<typeof layerShader>>();
+  // Per-device shader validation cache: keyed weakly by GPUDevice and interned PassShaders (or compiled program)
+  // so repeated reconciles with an already-validated shader skip redundant `createShaderModule` calls without leaks.
+  const validatedShaders = new WeakMap<GPUDevice, WeakMap<object, Promise<void>>>();
+  // Scratch buffer for computing light-pass bounds without per-frame array allocations.
+  const lightBoundsScratch = new Float32Array(4);
   /**
    * The layer pass shader: the first precompiled program when `options.compiled` is set (runtime custom
-   * effects and materials are refused then), otherwise WGSL generated for `custom`.
+   * effects and materials are refused then), otherwise cached WGSL generated for `custom`.
    */
   function shaderFor(custom: PassShaders | undefined) {
     if (options.compiled) {
@@ -353,8 +361,20 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       metrics.precompiledShaderSelections++;
       return program;
     }
-    metrics.shaderSourceGenerations++;
-    return layerShader(custom?.effect, undefined, custom?.relief ? "relief" : custom?.material, custom?.displacement);
+    if (!custom) {
+      if (!plainShader) {
+        metrics.shaderSourceGenerations++;
+        plainShader = layerShader();
+      }
+      return plainShader;
+    }
+    let cached = customShaders.get(custom);
+    if (!cached) {
+      metrics.shaderSourceGenerations++;
+      cached = layerShader(custom.effect, undefined, custom.relief ? "relief" : custom.material, custom.displacement);
+      customShaders.set(custom, cached);
+    }
+    return cached;
   }
   /** The layer's trusted custom effects (a color function, a displacement) and its material (a custom definition or the built-in relief), if any. */
   function customOf(layer: EnrolledLayer) {
@@ -378,7 +398,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       setEffectTexture(effect, "layer0", layer.texture);
       renderer = createEffectRenderer(engine!.surfaces[0], effect, { name, clear: false });
       resources.renderers++;
-      const pass: Pass = { effect, renderer, texture: layer.texture, custom };
+      const pass: Pass = { effect, renderer, texture: layer.texture, custom, uniforms: new Float32Array(LAYER_PASS_FLOATS) };
       // A layer whose scene already has emitters gets its face pool with the pass, its pipeline built now (registered and
       // taken off again, as the successor's passes are), so the first frame of a new composition does not compile it.
       const material = layer.material?.();
@@ -445,21 +465,42 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       throw error;
     }
   }
-  /** Validates trusted custom/compiled WGSL once per distinct source before it is drawn. */
+  /** Validates trusted custom/compiled WGSL once per distinct source per GPUDevice before it is drawn. */
   function compileShaders(customs: readonly (PassShaders | undefined)[]): Promise<void> {
     if (!options.compiled && !customs.some(Boolean)) return Promise.resolve();
     const device = configuredDevice(output);
-    const sources = new Set(customs.filter(custom => custom || options.compiled).map(custom => {
+    let deviceCache = validatedShaders.get(device);
+    if (!deviceCache) {
+      deviceCache = new WeakMap();
+      validatedShaders.set(device, deviceCache);
+    }
+    const pendingChecks: Promise<void>[] = [];
+    const seen = new Map<string, Promise<void>>();
+    for (const custom of customs) {
+      if (!custom && !options.compiled) continue;
       const shader = shaderFor(custom);
-      return `${shader.vertexWGSL ?? ""} ${shader.fragmentWGSL}`;
-    }));
-    return Promise.all([...sources].map(code => {
-      metrics.effectShaderCompilations++;
-      return device.createShaderModule({ code }).getCompilationInfo().then(info => {
-        const errors = info.messages.filter(message => message.type === "error");
-        if (errors.length) throw new Error(`Application effect compilation failed: ${errors.map(message => `${message.lineNum}:${message.linePos} ${message.message}`).join("; ")}`);
-      });
-    })).then(() => undefined);
+      const key: object = custom ?? shader;
+      const cached = deviceCache.get(key);
+      if (cached) {
+        pendingChecks.push(cached);
+        continue;
+      }
+      const code = `${shader.vertexWGSL ?? ""} ${shader.fragmentWGSL}`;
+      let check = seen.get(code);
+      if (!check) {
+        metrics.effectShaderCompilations++;
+        check = device.createShaderModule({ code }).getCompilationInfo().then(info => {
+          const errors = info.messages.filter(message => message.type === "error");
+          if (errors.length) throw new Error(`Application effect compilation failed: ${errors.map(message => `${message.lineNum}:${message.linePos} ${message.message}`).join("; ")}`);
+        });
+        seen.set(code, check);
+      }
+      // Cache only successful validations: a failed check removes itself so retries re-validate deterministically.
+      deviceCache.set(key, check);
+      check.catch(() => { if (deviceCache.get(key) === check) deviceCache.delete(key); });
+      pendingChecks.push(check);
+    }
+    return Promise.all(pendingChecks).then(() => undefined);
   }
   /** Presents `next` in order after the background pass; one frame submission draws them all. */
   function present(next: Pass[]) {
@@ -555,7 +596,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (!material || !isSceneMaterial(material) || material.scene.format !== "strata-scene") continue;
       const scene = material.scene as (ReliefScene | InstrumentScene) & SceneLight;
       if (scene.emitters === undefined && scene.protected === undefined) continue;
-      const matrix = new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
+      const matrix = shift === 0 ? layer.matrix() : new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
       const clip = layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.extent.width, height: layer.extent.height };
       const rect = drawRectangle(clip, layer.extent, scene.outset);
       const draw: Bounds = { x0: rect.x0, y0: rect.y0, x1: rect.x1, y1: rect.y1 };
@@ -637,17 +678,15 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const data = pass.light.data;
     const matrix = light.matrix;
     const rows: [number[], number[], number[]] = matrix.is2D
-      ? (() => { const inverse = matrix.inverse(); return [[inverse.a, inverse.c, inverse.e], [inverse.b, inverse.d, inverse.f], [0, 0, 1]]; })()
+      ? (() => {
+        const a = matrix.a, b = matrix.b, c = matrix.c, d = matrix.d, e = matrix.e, f = matrix.f;
+        const det = a * d - b * c;
+        return [[d / det, -c / det, (c * f - d * e) / det], [-b / det, a / det, (b * e - a * f) / det], [0, 0, 1]];
+      })()
       : invertRows(homography(matrix)) as unknown as [number[], number[], number[]];
-    const corners = [[light.draw.x0, light.draw.y0], [light.draw.x1, light.draw.y0], [light.draw.x0, light.draw.y1], [light.draw.x1, light.draw.y1]]
-      .map(([x, y]) => matrix.transformPoint({ x: x!, y: y! }));
-    const pad = 2, frame = light.frame;
-    const fullFrame = corners.some(point => !(point.w > 1e-6));
-    const projected = fullFrame ? [] : corners.map(point => ({ x: point.x / point.w, y: point.y / point.w }));
-    const bounds: [number, number, number, number] = fullFrame
-      ? [0, 0, frame.width, frame.height]
-      : [Math.max(0, Math.min(...projected.map(point => point.x)) - pad), Math.max(0, Math.min(...projected.map(point => point.y)) - pad),
-        Math.min(frame.width, Math.max(...projected.map(point => point.x)) + pad), Math.min(frame.height, Math.max(...projected.map(point => point.y)) + pad)];
+    const frame = light.frame;
+    writeProjectedBounds(lightBoundsScratch, 0, matrix, light.draw, frame, 2);
+    const bounds: [number, number, number, number] = [lightBoundsScratch[0]!, lightBoundsScratch[1]!, lightBoundsScratch[2]!, lightBoundsScratch[3]!];
     const content = layer.contentExtent;
     packPoolHeader(data, { dpr: frame.dpr, frame, opacity: light.opacity, bounds, rows, draw: light.draw,
       grid: [content.pixelWidth / Math.max(1, content.width), content.pixelHeight / Math.max(1, content.height), content.pixelWidth, content.pixelHeight], extent: layer.extent });
@@ -729,7 +768,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     }
     instrument.frame(layers.map((layer): InstrumentLayerInput => {
       const material = layer.material?.();
-      const matrix = new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
+      const matrix = shift === 0 ? layer.matrix() : new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
       return { id: layer.id, scene: material?.kind === "instrument" ? material.scene : undefined, matrix,
         clip: layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.extent.width, height: layer.extent.height },
         extent: layer.extent, opacity: layer.opacity(), texture: layer.texture, revision: metrics.perLayer[layer.id]?.uploads ?? 0, content: layer.contentExtent,
@@ -762,7 +801,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const size = options.size();
     layers.forEach((layer, index) => {
       const pass = passes[index]!;
-      const block = layerUniforms(layer, size.dpr, size, shift, shade, pass.custom, !!options.compiled);
+      const block = layerUniforms(layer, size.dpr, size, shift, shade, pass.custom, !!options.compiled, pass.uniforms);
       if (pass.custom?.relief) {
         const material = layer.material?.();
         // An instrument layer's face is its relief primitives plus the objects drawn at the Relief level this frame.
@@ -797,7 +836,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // One draw pass: the effect wrapper bound to a layer texture, its renderer, and the custom effect and material it was
   // built for; a lit layer's pass also has its face pool and its own copy of the relief binding (with the emitter block).
   type Pass = { effect: EffectWrapper; renderer: ReturnType<typeof createEffectRenderer>; texture: DynamicTexture2D; custom: PassShaders | undefined;
-    light?: LightPass; relief?: Float32Array };
+    uniforms: Float32Array; light?: LightPass; relief?: Float32Array };
   // A face pool: its frame-graph context and effect task, the uniform data, and whether it is on the surface.
   type LightPass = { context: FrameGraphContext; task: Task; effect: EffectWrapper; name: string; data: Float32Array; registered: boolean };
   // What a layer with emitters lights in one frame.
@@ -1173,10 +1212,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (!orderChanged && inputs && last && inputs.every((value, index) => value === last[index])) continue;
       nativeInputs.delete(layer.element);
       // Canvas content-box matrix (also what the shader inverts), including the diagnostic horizontal shift.
-      const matrix = new DOMMatrix().translate(dx, 0).multiply(layer.matrix());
+      const matrix = dx === 0 ? layer.matrix() : new DOMMatrix().translate(dx, 0).multiply(layer.matrix());
       validateGeometry(matrix);
       // Native geometry is relative to the canvas border box, so add the border and padding offset.
-      const nativeMatrix = new DOMMatrix().translate(origin.x, origin.y).multiply(matrix);
+      const nativeMatrix = origin.x === 0 && origin.y === 0 ? matrix : new DOMMatrix().translate(origin.x, origin.y).multiply(matrix);
       validateGeometry(nativeMatrix);
       const previous = nativeMatrices.get(layer.element);
       // Default clip is the element's whole border box in layer-local CSS pixels.

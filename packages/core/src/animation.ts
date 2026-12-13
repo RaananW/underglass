@@ -265,13 +265,14 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
   // Check every keyframe now so an unsupported transform is rejected before the GPU takes over.
   for (const frame of frames) host.validate(timeline.sample(frame.offset * timeline.duration + timeline.delay));
   let milliseconds = source.currentTime;
-  host.validate(timeline.sample(milliseconds));
-  const expected = affine(timeline.sample(milliseconds));
+  const initialSample = timeline.sample(milliseconds);
+  host.validate(initialSample);
+  const expected = affine(initialSample);
   // The browser's own rendering of the source must already match our sample, or the GPU would diverge from it.
   const applied = new DOMMatrix(computed.transform === "none" ? undefined : computed.transform);
   if (![applied.a, applied.b, applied.c, applied.d, applied.e, applied.f].every((value, index) =>
     Math.abs(value - expected[index]!) <= 1e-4 * Math.max(1, Math.abs(value)))
-    || Math.abs(Number(computed.opacity) - timeline.sample(milliseconds).opacity!) > 1e-4) {
+    || Math.abs(Number(computed.opacity) - initialSample.opacity!) > 1e-4) {
     throw new Error("Source effect is not visibly applied; stylesheet/important precedence or incompatible interpolation");
   }
   let playing = source.playState === "running";
@@ -311,11 +312,11 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
       })}`);
     }
   };
-  const apply = () => {
-    check();
+  const apply = (sampled?: Transform, verified = false) => {
+    if (!verified) check();
     source.currentTime = milliseconds;
     expectedSourceTime = source.currentTime;
-    host.apply(timeline.sample(milliseconds));
+    host.apply(sampled ?? timeline.sample(milliseconds));
   };
   let suppressed = false;
   // Gives the animation back to the browser at the current time and play state.
@@ -384,7 +385,15 @@ export function prepareAnimation(element: HTMLElement, source: Animation, host: 
     playback: {
       play() { assertLive(); playing = true; host.changed(); },
       pause() { assertLive(); playing = false; host.changed(); },
-      seek(time: number) { assertLive(); const transform = timeline.sample(time); host.validate(transform); check(); milliseconds = time; apply(); host.changed(); },
+      seek(time: number) {
+        assertLive();
+        const transform = timeline.sample(time);
+        host.validate(transform);
+        check();
+        milliseconds = time;
+        apply(transform, true);
+        host.changed();
+      },
       async release(options?: ReleaseOptions) { if (!released) await host.release(options); },
       state() { return { milliseconds, playing, released, sourceTime: source.currentTime, sourceState: source.playState, detached: effect.target === null }; },
     } satisfies AnimationPlayback,
