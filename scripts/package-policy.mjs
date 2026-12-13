@@ -13,7 +13,7 @@ const entries = ["index", "build", "worker", "worker-thread"].map(name => `dist/
 // emitting a declaration must be reflected here, or pack validation fails.
 const coreDeclarations = [
   "admission", "affine", "animation", "build", "clone-data", "compiled", "compiler", "composition", "css-animation",
-  "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "module", "motion",
+  "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "instrument-scene", "module", "motion",
   "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "swap-cover", "timeline", "viewport",
   "worker", "worker-controller", "worker-thread", "worker-protocol",
 ];
@@ -26,6 +26,7 @@ export const packageFiles = [
 /** Sorted package-relative paths that every packed `@underglass/core` archive must contain, and nothing else. */
 export const corePackageFiles = [
   "package.json", "README.md", "LICENSE", "CHANGELOG.md", ...entries,
+  "dist/library/instrument-pass.js", "dist/library/instrument-scene.js",
   ...coreDeclarations.map(name => `dist/library/${name}.d.ts`),
 ].sort();
 
