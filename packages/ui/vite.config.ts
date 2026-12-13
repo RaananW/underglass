@@ -8,6 +8,11 @@
 import { defineConfig } from "vite";
 
 const subpaths = ["tokens", "reference", "conformance", "dom", "gpu", "react", "vue"];
+const entries = {
+  ...Object.fromEntries(subpaths.map(name => [`${name}/index`, `${import.meta.dirname}/src/${name}/index.ts`])),
+  // `Select.astro` imports `parseOptionsHtml` from `shared/select-forms`; keeping it as an entry preserves that export for `dist/astro`.
+  "shared/select-forms": `${import.meta.dirname}/src/shared/select-forms.ts`,
+};
 
 export default defineConfig({
   publicDir: false,
@@ -15,7 +20,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    lib: { entry: Object.fromEntries(subpaths.map(name => [`${name}/index`, `${import.meta.dirname}/src/${name}/index.ts`])), formats: ["es"] },
+    lib: { entry: entries, formats: ["es"] },
     sourcemap: false,
     rollupOptions: {
       // Framework peers resolve from the consumer and are never bundled.
