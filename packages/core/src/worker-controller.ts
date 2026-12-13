@@ -14,6 +14,9 @@ import {
   type WorkerSnapshot, type WorkerFrame, type WorkerRequest, type WorkerResponse, type WorkerStats,
 } from "./worker-protocol.js";
 
+// Bounded fallback for the two-frame post-restore wait so hidden or stalled tabs cannot deadlock `stop()`.
+const RESTORE_FRAMES_TIMEOUT_MS = 500;
+
 /** The framework-neutral options of a worker-compositor mount; an adapter's mount options extend them. */
 export interface WorkerControllerOptions {
   /** Empty host for the original root in ordinary DOM mode. */
@@ -80,6 +83,8 @@ export class WorkerCanvasController {
   private worker: Worker | undefined;
   private mode: "dom" | "admitting" | "gpu" | "restoring" | "disposed" = "dom";
   private reason = "Worker backend; explicit enable required";
+  private readonly options: WorkerControllerOptions;
+  readonly container: HTMLDivElement;
   private readonly layers = new Map<string, Enrollment>();
   private readonly fixedLayouts = new Map<string, Enrollment["layout"]>();
   private readonly pending = new Map<number, { type: WorkerRequest["type"]; resolve(response: WorkerResponse): void; reject(error: Error): void; timer?: ReturnType<typeof setTimeout> }>();
@@ -96,6 +101,10 @@ export class WorkerCanvasController {
   private disposed = false;
   /** True once the worker acknowledged init; before that its queue was never used and it can be terminated at once. */
   private workerReady = false;
+  /** True once `onerror`/`onmessageerror` reported a broken worker that cannot be expected to answer `stop`. */
+  private workerFaulted = false;
+  /** True while `stop()` is executing, preventing duplicate failure teardown queues. */
+  private stopping = false;
   private paintRequested = false;
   private captures = 0;
   private droppedSnapshots = 0;
@@ -125,7 +134,9 @@ export class WorkerCanvasController {
   // `container` is the adapter-owned persistent root container. The observers and listeners below request a new capture
   // through `invalidate`. `mount` creates the adapter's root once they are attached and returns its unmount callback; if
   // it throws, they are released again.
-  constructor(private readonly options: WorkerControllerOptions, readonly container: HTMLDivElement, mount?: (controller: WorkerCanvasController) => () => void) {
+  constructor(options: WorkerControllerOptions, container: HTMLDivElement, mount?: (controller: WorkerCanvasController) => () => void) {
+    this.options = options;
+    this.container = container;
     validateWorkerProgram(options.program);
     if (![options.width, options.height].every(value => Number.isInteger(value) && value > 0)
       || options.width * options.height > WORKER_MAX_PIXELS) throw new Error("Invalid worker surface extent");
@@ -241,8 +252,7 @@ export class WorkerCanvasController {
     if (!worker) return Promise.reject(new Error("Worker unavailable"));
     return new Promise<WorkerResponse>((resolve, reject) => {
       const timer = timeout ? setTimeout(() => {
-        this.pending.delete(data.id);
-        this.resources.requests--;
+        if (this.pending.delete(data.id)) this.resources.requests--;
         reject(new Error(`Worker ${data.type} reply timed out`));
       }, 10_000) : undefined;
       this.pending.set(data.id, { type: data.type, resolve, reject, timer });
@@ -250,7 +260,7 @@ export class WorkerCanvasController {
       try { worker.postMessage(data, transfer); transferred?.(); }
       catch (error) {
         clearTimeout(timer);
-        this.pending.delete(data.id); this.resources.requests--;
+        if (this.pending.delete(data.id)) this.resources.requests--;
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -258,8 +268,12 @@ export class WorkerCanvasController {
   // Drops the waiting frame and releases its snapshots, counting them as dropped.
   private closeMailbox() {
     if (!this.mailbox) return;
-    for (const { image } of this.mailbox.images) { image.close(); this.resources.snapshots--; this.droppedSnapshots++; }
+    const frame = this.mailbox;
     this.mailbox = undefined;
+    for (const { image } of frame.images) {
+      this.resources.snapshots--; this.droppedSnapshots++;
+      try { image.close(); } catch { /* Best-effort release so remaining snapshots still close. */ }
+    }
   }
   // Sends the waiting frame if none is in flight, then repeats when the worker has replied.
   private pump() {
@@ -278,9 +292,12 @@ export class WorkerCanvasController {
       this.pump();
     }, error => {
       // postMessage failures leave transfer ownership with the sender.
-      if (!transferred) for (const { image } of frame.images) { image.close(); this.resources.snapshots--; }
+      if (!transferred) for (const { image } of frame.images) {
+        this.resources.snapshots--;
+        try { image.close(); } catch { /* Best-effort release. */ }
+      }
       if (this.inflight === current) this.inflight = undefined;
-      this.fail(error);
+      if (this.mode === "gpu" || this.mode === "admitting") this.fail(error);
     });
   }
   /** Backing-store scale: the device ratio, reduced only as far as needed to fit the pixel budget (DPR 1 always fits). */
@@ -356,18 +373,26 @@ export class WorkerCanvasController {
       }
       // A full newest batch replaces the previous unsent batch, never an unbounded queue.
       this.closeMailbox();
-      this.mailbox = { type: "frame", id: ++this.nextID, width, height, uniforms, images };
+      this.mailbox = { type: "frame", id: ++this.nextID, width, height, uniforms, images: images.splice(0) };
       this.pump();
     } catch (error) {
-      for (const { image } of images) { image.close(); this.resources.snapshots--; }
+      for (const { image } of images) {
+        this.resources.snapshots--;
+        try { image.close(); } catch { /* Best-effort release. */ }
+      }
       throw error;
     }
   }
   /** Requests a native paint, whose `paint` event triggers a new capture. Coalesces repeated calls. */
   invalidate() {
-    if (!this.canvas || this.paintRequested || this.mode !== "gpu" && this.mode !== "admitting") return;
+    if (!this.canvas || !this.paintListener || this.paintRequested || this.mode !== "gpu" && this.mode !== "admitting") return;
     this.paintRequested = true;
-    this.canvas.requestPaint();
+    try {
+      this.canvas.requestPaint();
+    } catch (error) {
+      this.paintRequested = false;
+      throw error;
+    }
   }
   // Syncs animation state: DOM-mode fallback animations play only in DOM mode without reduced
   // motion or forced colors; in GPU mode the worker is told whether the page is visible and reduced.
@@ -381,14 +406,20 @@ export class WorkerCanvasController {
     }
     if (!this.worker || this.mode !== "gpu" && this.mode !== "admitting") return;
     void this.request({ type: "clock", id: ++this.nextID, playing: !document.hidden, reduced: this.reduced.matches || this.forced.matches })
-      .catch(error => this.fail(error));
+      .catch(error => { if (this.mode === "gpu" || this.mode === "admitting") this.fail(error); });
   }
   // Records the failure, stops publishing and tears the worker down; the original DOM is restored.
   private fail(error: unknown) {
+    if (this.disposed) return;
     this.reason = `Worker failure: ${String(error)}`;
     console.error(this.reason);
     this.suspendPublication();
-    void this.serialize(() => this.stop()).catch(failure => {
+    if (this.stopping) { this.status(); return; }
+    void this.serialize(async () => {
+      if (this.disposed || !this.worker && !this.canvas && this.mode === "dom") return;
+      await this.stop();
+      this.status();
+    }).catch(failure => {
       this.reason += `; cleanup pending: ${String(failure)}`;
       console.error(this.reason); this.status();
     });
@@ -398,6 +429,7 @@ export class WorkerCanvasController {
   private suspendPublication() {
     this.epoch++;
     if (!this.disposed) this.mode = "restoring";
+    this.paintRequested = false;
     this.closeMailbox();
     if (this.canvas && this.paintListener) {
       this.canvas.removeEventListener("paint", this.paintListener);
@@ -413,46 +445,95 @@ export class WorkerCanvasController {
       if (this.canvas && layer.element.isConnected && layer.element.closest("canvas") === this.canvas) this.canvas.clearElementGeometry(layer.element);
       layer.geometryKey = undefined;
     }
-    if (this.container.parentElement !== this.options.ordinaryHost) this.options.ordinaryHost.moveBefore(this.container, null);
+    if (!this.disposed && this.container.parentElement !== this.options.ordinaryHost) {
+      this.options.ordinaryHost.moveBefore(this.container, null);
+    }
     this.options.canvasHost.style.display = "none";
     // The ordinary host gets back the inline display it had before admission hid it.
     if (this.hostDisplay !== undefined) { this.options.ordinaryHost.style.display = this.hostDisplay; this.hostDisplay = undefined; }
-    for (const layer of this.layers.values()) if (!this.reduced.matches && !this.forced.matches) layer.fallback?.play();
+    if (!this.disposed) {
+      for (const layer of this.layers.values()) if (!this.reduced.matches && !this.forced.matches) layer.fallback?.play();
+    }
   }
-  // Tears down the GPU side: waits for the worker to acknowledge `stop`, restores DOM, then
+  // Waits two visible frames after restoring DOM before removing the canvas, bounded by
+  // `visibilitychange` (when the tab hides mid-wait) and a fallback timer so `stop()` cannot hang.
+  private waitForRestoreFrames() {
+    if (!this.canvas?.isConnected || document.hidden || typeof requestAnimationFrame !== "function") return Promise.resolve();
+    return new Promise<void>(resolve => {
+      let frame = 0;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+        frame = 0;
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onVisibility);
+        resolve();
+      };
+      const onVisibility = () => { if (document.hidden) finish(); };
+      const timer = setTimeout(finish, RESTORE_FRAMES_TIMEOUT_MS);
+      document.addEventListener("visibilitychange", onVisibility);
+      try {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (settled || document.hidden) { finish(); return; }
+          try {
+            frame = requestAnimationFrame(() => { frame = 0; finish(); });
+          } catch {
+            finish();
+          }
+        });
+      } catch {
+        finish();
+      }
+    });
+  }
+  // Tears down the GPU side: waits for a healthy worker to acknowledge `stop`, restores DOM, then
   // terminates the worker and removes the canvas.
   private async stop() {
-    // Wait for the frame in flight to settle before stopping the worker.
-    if (this.inflight) await this.inflight.catch(() => undefined);
-    if (this.worker && this.workerReady) {
-      // A healthy queue must acknowledge its fence and disposal; timeout is not permission to destroy it.
-      try { await this.request({ type: "stop", id: ++this.nextID }); }
-      catch (error) {
-        this.reason = `Worker cleanup pending; original ownership retained: ${String(error)}`;
-        this.status();
-        throw error;
+    this.stopping = true;
+    try {
+      // Wait for the frame in flight to settle before stopping the worker.
+      if (this.inflight) await this.inflight.catch(() => undefined);
+      if (this.worker && this.workerReady && !this.workerFaulted) {
+        // A healthy queue must acknowledge its fence and disposal; timeout is not permission to destroy it.
+        let posted = false;
+        try { await this.request({ type: "stop", id: ++this.nextID }, [], true, () => { posted = true; }); }
+        catch (error) {
+          if (!this.workerFaulted && posted) {
+            this.reason = `Worker cleanup pending; original ownership retained: ${String(error)}`;
+            this.status();
+            throw error;
+          }
+        }
       }
-    }
-    this.restoreDOM();
-    // Wait two animation frames after restoring the DOM before removing the canvas.
-    if (this.canvas?.isConnected && !document.hidden) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    }
-    if (this.worker) {
-      // A worker that never acknowledged init (load failure, CSP, syntax error) never used its queue: terminate immediately.
-      this.worker.terminate(); this.worker = undefined; this.resources.workers = 0; this.workerReady = false;
-      this.resources.listeners -= 3;
-      for (const [id, pending] of this.pending) {
-        clearTimeout(pending.timer); this.pending.delete(id); this.resources.requests--;
-        pending.reject(new Error("Worker terminated"));
+      this.restoreDOM();
+      // Wait two animation frames after restoring the DOM before removing the canvas.
+      await this.waitForRestoreFrames();
+      if (this.worker) {
+        // A worker that never acknowledged init (load failure, CSP, syntax error) or faulted can be terminated immediately.
+        const worker = this.worker;
+        this.worker = undefined; this.resources.workers = 0; this.workerReady = false; this.workerFaulted = false;
+        worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
+        this.resources.listeners -= 3;
+        try { worker.terminate(); }
+        finally {
+          for (const [id, pending] of this.pending) {
+            clearTimeout(pending.timer); this.pending.delete(id); this.resources.requests--;
+            pending.reject(new Error("Worker terminated"));
+          }
+        }
       }
+      if (this.canvas && this.paintListener) {
+        this.canvas.removeEventListener("paint", this.paintListener);
+        this.paintListener = undefined; this.resources.listeners--;
+      }
+      this.canvas?.remove(); this.canvas = undefined; this.resources.canvases = 0;
+      this.paintRequested = false;
+    } finally {
+      this.stopping = false;
     }
-    if (this.canvas && this.paintListener) {
-      this.canvas.removeEventListener("paint", this.paintListener);
-      this.paintListener = undefined; this.resources.listeners--;
-    }
-    this.canvas?.remove(); this.canvas = undefined; this.resources.canvases = 0;
-    this.paintRequested = false;
   }
   /**
    * Requests GPU presentation. Creates the canvas and worker, runs a functional admission probe
@@ -481,7 +562,7 @@ export class WorkerCanvasController {
         this.options.canvasHost.append(canvas); this.canvas = canvas; this.resources.canvases = 1;
         this.options.canvasHost.style.display = "block";
         const worker = this.options.createWorker();
-        this.worker = worker; this.resources.workers = 1; this.workerReady = false;
+        this.worker = worker; this.resources.workers = 1; this.workerReady = false; this.workerFaulted = false;
         this.resources.listeners += 3;
         worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
           if (worker !== this.worker) return;
@@ -493,14 +574,17 @@ export class WorkerCanvasController {
             if (data.type === "error") pending.reject(new Error(data.error));
             else if (data.type !== expected) pending.reject(new Error(`Invalid worker ${pending.type} response: ${data.type}`));
             else pending.resolve(data);
-          } else if (data.type === "error" || data.type === "lost") this.fail(data.error);
+          } else if (data.type === "stopped") this.workerReady = false;
+          else if (data.type === "error" || data.type === "lost") this.fail(data.error);
         };
         const rejectRequests = (message: string) => {
           if (worker !== this.worker) return;
+          this.workerFaulted = true;
           for (const [id, pending] of this.pending) {
-            clearTimeout(pending.timer); pending.reject(new Error(message)); this.pending.delete(id); this.resources.requests--;
+            clearTimeout(pending.timer); this.pending.delete(id); this.resources.requests--;
+            pending.reject(new Error(message));
           }
-          this.fail(message);
+          if (!this.stopping && !this.disposed) this.fail(message);
         };
         worker.onerror = event => { event.preventDefault(); rejectRequests(event.message || "Worker script failed to load or threw"); };
         worker.onmessageerror = () => rejectRequests("Worker message deserialization failed");
@@ -513,18 +597,20 @@ export class WorkerCanvasController {
         canvas.append(probe);
         try {
           await waitForPaint(canvas);
-          const image = canvas.captureElementImage(probe) as WorkerSnapshot;
+          if (epoch !== this.epoch) throw new Error("Worker admission cancelled");
           const extent = canvas.getElementImageDefaultSize(probe);
           const uniforms = new Float32Array(4 + this.options.program.capacity * LAYER_BLOCK_FLOATS);
           uniforms[0] = backing.dpr;
           writeWorkerLayer(uniforms, 0, 0, 0, 8, 8, extent.width, extent.height, -1, 0);
+          const image = canvas.captureElementImage(probe) as WorkerSnapshot;
+          this.resources.snapshots++;
           let transferred = false;
           try {
             const response = await this.request({ type: "frame", id: ++this.nextID, probe: true, width: canvas.width, height: canvas.height,
               uniforms, images: [{ slot: 0, width: Math.ceil(extent.width), height: Math.ceil(extent.height), image }] }, [image], true,
-              () => { transferred = true; });
+              () => { transferred = true; this.resources.snapshots--; });
             if (response.pixels !== 1) throw new Error("Worker capture readback not acknowledged");
-          } catch (error) { if (!transferred) image.close(); throw error; }
+          } finally { if (!transferred) { this.resources.snapshots--; image.close(); } }
         } finally { probe.remove(); }
         if (epoch !== this.epoch) throw new Error("Worker admission cancelled");
         for (const layer of this.layers.values()) {
@@ -570,9 +656,11 @@ export class WorkerCanvasController {
   async settle() {
     await Promise.resolve();
     while (this.paintRequested || this.inflight || this.mailbox) {
-      if (this.paintRequested && this.canvas) {
+      if (this.paintRequested) {
+        if (!this.canvas || !this.paintListener) { this.paintRequested = false; continue; }
         if (document.hidden) throw new Error("Worker settle requires visible native paint");
-        await waitForPaint(this.canvas);
+        try { await waitForPaint(this.canvas); }
+        catch (error) { this.paintRequested = false; throw error; }
       }
       if (this.inflight) await this.inflight;
       this.pump();
@@ -580,7 +668,7 @@ export class WorkerCanvasController {
   }
   /** Refreshes the worker's counters and returns the state. */
   async statistics() {
-    if (this.worker) await this.request({ type: "stats", id: ++this.nextID });
+    if (this.worker && !this.workerFaulted) await this.request({ type: "stats", id: ++this.nextID });
     return this.state();
   }
   /** Test hook: destroys the worker's GPU device to exercise the loss path. Requires active GPU mode. */
