@@ -1,5 +1,5 @@
 /** Readers shared by the scene builders: a colour, an element's resolved tokens, its box and radii within a panel, CSS times. */
-import { cssVariable } from "../tokens/index.ts";
+import { cssVariable } from "../tokens/css.ts";
 import type { PlateOpen } from "./instrument-plate.ts";
 
 /** A CSS colour value (`#rgb`, `#rrggbb` or `rgb()`) as `#rrggbb`. */

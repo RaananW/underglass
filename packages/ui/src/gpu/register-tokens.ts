@@ -1,5 +1,7 @@
 /** The numeric tokens a scene reads, registered as typed custom properties (once a page), and the material presets the token source declares. */
-import { cssVariable, flatten, numeric, strataTokens } from "../tokens/index.ts";
+import { cssVariable } from "../tokens/css.ts";
+import { flatten, numeric } from "../tokens/model.ts";
+import { strataSource as strataTokens } from "../tokens/source.ts";
 
 // The numeric tokens a scene reads. Registering them lets the browser resolve their depth-blended `calc()` values
 // per element, so `getComputedStyle` returns numbers; their meaning and values do not change.

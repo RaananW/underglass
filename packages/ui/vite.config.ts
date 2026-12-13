@@ -5,7 +5,42 @@
  * component loads that component's modules, not a chunk shared by every component. JSON imports become modules
  * beside their source (`*.json.js`). React and Vue are optional peers and are never bundled.
  */
-import { defineConfig } from "vite";
+import { readFile } from "node:fs/promises";
+import { defineConfig, type Plugin } from "vite";
+
+const tokensDir = `${import.meta.dirname.replaceAll("\\", "/")}/src/tokens/`;
+
+function stripDescriptions(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripDescriptions);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "$description") continue;
+      out[key] = stripDescriptions(entry);
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Strips W3C Design Tokens `$description` prose from runtime JS token and character modules before Vite's JSON
+ * plugin compiles them. Source JSONs and the published `dist/tokens.json` keep full `$description` prose.
+ */
+function slimStrataTokensJson(): Plugin {
+  return {
+    name: "underglass-ui-slim-tokens-json",
+    enforce: "pre",
+    async load(id) {
+      const clean = id.split("?", 1)[0]!.replaceAll("\\", "/");
+      const isRuntimeTokenJson = clean === `${tokensDir}strata.tokens.json`
+        || (clean.startsWith(`${tokensDir}characters/`) && clean.endsWith(".json"));
+      if (!isRuntimeTokenJson) return null;
+      const stripped = stripDescriptions(JSON.parse(await readFile(clean, "utf8")));
+      return JSON.stringify(stripped);
+    },
+  };
+}
 
 const subpaths = ["tokens", "reference", "conformance", "dom", "gpu", "react", "vue"];
 const entries = {
@@ -17,6 +52,8 @@ const entries = {
 export default defineConfig({
   publicDir: false,
   root: import.meta.dirname,
+  json: { namedExports: false, stringify: true },
+  plugins: [slimStrataTokensJson()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

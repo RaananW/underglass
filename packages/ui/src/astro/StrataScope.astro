@@ -1,7 +1,7 @@
 ---
 /** StrataScope: a `<div>` subtree with its own depth, theme, density, size, level, material, tokens or colours. */
-import { resolveStrataScope, type ScopeOverrides } from "../dom/theme.ts";
-import type { StrataTheme } from "../tokens/theme.ts";
+import { resolveStrataScope, type ScopeOverrides } from "../dom/scope.ts";
+import type { StrataTheme } from "../tokens/theme-base.ts";
 
 interface Props extends ScopeOverrides {
   base?: StrataTheme;

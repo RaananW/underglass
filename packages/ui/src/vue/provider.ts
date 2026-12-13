@@ -3,15 +3,9 @@
  * configuration as markup, so they work with server rendering and style the first paint.
  */
 import { computed, defineComponent, Fragment, h, type PropType } from "vue";
-import { resolveStrataScope, type ReportMode, type ScopeOverrides } from "../dom/theme.ts";
-import { createStrataTheme, StrataThemeError, type StrataTheme, type StrataThemeInput } from "../tokens/theme.ts";
-import type { Issue } from "../tokens/validate.ts";
-
-const report = (issues: readonly Issue[], mode: ReportMode, what: string) => {
-  if (!issues.length || mode === "silent") return;
-  if (mode === "throw") throw new StrataThemeError(issues);
-  console[mode](`Strata ${what}: ${issues.map(({ path, message }) => `${path}: ${message}`).join("; ")}`);
-};
+import { reportStrataIssues, resolveStrataScope, type ReportMode, type ScopeOverrides } from "../dom/scope.ts";
+import { createStrataTheme } from "../tokens/theme.ts";
+import type { StrataTheme, StrataThemeInput } from "../tokens/theme-base.ts";
 
 const isTheme = (value: StrataTheme | StrataThemeInput): value is StrataTheme => "issues" in value && "source" in value;
 
@@ -26,7 +20,7 @@ export const StrataProvider = defineComponent({
     const built = computed(() => (props.theme === undefined ? undefined : isTheme(props.theme) ? props.theme : createStrataTheme(props.theme)));
     const css = computed(() => built.value?.css());
     return () => {
-      if (built.value) report(built.value.issues, props.report, "theme");
+      if (built.value) reportStrataIssues(built.value.issues, props.report, "theme");
       return h(Fragment, [built.value && h("style", { "data-strata-theme-sheet": "" }, css.value), slots.default?.()]);
     };
   },
@@ -61,7 +55,7 @@ export const StrataScope = defineComponent({
       };
     });
     return () => {
-      report(resolved.value.issues, props.report, "scope");
+      reportStrataIssues(resolved.value.issues, props.report, "scope");
       return h("div", { ...resolved.value.attributes, style: resolved.value.properties }, slots.default?.());
     };
   },
