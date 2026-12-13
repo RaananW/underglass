@@ -97,6 +97,31 @@ export interface StrataScope {
 
 const roles = ["accent", "success", "warning", "danger", "info"];
 
+interface TokenIndex {
+  byPath: Map<string, Token>;
+  presets: Set<string>;
+  themes: ReturnType<typeof themesOf>;
+}
+
+const tokenIndexes = new WeakMap<TokenGroup, TokenIndex>();
+
+function tokenIndex(source: TokenGroup): TokenIndex {
+  let cached = tokenIndexes.get(source);
+  if (cached) return cached;
+  const byPath = new Map<string, Token>();
+  const presets = new Set<string>();
+  for (const token of flatten(source)) {
+    byPath.set(token.path, token);
+    if (token.path.startsWith("material.presets.")) {
+      const dot = token.path.indexOf(".", 17);
+      if (dot > 17) presets.add(token.path.slice(17, dot));
+    }
+  }
+  cached = { byPath, presets, themes: themesOf(source) };
+  tokenIndexes.set(source, cached);
+  return cached;
+}
+
 /**
  * Checks scope overrides against the source and returns the custom properties and attributes to apply. Pure, so
  * bindings can render a scope on the server.
@@ -104,8 +129,7 @@ const roles = ["accent", "success", "warning", "danger", "info"];
 export function resolveStrataScope(overrides: ScopeOverrides, base?: TokenGroup | StrataTheme): { issues: Issue[]; properties: Map<string, string>; attributes: Map<string, string> } {
   const source = sourceOf(base);
   const issues: Issue[] = [], properties = new Map<string, string>(), attributes = new Map<string, string>([["data-strata-scope", ""]]);
-  const byPath = new Map(flatten(source).map(token => [token.path, token]));
-  const themes = themesOf(source);
+  const { byPath, presets, themes } = tokenIndex(source);
   const accept = (path: string, value: TokenValue): Token | undefined => {
     const token = byPath.get(path);
     if (!token) { issues.push({ path, message: "is not a Strata token" }); return undefined; }
@@ -132,7 +156,7 @@ export function resolveStrataScope(overrides: ScopeOverrides, base?: TokenGroup 
     else issues.push({ path: "size", message: `${String(overrides.size)} is not small, medium or large` });
   }
   if (overrides.material !== undefined) {
-    if ([...byPath.keys()].some(path => path.startsWith(`material.presets.${overrides.material}.`))) attributes.set("data-strata-material", overrides.material);
+    if (presets.has(overrides.material)) attributes.set("data-strata-material", overrides.material);
     else issues.push({ path: "material", message: `${overrides.material} is not a material preset` });
   }
   for (const [name, on] of Object.entries(overrides.feedback ?? {})) {

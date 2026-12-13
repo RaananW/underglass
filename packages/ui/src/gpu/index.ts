@@ -103,7 +103,7 @@ import { INSTRUMENT_KEY_BODY_MATERIALS, INSTRUMENT_PUSH_MATERIALS, type StrataGp
 import { createAdjustMeter } from "./adjust-meter.ts";
 import { createScrims } from "./scrims.ts";
 import { createStageLayers } from "./stage-layers.ts";
-import { drawerEdge, milliseconds, reader } from "./read.ts";
+import { createRectCache, drawerEdge, milliseconds, reader } from "./read.ts";
 import { registerTokens } from "./register-tokens.ts";
 import { extractScene } from "./scene-extract.ts";
 import { isInstrumentScene, lower, strataLevel, type StrataInstrumentScene, type StrataLevel, type StrataLightScene,
@@ -336,8 +336,7 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
    * and moved it; the camera is centred on the stage) and the state of its form controls, which a script can set with no
    * event and no attribute (`checked`, `value`). Cheap next to a scene: no computed style, and a layout the frame needs anyway.
    */
-  const seen = (element: HTMLElement, stage: DOMRect) => {
-    const box = element.getBoundingClientRect();
+  const seen = (element: HTMLElement, stage: DOMRect, box = element.getBoundingClientRect()) => {
     let key = `${box.left - stage.left},${box.top - stage.top},${box.width},${box.height},${stage.width},${stage.height},${element.offsetWidth},${element.offsetHeight}`;
     for (const control of element.querySelectorAll<HTMLInputElement>("input, select, textarea")) key += `|${control.checked ? 1 : 0}${control.indeterminate ? 1 : 0}${control.value}`;
     return key;
@@ -430,7 +429,9 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
     }
     const all = everything;
     everything = false;
+    const stageElement = stageBox();
     let stage: DOMRect | undefined;
+    const readStage = () => (stage ??= stageElement.getBoundingClientRect());
     for (const element of root.children) {
       if (!shown(element)) continue;
       if (gpu && element.matches(".ug-scrim") && !scrims.has(element)) scrims.enroll(element);
@@ -449,8 +450,15 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
         continue;
       }
       // A panel nothing happened to keeps its scene, once its place and its controls are found as they were (`seen`).
-      if (all || entry.stale || entry.moving || entry.motion || entry.scene === undefined || entry.seen !== seen(element, stage ??= stageBox().getBoundingClientRect())) update(element, entry);
-      else if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
+      if (all || entry.stale || entry.moving || entry.motion || entry.scene === undefined) {
+        update(element, entry, stageElement, readStage());
+      } else {
+        const stageRect = readStage();
+        const panelBox = element.getBoundingClientRect();
+        const nextSeen = seen(element, stageRect, panelBox);
+        if (entry.seen !== nextSeen) update(element, entry, stageElement, stageRect, panelBox, nextSeen);
+        else if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
+      }
     }
     // The Scene level: its backdrop while it applies (and its particles, which end with it).
     if (sceneLevel(gpu)) layers.presentBackdrop(); else { layers.withdrawBackdrop(); layers.endParticles(); }
@@ -496,7 +504,14 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
   }
 
   /** Brings a presented panel's scene and material up to date. */
-  function update(element: HTMLElement, entry: NonNullable<ReturnType<typeof panels.get>>) {
+  function update(
+    element: HTMLElement,
+    entry: NonNullable<ReturnType<typeof panels.get>>,
+    stageElement: HTMLElement = stageBox(),
+    stageRect: DOMRect = stageElement.getBoundingClientRect(),
+    panelBox?: DOMRect,
+    seenKey?: string,
+  ) {
     // Anything that happens to the panel from here on is for the next scene.
     entry.stale = false;
     moving.clear();
@@ -504,14 +519,15 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
     const domes = new Set<Element>();
     // A Dialog's plate and a Drawer's tray come out of the chassis with the motion's eased progress, and go back into it as it leaves.
     const progress = motion ? Math.min(1, Math.max(0, motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)))) : 1;
-    const { scene, report } = extractScene(element, { level: options.level, cap: adjust.cap(), stage: stageBox(), domes, environment, springs, moving, peaks,
+    const rects = createRectCache(panelBox ? [[stageElement, stageRect], [element, panelBox]] : [[stageElement, stageRect]]);
+    const { scene, report } = extractScene(element, { level: options.level, cap: adjust.cap(), stage: stageElement, domes, environment, springs, moving, peaks,
       ...(options.parts ? { parts: options.parts } : {}),
       ...(motion ? {
         height: motion.from + (motion.to - motion.from) * motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)),
         rise: motion.kind === "enter" ? progress : 1 - progress,
-      } : {}) });
+      } : {}) }, rects);
     entry.moving = moving.size > 0;
-    entry.seen = seen(element, stageBox().getBoundingClientRect());
+    entry.seen = seenKey ?? seen(element, stageRect, rects.rect(element));
     entry.report = report;
     if (entry.report) warnOnce(element, entry);
     const applyDomState = () => {
