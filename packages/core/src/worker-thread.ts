@@ -41,7 +41,10 @@ export function startWorkerCompositor(scope: WorkerScope) {
     resources: { engines: 0, textures: 0, effects: 0, renderers: 0, scheduledFrames: 0, snapshots: 0 } };
   // Closes (releases) snapshots and forgets them.
   function closeSnapshots(images: Iterable<WorkerSnapshot>) {
-    for (const image of images) { image.close(); snapshots.delete(image); }
+    for (const image of [...images]) {
+      snapshots.delete(image);
+      try { image.close(); } catch { /* Best-effort release so remaining snapshots still close. */ }
+    }
     stats.resources.snapshots = snapshots.size;
   }
   // Appends to a bounded history (the oldest value is dropped after 20,000 entries).
@@ -96,13 +99,14 @@ export function startWorkerCompositor(scope: WorkerScope) {
   scope.onmessage = ({ data }) => {
     serial = serial.then(async () => {
       let frameReply: WorkerResponse | undefined;
+      let uploaded = false;
       // Own every transferred snapshot before any validation so each is closed exactly once.
-      const owned: WorkerSnapshot[] = data.type === "frame" && Array.isArray(data.images)
+      const owned: WorkerSnapshot[] = data?.type === "frame" && Array.isArray(data.images)
         ? data.images.flatMap(entry => typeof entry?.image?.close === "function" ? [entry.image] : []) : [];
       for (const image of owned) snapshots.add(image);
       stats.resources.snapshots = snapshots.size;
       try {
-        switch (data.type) {
+        switch (data?.type) {
           case "init": {
             if (engine || stopping) throw new Error("Worker already initialized or stopped");
             validateWorkerProgram(data.program);
@@ -163,6 +167,7 @@ export function startWorkerCompositor(scope: WorkerScope) {
                 releaseTexture(texture);
                 texture = replacement;
               }
+              uploaded = true;
               queue.drawElementImageToTexture({ source: image.image }, { texture: texture.texture });
               stats.uploads++;
             }
@@ -175,15 +180,19 @@ export function startWorkerCompositor(scope: WorkerScope) {
             if (data.probe) {
               let timer: ReturnType<typeof setTimeout> | undefined;
               const capture = captureScreenshot(engine);
+              void capture.catch(() => undefined);
               startEngine(engine);
               stats.resources.scheduledFrames = 1;
-              const shot = await Promise.race([capture, new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new Error("Worker functional readback timed out")), 5000);
-              })]).finally(() => {
+              let shot;
+              try {
+                shot = await Promise.race([capture, new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => reject(new Error("Worker functional readback timed out")), 5000);
+                })]);
+              } finally {
                 clearTimeout(timer);
-                stopEngine(engine!);
+                stopEngine(engine);
                 stats.resources.scheduledFrames = 0;
-              });
+              }
               // The probe layer is a solid 8x8 square at the origin; its pixel at (2, 2) must be that colour.
               const pixel = [...shot.data.slice((2 * shot.width + 2) * 4, (2 * shot.width + 2) * 4 + 4)];
               if (pixel.some((value, index) => Math.abs(value - [240, 30, 60, 255][index]!) > 2)) {
@@ -213,7 +222,11 @@ export function startWorkerCompositor(scope: WorkerScope) {
           case "stop":
             stopping = true;
             cancel();
-            if (engine && !lost) await waitForGpuIdle(engine);
+            try {
+              if (engine && !lost) await waitForGpuIdle(engine);
+            } catch {
+              // A rejected queue fence (e.g. device loss) has settled; still release all worker resources.
+            }
             closeSnapshots(snapshots);
             if (renderer) { unregisterEffectRenderer(renderer); disposeEffectRenderer(renderer); }
             if (effect) disposeEffectWrapper(effect);
@@ -229,17 +242,27 @@ export function startWorkerCompositor(scope: WorkerScope) {
       } catch (error) {
         // A failed frame is answered after its snapshots are released (below); others reply at once.
         cancel();
-        if (data.type === "frame") frameReply = { id: data.id, type: "error", error: decodeError(error) };
-        else reply(data.id, "error", { error: decodeError(error) });
+        if (data?.type === "frame") frameReply = { id: data.id, type: "error", error: decodeError(error), stats: structuredClone(stats) };
+        else reply(data?.id ?? 0, "error", { error: decodeError(error) });
       } finally {
-        if (data.type === "frame") {
+        if (data?.type === "frame") {
           // Release transferred native captures only after their submitted GPU work.
-          if (engine && !lost) await waitForGpuIdle(engine);
-          closeSnapshots(owned);
+          try {
+            if (uploaded && engine && !lost) await waitForGpuIdle(engine);
+          } catch (error) {
+            cancel();
+            if (!frameReply || frameReply.type !== "error") {
+              frameReply = { id: data.id, type: "error", error: decodeError(error), stats: structuredClone(stats) };
+            }
+          } finally {
+            closeSnapshots(owned);
+          }
         }
       }
-      if (frameReply?.stats) frameReply.stats = structuredClone(stats);
-      if (frameReply) scope.postMessage(frameReply);
+      if (frameReply) {
+        if (frameReply.stats) frameReply.stats = structuredClone(stats);
+        scope.postMessage(frameReply);
+      }
     }).catch(error => {
       cancel();
       reply(0, "error", { error: `Worker message cleanup failed: ${decodeError(error)}` });
