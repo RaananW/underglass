@@ -36,6 +36,7 @@ export interface DialogHandle {
 /** One shown panel: what to undo when it closes. */
 interface Layer {
   panel: HTMLElement;
+  doc: Document;
   scrim: HTMLElement | null;
   options: DialogOptions;
   opener: HTMLElement | null;
@@ -44,10 +45,12 @@ interface Layer {
   /** Each element made inert and its own `inert` value before, restored exactly when the layer closes. */
   inerted: Map<HTMLElement, boolean>;
   closing: boolean;
+  restored: boolean;
   /** Resolves when the enter motion and the initial focus are done. */
   entered: Promise<void>;
   /** Resolves when the layer has closed and the page is restored. */
   closed: Promise<void>;
+  resolveClosed: () => void;
   handle: DialogHandle;
   onScrim?: () => void;
 }
@@ -80,7 +83,7 @@ function scrimOf(panel: HTMLElement): HTMLElement | null {
  * siblings, such as other closed dialogs, are left alone: they take no input, and a panel must not start out inert.
  */
 function inertBackground(layer: Layer) {
-  for (let node: HTMLElement = layer.panel; node !== document.body && node.parentElement; node = node.parentElement) {
+  for (let node: HTMLElement = layer.panel; node !== layer.doc.body && node.parentElement; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (!(sibling instanceof HTMLElement) || sibling === node || sibling === layer.scrim || sibling.hidden) continue;
       layer.inerted.set(sibling, sibling.inert);
@@ -89,8 +92,8 @@ function inertBackground(layer: Layer) {
   }
 }
 
-/** The layer that answers keys now: the last one that is not leaving. */
-const top = () => [...stack].reverse().find(layer => !layer.closing);
+/** The layer that answers keys now: the last one in `doc` that is not leaving. */
+const top = (doc?: Document) => [...stack].reverse().find(layer => !layer.closing && (!doc || layer.doc === doc));
 
 /** Reports a close request to the caller; without a handler the dialog closes itself. */
 function request(layer: Layer, reason: DialogCloseReason) {
@@ -101,18 +104,18 @@ function request(layer: Layer, reason: DialogCloseReason) {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== "Escape" || event.isComposing) return;
-  const layer = top();
+  const doc = event.currentTarget instanceof Document ? event.currentTarget : undefined;
+  const layer = top(doc);
   if (!layer) return;
   event.preventDefault();
   event.stopPropagation();
   request(layer, "escape");
 }
 
-/** Takes `layer` off the page: leave, hide, restore the page, return focus. */
-async function finish(layer: Layer) {
-  await layer.entered;
-  layer.scrim?.setAttribute("data-strata-closing", "");
-  await strataLeave(layer.panel);
+/** Synchronously restores the page, hides the panel and scrim, and detaches stack/Escape state. */
+function restore(layer: Layer, returnFocus: boolean) {
+  if (layer.restored) return;
+  layer.restored = true;
   // A presented panel and scrim leave the GPU before they hide.
   stageOf(layer.panel)?.withdraw(layer.panel);
   if (layer.scrim) stageOf(layer.scrim)?.withdraw(layer.scrim);
@@ -126,8 +129,8 @@ async function finish(layer: Layer) {
     if (layer.onScrim) layer.scrim.removeEventListener("click", layer.onScrim);
   }
   const index = stack.indexOf(layer);
-  const above = stack.slice(index + 1)[0];
-  stack.splice(index, 1);
+  const above = index >= 0 ? stack.slice(index + 1).find(item => item.doc === layer.doc) : undefined;
+  if (index >= 0) stack.splice(index, 1);
   if (above) {
     // Closed under a newer layer: the newer one saw this layer's inert state as the page's, so what it restores
     // becomes what this layer saved, and what only this layer touched is restored now.
@@ -139,9 +142,32 @@ async function finish(layer: Layer) {
     for (const [element, value] of layer.inerted) element.inert = value;
   }
   if (byPanel.get(layer.panel) === layer) byPanel.delete(layer.panel);
-  if (!stack.length) document.removeEventListener("keydown", onKeydown, true);
-  const target = layer.options.returnFocus ?? layer.opener;
-  if (!above && target?.isConnected) target.focus();
+  if (!stack.some(item => item.doc === layer.doc)) layer.doc.removeEventListener("keydown", onKeydown, true);
+  if (returnFocus) {
+    const target = layer.options.returnFocus ?? layer.opener;
+    if (!above && target?.isConnected) target.focus();
+  }
+}
+
+/** Takes `layer` off the page: leave, hide, restore the page, return focus. */
+async function finish(layer: Layer) {
+  await layer.entered;
+  if (layer.restored) return;
+  layer.scrim?.setAttribute("data-strata-closing", "");
+  await strataLeave(layer.panel);
+  restore(layer, true);
+}
+
+/**
+ * Synchronously dismisses a shown or pending dialog without waiting for its leave motion (used when `attachStrata`
+ * detaches so the page is never left inert or holding document Escape listeners).
+ */
+export function dismissStrataDialog(panel: HTMLElement): void {
+  const layer = byPanel.get(panel);
+  if (!layer) return;
+  layer.closing = true;
+  restore(layer, false);
+  layer.resolveClosed();
 }
 
 /**
@@ -154,21 +180,25 @@ export function showStrataDialog(panel: HTMLElement, options: DialogOptions = {}
   if (existing && !existing.closing) return existing.handle;
   // A panel shown again while it is still leaving starts once it has left.
   const previous = existing?.closed;
+  const doc = panel.ownerDocument;
   const scrim = scrimOf(panel);
   let resolveClosed!: () => void;
   let started = false;
   let closing: Promise<void> | undefined;
+  const closed = new Promise<void>(resolve => { resolveClosed = resolve; });
   const layer: Layer = {
-    panel, scrim, options, opener: null, panelInert: panel.inert, inerted: new Map(), closing: false,
+    panel, doc, scrim, options, opener: null, panelInert: panel.inert, inerted: new Map(), closing: false, restored: false,
     entered: Promise.resolve(),
-    closed: new Promise<void>(resolve => { resolveClosed = resolve; }),
+    closed,
+    resolveClosed,
     handle: {
       close() {
         if (closing) return closing;
         layer.closing = true;
         closing = (async () => {
           await previous;
-          if (started) await finish(layer);
+          if (started && !layer.restored) await finish(layer);
+          else if (byPanel.get(layer.panel) === layer) byPanel.delete(layer.panel);
           resolveClosed();
         })();
         return closing;
@@ -178,10 +208,11 @@ export function showStrataDialog(panel: HTMLElement, options: DialogOptions = {}
   const start = async () => {
     if (layer.closing) return;
     started = true;
-    const active = document.activeElement;
-    layer.opener = active instanceof HTMLElement && active !== document.body && !panel.contains(active) ? active : null;
+    const active = doc.activeElement;
+    layer.opener = active instanceof HTMLElement && active !== doc.body && !panel.contains(active) ? active : null;
+    const hadDocLayer = stack.some(item => item.doc === doc);
     stack.push(layer);
-    if (stack.length === 1) document.addEventListener("keydown", onKeydown, true);
+    if (!hadDocLayer) doc.addEventListener("keydown", onKeydown, true);
     panel.hidden = false;
     if (scrim) {
       scrim.hidden = false;

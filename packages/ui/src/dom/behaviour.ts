@@ -33,7 +33,7 @@
  *   with `data-strata-activation="manual"` on the tablist, until Enter or Space clicks the tab).
  * The React and Vue bindings do the same themselves, so they need none of this (a knob's binding attaches its behaviour).
  */
-import { showStrataDialog, type DialogHandle } from "./dialog.ts";
+import { dismissStrataDialog, showStrataDialog, type DialogHandle } from "./dialog.ts";
 import { selectStrataTab, strataTabsActivation, strataTabTarget } from "./tabs.ts";
 import { rovingStrataToolbar, strataToolbarTarget } from "./toolbar.ts";
 import { attachStrataTooltips } from "./tooltip.ts";
@@ -88,6 +88,15 @@ export function attachStrata(root: Document | HTMLElement = document): () => voi
   // One reference to each delegate, given back by the detach (a second call for the same root returns that detach and takes none).
   const doc = root instanceof Document ? root : root.ownerDocument;
   const delegates = [attachStrataTooltips, attachStrataSwitches, attachStrataPushButtons, attachStrataRotarySelectors, attachStrataSelectDisplays, attachStrataPopovers, attachStrataTrees, attachStrataFaders, attachStrataCarousels, attachStrataMenus, attachStrataKnobs, attachStrataLamps, attachStrataJogWheels, attachStrataPatchPoints, attachStrataMeters, attachStrataProgress, attachStrataPads, attachStrataPadLatches, attachStrataKeypads].map(attach => attach(doc));
+  const localOpened = new Map<HTMLElement, DialogHandle>();
+  const closeOpened = (panel: HTMLElement) => {
+    const handle = localOpened.get(panel) ?? opened.get(panel);
+    if (!handle) return;
+    void handle.close().finally(() => {
+      if (localOpened.get(panel) === handle) localOpened.delete(panel);
+      if (opened.get(panel) === handle) opened.delete(panel);
+    });
+  };
   const block = (event: Event) => {
     const button = (event.target as Element | null)?.closest?.(buttons);
     if (button && button.getAttribute("aria-disabled") === "true") { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -101,14 +110,16 @@ export function attachStrata(root: Document | HTMLElement = document): () => voi
   };
   const open = (event: Event) => {
     const opener = (event.target as Element | null)?.closest?.("[data-strata-open]");
-    const panel = opener && document.getElementById(opener.getAttribute("data-strata-open") ?? "");
+    const panel = opener && doc.getElementById(opener.getAttribute("data-strata-open") ?? "");
     if (!panel || event.defaultPrevented || opener.getAttribute("aria-disabled") === "true" || (opener as HTMLButtonElement).disabled) return;
-    opened.set(panel, showStrataDialog(panel, { onClose: () => void opened.get(panel)?.close(), closeOnScrim: panel.hasAttribute("data-strata-close-on-scrim") }));
+    const handle = showStrataDialog(panel, { onClose: () => closeOpened(panel), closeOnScrim: panel.hasAttribute("data-strata-close-on-scrim") });
+    localOpened.set(panel, handle);
+    opened.set(panel, handle);
   };
   const close = (event: Event) => {
     const closer = (event.target as Element | null)?.closest?.("[data-strata-close]");
     const panel = closer?.closest<HTMLElement>(".ug-dialog, .ug-drawer");
-    if (panel && !panel.hidden) void opened.get(panel)?.close();
+    if (panel && !panel.hidden) closeOpened(panel);
   };
   const remove = (event: Event) => {
     const button = (event.target as Element | null)?.closest?.(".ug-chip__remove");
@@ -164,6 +175,11 @@ export function attachStrata(root: Document | HTMLElement = document): () => voi
     root.removeEventListener("click", dismiss);
     root.removeEventListener("keydown", tabKey as EventListener);
     if (attached.get(root) === detach) attached.delete(root);
+    for (const [panel, handle] of [...localOpened]) {
+      localOpened.delete(panel);
+      if (opened.get(panel) === handle) opened.delete(panel);
+      dismissStrataDialog(panel);
+    }
     for (const release of delegates) release();
   };
   attached.set(root, detach);

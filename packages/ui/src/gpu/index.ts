@@ -292,6 +292,8 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
   registerTokens();
   const selector = options.panels ?? ".ug-panel";
   const root = controller.container;
+  // Validate the selector before installing observers, timers or stage hooks.
+  root.matches(selector);
   // Under forced colours everything is flat (design language section 4): the CSS presentation stays.
   const forced = matchMedia("(forced-colors: active)");
   type Motion = { start: number; duration: number; ease: (t: number) => number; from: number; to: number; kind: "enter" | "leave" };
@@ -466,10 +468,15 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
   const layers = createStageLayers({ controller, root, options, sceneLevel: () => sceneLevel(), detached: () => detached });
   // Environment light: an `.hdr` loaded once and downsampled for every object scene.
   let environment: EnvironmentMap | undefined;
+  const environmentAbort = options.environment && typeof AbortController !== "undefined" ? new AbortController() : undefined;
   if (options.environment) {
-    fetch(options.environment).then(response => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`HTTP ${response.status}`))))
-      .then(buffer => { environment = environmentFrom(decodeHdr(buffer)); scheduleAll(); })
-      .catch(error => console.warn(`Strata GPU: the environment ${options.environment} did not load: ${String(error)}`));
+    fetch(options.environment, environmentAbort ? { signal: environmentAbort.signal } : undefined)
+      .then(response => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`HTTP ${response.status}`))))
+      .then(buffer => { if (detached) return; environment = environmentFrom(decodeHdr(buffer)); scheduleAll(); })
+      .catch(error => {
+        if (detached || (error instanceof Error && error.name === "AbortError")) return;
+        console.warn(`Strata GPU: the environment ${options.environment} did not load: ${String(error)}`);
+      });
   }
 
   /** One `console.warn` per panel and cause: the scene is past core's material cap, or a button became a Relief key (issue #173). */
@@ -490,7 +497,6 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
 
   /** Brings a presented panel's scene and material up to date. */
   function update(element: HTMLElement, entry: NonNullable<ReturnType<typeof panels.get>>) {
-    if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
     // Anything that happens to the panel from here on is for the next scene.
     entry.stale = false;
     moving.clear();
@@ -504,15 +510,21 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
         height: motion.from + (motion.to - motion.from) * motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)),
         rise: motion.kind === "enter" ? progress : 1 - progress,
       } : {}) });
-    markDomes(entry, domes);
     entry.moving = moving.size > 0;
     entry.seen = seen(element, stageBox().getBoundingClientRect());
     entry.report = report;
     if (entry.report) warnOnce(element, entry);
-    // A panel drawn with the instrument material says so, so the CSS can hold the motion of the parts it draws.
-    if (element.hasAttribute("data-strata-instrument") !== (scene.version === 4)) element.toggleAttribute("data-strata-instrument", scene.version === 4);
+    const applyDomState = () => {
+      if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
+      markDomes(entry, domes);
+      // A panel drawn with the instrument material says so, so the CSS can hold the motion of the parts it draws.
+      if (element.hasAttribute("data-strata-instrument") !== (scene.version === 4)) element.toggleAttribute("data-strata-instrument", scene.version === 4);
+    };
     const key = JSON.stringify(scene);
-    if (entry.scene === key) return;
+    if (entry.scene === key && entry.handle) {
+      applyDomState();
+      return;
+    }
     const kind = materialKind(scene);
     // The lights apart from the rest: when only they moved (a lamp turned on, an LED blinked), core's uniform path is enough.
     const lights = "emitters" in scene ? scene.emitters : undefined;
@@ -529,9 +541,16 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
       entry.kind = kind;
       entry.scene = key;
       entry.structure = structure;
+      applyDomState();
     } catch {
       // The runtime is between states (admitting or transitioning): try again on the next change or poll.
+      // When no material is active yet, restore CSS relief/dome paint so the panel is never stranded blank.
       entry.scene = undefined;
+      if (!entry.handle) {
+        if (element.getAttribute("data-strata-mode") === "face") element.removeAttribute("data-strata-mode");
+        element.removeAttribute("data-strata-instrument");
+        markDomes(entry, new Set());
+      }
     }
   }
 
@@ -588,27 +607,34 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
   // The poll reads every panel (see `POLL_MS`).
   const poll = setInterval(scheduleAll, options.poll ?? POLL_MS);
   forced.addEventListener("change", scheduleAll);
-  sync();
+  const detach = () => {
+    if (detached) return;
+    detached = true;
+    environmentAbort?.abort();
+    if (frame) cancelAnimationFrame(frame);
+    adjust.dispose();
+    for (const type of events) root.removeEventListener(type, happened, true);
+    mutation.disconnect(); resize.disconnect(); clearInterval(poll); forced.removeEventListener("change", scheduleAll);
+    for (const element of [...panels.keys()]) releasePanel(element);
+    scrims.dispose();
+    layers.dispose();
+    root.removeAttribute("data-strata-stage");
+    delete (root as HTMLElement & { [strataStage]?: StagePresenter })[strataStage];
+    attachedTo.delete(root);
+  };
+  try {
+    sync();
+  } catch (error) {
+    detach();
+    throw error;
+  }
   const handle: StrataGpu = {
     burst: layers.burst,
     refresh: () => { if (frame) cancelAnimationFrame(frame); frame = 0; everything = true; sync(); },
     scene: panel => { const key = panels.get(panel)?.scene; return key ? JSON.parse(key) as StrataScene | StrataInstrumentScene : undefined; },
     cap: adjust.cap,
     diagnostics: panel => { const report = panels.get(panel)?.report; return report ? { materials: { ...report.materials }, keysAtRelief: [...report.keysAtRelief] } : undefined; },
-    detach: () => {
-      if (detached) return;
-      detached = true;
-      if (frame) cancelAnimationFrame(frame);
-      adjust.dispose();
-      for (const type of events) root.removeEventListener(type, happened, true);
-      mutation.disconnect(); resize.disconnect(); clearInterval(poll); forced.removeEventListener("change", scheduleAll);
-      for (const element of [...panels.keys()]) releasePanel(element);
-      scrims.dispose();
-      layers.dispose();
-      root.removeAttribute("data-strata-stage");
-      delete (root as HTMLElement & { [strataStage]?: StagePresenter })[strataStage];
-      attachedTo.delete(root);
-    },
+    detach,
   };
   attachedTo.set(root, handle);
   return handle;

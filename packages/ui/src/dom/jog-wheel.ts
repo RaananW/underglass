@@ -243,8 +243,16 @@ export function attachStrataJogWheels(doc: Document = document): () => void {
 function installJogWheels(doc: Document, scope: StrataDelegateScope): void {
   scope.onRelease(listenForStrataFeedback(doc));
   const gestures = new Map<number, Gesture>();
-  // A drag in progress lets go of its pointer, so nothing keeps it captured with no listener to end it.
-  scope.onRelease(() => { for (const [pointerId, gesture] of gestures) try { gesture.input.releasePointerCapture(pointerId); } catch { /* already released */ } gestures.clear(); });
+  // A drag in progress lets go of its pointer, and any coasting wheel in this document stops, so no rAF loop outlives detach.
+  scope.onRelease(() => {
+    for (const [pointerId, gesture] of gestures) try { gesture.input.releasePointerCapture(pointerId); } catch { /* already released */ }
+    gestures.clear();
+    for (const [input, run] of [...coasting]) {
+      if (input.ownerDocument !== doc) continue;
+      cancelAnimationFrame(run.frame);
+      coasting.delete(input);
+    }
+  });
   const wheelInput = (target: EventTarget | null) => {
     const input = (target as Element | null)?.closest?.(jogInputs);
     return input instanceof HTMLInputElement && input.type === "range" && !input.disabled ? input : undefined;

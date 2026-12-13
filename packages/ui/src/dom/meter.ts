@@ -45,6 +45,7 @@ function peakTokens(root: Element): PeakTokens {
 }
 
 const peaks = new WeakMap<Element, { state?: PeakState; frame: number }>();
+const activePeaks = new Set<HTMLElement>();
 
 /** Sets or clears one custom property, only when it differs. */
 function setProperty(root: HTMLElement, name: string, value: string | undefined) {
@@ -124,12 +125,19 @@ function holdPeak(root: HTMLElement, fraction: number, count: number) {
   const held = peaks.get(root) ?? { frame: 0 };
   peaks.set(root, held);
   cancelAnimationFrame(held.frame);
+  activePeaks.delete(root);
   const step = (now: number) => {
     const next = advancePeak(held.state, fraction, now, peakTokens(root));
     held.state = next.state;
     const index = peakIndex(next.value, count);
     setProperty(root, "--strata-meter-peak-index", index >= 0 ? String(index) : undefined);
-    held.frame = next.falling && root.isConnected ? requestAnimationFrame(step) : 0;
+    if (next.falling && root.isConnected) {
+      activePeaks.add(root);
+      held.frame = requestAnimationFrame(step);
+    } else {
+      held.frame = 0;
+      activePeaks.delete(root);
+    }
   };
   step(performance.now());
 }
@@ -152,5 +160,13 @@ function installMeters(doc: Document, scope: StrataDelegateScope): void {
     }
   });
   observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: watched });
-  scope.onRelease(() => observer.disconnect());
+  scope.onRelease(() => {
+    observer.disconnect();
+    for (const root of [...activePeaks]) {
+      if (root.ownerDocument !== doc) continue;
+      const held = peaks.get(root);
+      if (held?.frame) { cancelAnimationFrame(held.frame); held.frame = 0; }
+      activePeaks.delete(root);
+    }
+  });
 }
