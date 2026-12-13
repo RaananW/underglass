@@ -11,6 +11,109 @@ import { LAYER_BLOCK_FLOATS, LAYER_CLIP_OFFSET, LAYER_PROJECTIVE_OFFSET } from "
 export { LAYER_BLOCK_FLOATS };
 /** Pixels a worker surface, a worker frame and each of its snapshots may have at most. */
 export const WORKER_MAX_PIXELS = 2_000_000;
+/** Maximum number of frame interval and frame work samples retained in worker stats histories. */
+export const WORKER_STATS_HISTORY_LIMIT = 20_000;
+
+/**
+ * Fixed-capacity ring buffer of numeric timing samples (`Float64Array` backing, grown geometrically
+ * up to `capacity`). Provides O(1) append without `Array.shift()`, O(delta) draining of newly
+ * appended samples since the previous drain, and O(length) materialization to chronological arrays.
+ */
+export class WorkerSampleRing {
+  private readonly capacity: number;
+  private buffer: Float64Array | undefined;
+  // `head` stays 0 while `count < capacity`; once full, `head` points to the oldest entry.
+  private head = 0;
+  private count = 0;
+  private totalWritten = 0;
+  private drainedAt = 0;
+
+  constructor(capacity = WORKER_STATS_HISTORY_LIMIT) {
+    if (!Number.isInteger(capacity) || capacity < 1) throw new Error("Invalid sample ring capacity");
+    this.capacity = capacity;
+  }
+
+  get length(): number {
+    return this.count;
+  }
+
+  push(value: number): void {
+    if (this.count < this.capacity) {
+      let buffer = this.buffer;
+      if (!buffer) {
+        buffer = this.buffer = new Float64Array(Math.min(256, this.capacity));
+      } else if (this.count === buffer.length) {
+        const grown = new Float64Array(Math.min(buffer.length * 2, this.capacity));
+        grown.set(buffer);
+        buffer = this.buffer = grown;
+      }
+      buffer[this.count++] = value;
+    } else {
+      this.buffer![this.head] = value;
+      this.head = (this.head + 1) % this.capacity;
+    }
+    this.totalWritten++;
+  }
+
+  pushAll(values: ArrayLike<number>): void {
+    const len = values.length;
+    if (!len) return;
+    const start = len > this.capacity ? len - this.capacity : 0;
+    for (let i = start; i < len; i++) this.push(values[i]!);
+  }
+
+  replace(values: ArrayLike<number>): void {
+    this.clear();
+    this.pushAll(values);
+  }
+
+  clear(): void {
+    this.buffer = undefined;
+    this.head = 0;
+    this.count = 0;
+    this.totalWritten = 0;
+    this.drainedAt = 0;
+  }
+
+  /** Returns only samples pushed since the previous drain/snapshot and advances the drain cursor. */
+  drainDelta(): number[] {
+    const unwritten = this.totalWritten - this.drainedAt;
+    this.drainedAt = this.totalWritten;
+    if (unwritten <= 0 || !this.buffer || this.count === 0) return [];
+    const n = Math.min(unwritten, this.count);
+    const result = new Array<number>(n);
+    if (this.count < this.capacity) {
+      const start = this.count - n;
+      for (let i = 0; i < n; i++) result[i] = this.buffer[start + i]!;
+    } else {
+      const start = (this.head + this.capacity - n) % this.capacity;
+      const firstLen = Math.min(n, this.capacity - start);
+      for (let i = 0; i < firstLen; i++) result[i] = this.buffer[start + i]!;
+      for (let i = firstLen; i < n; i++) result[i] = this.buffer[i - firstLen]!;
+    }
+    return result;
+  }
+
+  /** Returns all retained samples in chronological order as a fresh `number[]`. */
+  toArray(): number[] {
+    if (!this.buffer || this.count === 0) return [];
+    const result = new Array<number>(this.count);
+    if (this.count < this.capacity) {
+      for (let i = 0; i < this.count; i++) result[i] = this.buffer[i]!;
+    } else {
+      const firstLen = this.capacity - this.head;
+      for (let i = 0; i < firstLen; i++) result[i] = this.buffer[this.head + i]!;
+      for (let i = firstLen; i < this.capacity; i++) result[i] = this.buffer[i - firstLen]!;
+    }
+    return result;
+  }
+
+  /** Returns all retained samples in chronological order and advances the drain cursor. */
+  snapshotAndDrain(): number[] {
+    this.drainedAt = this.totalWritten;
+    return this.toArray();
+  }
+}
 
 /**
  * Prebuilt compositor shader for the worker, generated at build time by `workerCompositorProgram`.
@@ -44,7 +147,8 @@ export type WorkerRequest =
   | { type: "init"; id: number; canvas: OffscreenCanvas; program: WorkerProgram }
   | WorkerFrame
   | { type: "clock"; id: number; playing: boolean; reduced: boolean }
-  | { type: "stats" | "stop" | "lose"; id: number };
+  | { type: "stats"; id: number; incremental?: boolean }
+  | { type: "stop" | "lose"; id: number };
 /** Counters the worker reports for diagnostics; `resources` counts the resources it currently holds. */
 export interface WorkerStats {
   frames: number;
@@ -59,6 +163,11 @@ export interface WorkerResponse {
   id: number;
   type: "ready" | "frame" | "clock" | "stats" | "stopped" | "error" | "lost";
   stats?: WorkerStats;
+  /**
+   * When true, `stats.frameIntervals` and `stats.frameWork` hold only the samples recorded since
+   * the previous stats reply; scalar counters and `resources` always hold current totals.
+   */
+  statsIncremental?: boolean;
   error?: string;
   pixels?: number;
 }

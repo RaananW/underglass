@@ -29,6 +29,10 @@ const hooks = registerHooks({
         source: `
           export const liteControls = {
             waitForGpuIdle: async () => {},
+            onCreateDynamicTexture: null,
+            onSetEffectTexture: null,
+            onReleaseTexture: null,
+            onRenderFrame: null,
             captureScreenshot: async () => {
               const width = 8, height = 8, data = new Uint8ClampedArray(width * height * 4);
               for (let i = 0; i < data.length; i += 4) { data[i] = 240; data[i + 1] = 30; data[i + 2] = 60; data[i + 3] = 255; }
@@ -37,6 +41,10 @@ const hooks = registerHooks({
             disposed: { engines: 0, effects: 0, renderers: 0, textures: 0 },
             reset() {
               this.waitForGpuIdle = async () => {};
+              this.onCreateDynamicTexture = null;
+              this.onSetEffectTexture = null;
+              this.onReleaseTexture = null;
+              this.onRenderFrame = null;
               this.disposed = { engines: 0, effects: 0, renderers: 0, textures: 0 };
             },
           };
@@ -50,18 +58,26 @@ const hooks = registerHooks({
             return { _device: device, width: 64, height: 64 };
           }
           export function disposeEngine() { liteControls.disposed.engines++; }
-          export function createDynamicTexture(_engine, width, height) { return { texture: { width, height } }; }
-          export function releaseTexture() { liteControls.disposed.textures++; }
+          export function createDynamicTexture(_engine, width, height) {
+            if (liteControls.onCreateDynamicTexture) liteControls.onCreateDynamicTexture(width, height);
+            return { texture: { width, height } };
+          }
+          export function releaseTexture(texture) {
+            liteControls.disposed.textures++;
+            if (liteControls.onReleaseTexture) liteControls.onReleaseTexture(texture);
+          }
           export function createEffectWrapper() { return { effect: true }; }
           export function disposeEffectWrapper() { liteControls.disposed.effects++; }
           export function createEffectRenderer() { return { renderer: true }; }
           export function disposeEffectRenderer() { liteControls.disposed.renderers++; }
           export function registerEffectRenderer() {}
           export function unregisterEffectRenderer() {}
-          export function setEffectTexture() {}
+          export function setEffectTexture(_effect, name, texture) {
+            if (liteControls.onSetEffectTexture) liteControls.onSetEffectTexture(name, texture);
+          }
           export function setEffectUniforms() {}
           export function setEngineSize(engine, width, height) { engine.width = width; engine.height = height; }
-          export function renderFrame() {}
+          export function renderFrame() { if (liteControls.onRenderFrame) liteControls.onRenderFrame(); }
           export function waitForGpuIdle(engine) { return liteControls.waitForGpuIdle(engine); }
           export function captureScreenshot(engine) { return liteControls.captureScreenshot(engine); }
           export function decodeError(error) { return error instanceof Error ? error.message : String(error); }
@@ -74,7 +90,10 @@ const hooks = registerHooks({
   },
 });
 const { workerCompositorProgram } = await import("../../packages/core/src/build.ts");
-const { validateWorkerFrame, validateWorkerProgram, writeWorkerLayer, WORKER_MAX_PIXELS, LAYER_BLOCK_FLOATS } = await import("../../packages/core/src/worker-protocol.ts");
+const {
+  validateWorkerFrame, validateWorkerProgram, writeWorkerLayer,
+  WORKER_MAX_PIXELS, WORKER_STATS_HISTORY_LIMIT, LAYER_BLOCK_FLOATS, WorkerSampleRing,
+} = await import("../../packages/core/src/worker-protocol.ts");
 const { WorkerCanvasController } = await import("../../packages/core/src/worker-controller.ts");
 const { startWorkerCompositor } = await import("../../packages/core/src/worker-thread.ts");
 const { liteControls } = await import(liteMockUrl);
@@ -354,12 +373,12 @@ function createControllerHarness(options = {}) {
     canvasHooks,
     rafQueue,
     cancelledRafIds,
-    flushOneRaf() {
+    flushOneRaf(time = 0) {
       const next = rafQueue.entries().next();
       if (next.done) return false;
       const [id, cb] = next.value;
       rafQueue.delete(id);
-      cb(0);
+      cb(time);
       return true;
     },
     setHidden(value) {
@@ -717,6 +736,347 @@ test("worker-thread closes snapshots and replies with error/stopped when waitFor
       assert.equal(liteControls.disposed.effects, 1);
       assert.equal(liteControls.disposed.renderers, 1);
       assert.ok(liteControls.disposed.textures >= 1);
+    }
+  } finally {
+    if (savedCtx) Object.defineProperty(globalThis, "GPUCanvasContext", savedCtx);
+    else delete globalThis.GPUCanvasContext;
+  }
+});
+
+test("WorkerSampleRing preserves chronological order, wrap-around and incremental drain deltas", () => {
+  const ring = new WorkerSampleRing(4);
+  assert.deepEqual(ring.toArray(), []);
+  assert.deepEqual(ring.drainDelta(), []);
+
+  ring.push(10);
+  ring.push(20);
+  assert.equal(ring.length, 2);
+  assert.deepEqual(ring.drainDelta(), [10, 20]);
+  assert.deepEqual(ring.drainDelta(), []);
+
+  ring.pushAll([30, 40, 50]);
+  assert.equal(ring.length, 4);
+  assert.deepEqual(ring.toArray(), [20, 30, 40, 50]);
+  assert.deepEqual(ring.drainDelta(), [30, 40, 50]);
+  assert.deepEqual(ring.drainDelta(), []);
+
+  // Wrapping across buffer boundary and overflowing beyond capacity.
+  ring.pushAll([60, 70, 80, 90, 100, 110]);
+  assert.deepEqual(ring.toArray(), [80, 90, 100, 110]);
+  assert.deepEqual(ring.drainDelta(), [80, 90, 100, 110]);
+
+  ring.push(120);
+  assert.deepEqual(ring.snapshotAndDrain(), [90, 100, 110, 120]);
+  assert.deepEqual(ring.drainDelta(), []);
+
+  ring.replace([1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(ring.toArray(), [3, 4, 5, 6]);
+
+  // Verify geometric growth up to the full 20,000-sample worker history limit.
+  const large = new WorkerSampleRing();
+  for (let i = 0; i < WORKER_STATS_HISTORY_LIMIT + 50; i++) large.push(i);
+  assert.equal(large.length, WORKER_STATS_HISTORY_LIMIT);
+  const full = large.toArray();
+  assert.equal(full.length, WORKER_STATS_HISTORY_LIMIT);
+  assert.equal(full[0], 50);
+  assert.equal(full.at(-1), WORKER_STATS_HISTORY_LIMIT + 49);
+});
+
+test("worker-thread sends incremental deltas on frame ACKs and controller maintains full stats parity", async () => {
+  const program = workerCompositorProgram(1);
+  class FakeGPUCanvasContext {
+    constructor(device) { this._device = device; }
+    getConfiguration() { return { device: this._device }; }
+  }
+  const savedCtx = Object.getOwnPropertyDescriptor(globalThis, "GPUCanvasContext");
+  Object.defineProperty(globalThis, "GPUCanvasContext", { value: FakeGPUCanvasContext, configurable: true, writable: true });
+
+  const makeCanvas = () => {
+    const device = new EventTarget();
+    device.limits = { maxTextureDimension2D: 4096 };
+    device.lost = new Promise(() => {});
+    device.queue = { drawElementImageToTexture() {} };
+    device.destroy = () => {};
+    const context = new FakeGPUCanvasContext(device);
+    return { getContext() { return context; } };
+  };
+
+  // Wire a real `startWorkerCompositor` instance directly behind `WorkerCanvasController` to verify wire parity.
+  liteControls.reset();
+  const frameAcks = [];
+  let workerScope = null;
+  const harness = createControllerHarness({
+    manualRaf: true,
+    onWorkerPostMessage(worker, data) {
+      if (!workerScope) {
+        workerScope = {
+          onmessage: null,
+          postMessage(message) {
+            if (message.type === "frame") frameAcks.push(message);
+            queueMicrotask(() => { if (!worker.terminated && worker.onmessage) worker.onmessage({ data: message }); });
+          },
+        };
+        startWorkerCompositor(workerScope);
+      }
+      const message = data.type === "init" ? { ...data, canvas: makeCanvas() } : data;
+      workerScope.onmessage({ data: message });
+      return true;
+    },
+  });
+
+  try {
+    const admitted = await harness.controller.enable();
+    assert.equal(admitted.mode, "gpu");
+    // Admission sent the probe frame + initial layer frame; each frame ACK must be incremental (1 sample each, not growing).
+    assert.equal(frameAcks.length, 2);
+    for (const ack of frameAcks) {
+      assert.equal(ack.statsIncremental, true);
+      assert.equal(ack.stats.frameWork.length, 1, "each frame ACK should carry only its delta frameWork sample");
+      assert.equal(ack.stats.frameIntervals.length, 0);
+    }
+
+    // Drain any post-enable `clock` message (`clock` draws 1 frame), then publish 5 steady-state frames.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const canvas = harness.canvases[0];
+    for (let i = 0; i < 5; i++) {
+      harness.controller.invalidate();
+      await harness.controller.settle();
+    }
+    assert.equal(frameAcks.length, 7);
+    assert.equal(frameAcks.at(-1).statsIncremental, true);
+    assert.equal(frameAcks.at(-1).stats.frameWork.length, 1, "steady-state ACK must not resend full history");
+    assert.equal(frameAcks.at(-1).stats.frameIntervals.length, 0);
+
+    // Flush 3 worker decorative animation rAF ticks, then query `statistics()` (incremental) and check parity.
+    harness.flushOneRaf(16);
+    harness.flushOneRaf(32);
+    harness.flushOneRaf(48);
+
+    const fromStatistics = await harness.controller.statistics();
+    const fromState = harness.controller.state();
+    assert.equal(fromState.worker.frames, fromStatistics.worker.frames);
+    assert.equal(fromState.worker.frameWork.length, fromState.worker.frames);
+    assert.deepEqual(fromState.worker.frameIntervals, [16, 16]);
+    assert.deepEqual(fromStatistics.worker.frameWork, fromState.worker.frameWork);
+    assert.deepEqual(fromStatistics.worker.frameIntervals, fromState.worker.frameIntervals);
+
+    // Mutating a returned `state().worker` snapshot must not corrupt controller's internal ring buffer.
+    const expectedWorkCount = fromState.worker.frameWork.length;
+    fromState.worker.frameWork.push(9999);
+    fromState.worker.resources.engines = 99;
+    const fresh = harness.controller.state();
+    assert.equal(fresh.worker.frameWork.length, expectedWorkCount);
+    assert.equal(fresh.worker.resources.engines, 1);
+
+    // Non-incremental `{ type: "stats" }` sent directly to the worker still returns the complete retained history.
+    const directReplies = [];
+    const savedPost = workerScope.postMessage;
+    workerScope.postMessage = msg => { directReplies.push(msg); };
+    workerScope.onmessage({ data: { type: "stats", id: 999 } });
+    for (let i = 0; i < 40 && directReplies.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 1));
+    workerScope.postMessage = savedPost;
+    assert.equal(directReplies[0].statsIncremental, undefined);
+    assert.deepEqual(directReplies[0].stats.frameWork, fresh.worker.frameWork);
+    assert.deepEqual(directReplies[0].stats.frameIntervals, fresh.worker.frameIntervals);
+    assert.ok(canvas.captureCalls >= 7);
+  } finally {
+    const disposing = harness.controller.dispose();
+    // stop() waits 2 rAFs when visible; flush manual rAF ticks so dispose() completes cleanly.
+    for (let i = 0; i < 6; i++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      harness.flushOneRaf(64 + i * 16);
+    }
+    await disposing;
+    harness.cleanup();
+    if (savedCtx) Object.defineProperty(globalThis, "GPUCanvasContext", savedCtx);
+    else delete globalThis.GPUCanvasContext;
+  }
+});
+
+test("deferred mailbox capture avoids capturing superseded paints while a worker frame is in flight", async () => {
+  let holdFrames = false;
+  const held = [];
+  const harness = createControllerHarness({
+    onWorkerPostMessage(worker, data) {
+      if (holdFrames && data.type === "frame" && !data.probe) {
+        held.push({ worker, id: data.id });
+        return true;
+      }
+      return false;
+    },
+  });
+
+  try {
+    await harness.controller.enable();
+    const canvas = harness.canvases[0];
+    harness.canvasHooks.autoPaint = false;
+    holdFrames = true;
+
+    const capturesBaseline = harness.controller.state().captures;
+    const transfersBaseline = harness.controller.state().transfers;
+
+    // 1. Trigger Paint 1 -> captures once and holds Frame 1 in flight.
+    canvas.dispatchEvent(new Event("paint"));
+    assert.equal(held.length, 1);
+    assert.equal(harness.controller.state().captures, capturesBaseline + 1);
+    assert.equal(harness.controller.state().transfers, transfersBaseline + 1);
+    assert.equal(harness.controller.state().inflightBatches, 1);
+    assert.equal(harness.controller.state().queuedBatches, 0);
+    assert.equal(harness.controller.state().resources.snapshots, 0);
+
+    // 2. Five more paint events arrive while Frame 1 is still in flight -> zero extra captures or dropped snapshots!
+    for (let i = 0; i < 5; i++) canvas.dispatchEvent(new Event("paint"));
+    assert.equal(held.length, 1);
+    assert.equal(harness.controller.state().captures, capturesBaseline + 1, "superseded paints must not call captureElementImage");
+    assert.equal(harness.controller.state().droppedSnapshots, 0, "no snapshots should be allocated and dropped");
+    assert.equal(harness.controller.state().resources.snapshots, 0, "no live un-transferred snapshots should sit idle");
+    assert.equal(harness.controller.state().queuedBatches, 1);
+    assert.equal(harness.controller.state().inflightBatches, 1);
+
+    // 3. Complete Frame 1 -> pump() immediately captures ONCE for the deferred update and sends Frame 2.
+    const stats = { frames: 2, uploads: 2, textureBytes: 256, frameIntervals: [], frameWork: [], resources: { engines: 1, effects: 1, renderers: 1, textures: 1, snapshots: 0, scheduledFrames: 0 } };
+    const first = held.shift();
+    first.worker.onmessage({ data: { id: first.id, type: "frame", stats } });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(held.length, 1, "deferred update should be captured and sent once slot opens");
+    assert.equal(harness.controller.state().captures, capturesBaseline + 2);
+    assert.equal(harness.controller.state().transfers, transfersBaseline + 2);
+    assert.equal(harness.controller.state().droppedSnapshots, 0);
+    assert.equal(harness.controller.state().queuedBatches, 0);
+    assert.equal(harness.controller.state().inflightBatches, 1);
+
+    // 4. While Frame 2 is in flight, a paint arrives AND then a newer invalidate() requests another paint.
+    // When Frame 2 completes, pump() must wait for that requested paint instead of capturing twice.
+    canvas.dispatchEvent(new Event("paint"));
+    harness.controller.invalidate();
+    const second = held.shift();
+    second.worker.onmessage({ data: { id: second.id, type: "frame", stats } });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(held.length, 0, "must wait for already-requested paint rather than capturing stale DOM");
+    assert.equal(harness.controller.state().captures, capturesBaseline + 2);
+
+    // Delivering the requested paint captures once and settle() completes after Frame 3 ACKs.
+    const settling = harness.controller.settle();
+    canvas.dispatchEvent(new Event("paint"));
+    assert.equal(held.length, 1);
+    assert.equal(harness.controller.state().captures, capturesBaseline + 3);
+    const third = held.shift();
+    third.worker.onmessage({ data: { id: third.id, type: "frame", stats } });
+    await settling;
+    assert.equal(harness.controller.state().inflightBatches, 0);
+    assert.equal(harness.controller.state().queuedBatches, 0);
+
+    // 5. disable() while a deferred publish is pending cancels it without capturing after shutdown.
+    canvas.dispatchEvent(new Event("paint"));
+    canvas.dispatchEvent(new Event("paint"));
+    assert.equal(harness.controller.state().queuedBatches, 1);
+    const capturesBeforeDisable = harness.controller.state().captures;
+    const disabling = harness.controller.disable();
+    const fourth = held.shift();
+    fourth.worker.onmessage({ data: { id: fourth.id, type: "frame", stats } });
+    const disabled = await disabling;
+    assert.equal(disabled.mode, "dom");
+    assert.equal(disabled.captures, capturesBeforeDisable, "deferred publish must not capture during teardown");
+    assert.equal(disabled.queuedBatches, 0);
+  } finally {
+    await harness.controller.dispose();
+    harness.cleanup();
+  }
+});
+
+test("worker-thread batches multi-layer texture resizes behind a single waitForGpuIdle() and cleans up on mid-batch failure", async () => {
+  const program = workerCompositorProgram(4);
+  class FakeGPUCanvasContext {
+    constructor(device) { this._device = device; }
+    getConfiguration() { return { device: this._device }; }
+  }
+  const savedCtx = Object.getOwnPropertyDescriptor(globalThis, "GPUCanvasContext");
+  Object.defineProperty(globalThis, "GPUCanvasContext", { value: FakeGPUCanvasContext, configurable: true, writable: true });
+
+  const makeCanvas = log => {
+    const device = new EventTarget();
+    device.limits = { maxTextureDimension2D: 4096 };
+    device.lost = new Promise(() => {});
+    device.queue = { drawElementImageToTexture() { log.push("upload"); } };
+    device.destroy = () => {};
+    const context = new FakeGPUCanvasContext(device);
+    return { getContext() { return context; } };
+  };
+
+  try {
+    // 1. Resizing all 4 layers in one frame uses exactly ONE pre-upload waitForGpuIdle() and uploads after all replacements.
+    {
+      liteControls.reset();
+      const log = [];
+      liteControls.waitForGpuIdle = async () => { log.push("waitForGpuIdle"); };
+      liteControls.onCreateDynamicTexture = (w, h) => { log.push(`create:${w}x${h}`); };
+      liteControls.onSetEffectTexture = name => { log.push(`bind:${name}`); };
+      liteControls.onReleaseTexture = () => { log.push("release"); };
+      liteControls.onRenderFrame = () => { log.push("render"); };
+
+      const replies = [];
+      const scope = { onmessage: null, postMessage(message) { replies.push(message); } };
+      startWorkerCompositor(scope);
+      const send = async data => {
+        const before = replies.length;
+        scope.onmessage({ data });
+        for (let i = 0; i < 40 && replies.length === before; i++) await new Promise(resolve => setTimeout(resolve, 1));
+        return replies[replies.length - 1];
+      };
+
+      await send({ type: "init", id: 1, canvas: makeCanvas(log), program });
+      log.length = 0;
+
+      const uniforms = new Float32Array(4 + 4 * LAYER_BLOCK_FLOATS); uniforms[0] = 1;
+      const sizes = [[10, 20], [30, 40], [50, 60], [70, 80]];
+      const snaps = sizes.map(([width, height], slot) => ({
+        slot, width, height, image: { width, height, closed: 0, close() { this.closed++; } },
+      }));
+      const reply = await send({ type: "frame", id: 2, width: 128, height: 128, uniforms, images: snaps });
+      assert.equal(reply.type, "frame");
+      assert.equal(reply.stats.uploads, 4);
+      assert.equal(reply.stats.textureBytes, (10 * 20 + 30 * 40 + 50 * 60 + 70 * 80) * 4);
+      for (const entry of snaps) assert.equal(entry.image.closed, 1);
+
+      // Exactly 1 pre-upload fence + 1 post-draw fence (NOT 4 + 1 = 5).
+      const fences = log.filter(entry => entry === "waitForGpuIdle");
+      assert.equal(fences.length, 2, `expected 1 resize fence + 1 post-draw fence, got log: ${log.join(", ")}`);
+      const firstUpload = log.indexOf("upload");
+      const lastCreate = log.lastIndexOf("create:70x80");
+      assert.ok(lastCreate < firstUpload, "all resized textures must be created before any upload begins");
+      assert.ok(log.indexOf("waitForGpuIdle") < log.indexOf("create:10x20"), "single resize fence must precede replacements");
+      assert.ok(log.lastIndexOf("waitForGpuIdle") > log.indexOf("render"), "second fence must follow draw before closing snapshots");
+
+      // 2. Steady-state same-size frame runs ZERO pre-upload fences (only the 1 post-draw fence).
+      log.length = 0;
+      const snaps2 = sizes.map(([width, height], slot) => ({
+        slot, width, height, image: { width, height, closed: 0, close() { this.closed++; } },
+      }));
+      const reply2 = await send({ type: "frame", id: 3, width: 128, height: 128, uniforms, images: snaps2 });
+      assert.equal(reply2.type, "frame");
+      assert.deepEqual(log.filter(entry => entry === "waitForGpuIdle"), ["waitForGpuIdle"]);
+
+      // 3. Mid-batch setEffectTexture failure on slot 2 releases the failed replacement, keeps textureBytes accurate, and closes all snapshots.
+      log.length = 0;
+      const disposedBefore = liteControls.disposed.textures;
+      liteControls.onSetEffectTexture = name => {
+        if (name === "layer2") throw new Error("Simulated bind failure on slot 2");
+      };
+      const newSizes = [[12, 12], [14, 14], [16, 16], [18, 18]];
+      const snaps3 = newSizes.map(([width, height], slot) => ({
+        slot, width, height, image: { width, height, closed: 0, close() { this.closed++; } },
+      }));
+      const failed = await send({ type: "frame", id: 4, width: 128, height: 128, uniforms, images: snaps3 });
+      assert.equal(failed.type, "error");
+      assert.match(failed.error, /Simulated bind failure on slot 2/);
+      for (const entry of snaps3) assert.equal(entry.image.closed, 1, "all snapshots must close on mid-batch resize failure");
+      assert.equal(failed.stats.resources.snapshots, 0);
+      // Slots 0 & 1 swapped (2 old textures released), slot 2 released its failed replacement (1 texture released) => 3 releases total.
+      assert.equal(liteControls.disposed.textures - disposedBefore, 3);
+      // Slots 0 & 1 have new sizes (12x12, 14x14); slots 2 & 3 retained previous sizes (50x60, 70x80).
+      assert.equal(failed.stats.textureBytes, (12 * 12 + 14 * 14 + 50 * 60 + 70 * 80) * 4);
     }
   } finally {
     if (savedCtx) Object.defineProperty(globalThis, "GPUCanvasContext", savedCtx);
