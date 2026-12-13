@@ -14,6 +14,28 @@ import { createCompiler, readConfig } from "./index.mjs";
 const request = "virtual:underglass/compiled";
 const virtual = "\0underglass-compiled";
 const marker = "__UNDERGLASS_BUILD_PROGRAMS__";
+
+/** Finds the offset after any leading shebang and `"use strict"` directive prologue in O(n) time. */
+function prologueEnd(code) {
+  const isSpace = ch => ch === " " || ch === "\t" || ch === "\r" || ch === "\n";
+  let at = 0;
+  if (code.startsWith("#!")) {
+    const end = code.indexOf("\n");
+    at = end === -1 ? code.length : end + 1;
+  }
+  while (at < code.length) {
+    let cursor = at;
+    while (cursor < code.length && isSpace(code[cursor])) cursor++;
+    if (!code.startsWith('"use strict"', cursor) && !code.startsWith("'use strict'", cursor)) break;
+    cursor += 12;
+    while (cursor < code.length && (code[cursor] === " " || code[cursor] === "\t")) cursor++;
+    if (code[cursor] === ";") cursor++;
+    else if (cursor < code.length && code[cursor] !== "\n" && code[cursor] !== "\r") break;
+    while (cursor < code.length && isSpace(code[cursor])) cursor++;
+    at = cursor;
+  }
+  return at;
+}
 /**
  * Creates the Vite plugin. `configFile` is resolved against the Vite root.
  */
@@ -32,7 +54,7 @@ export function underglass({ configFile = "underglass.config.json" } = {}) {
       const plugin = compiler.postcss(filename => selected.get(normalize(filename)));
       let postcss = config.css?.postcss;
       // Vite's mergeConfig concatenates arrays, so an inline object must contribute only the added plugin.
-      if (postcss && typeof postcss === "object") return { css: { devSourcemap: true, postcss: { plugins: [plugin] } } };
+      if (postcss && typeof postcss === "object") return { css: { postcss: { plugins: [plugin] } } };
       // Reuse the project's PostCSS configuration so the compiler sees the same CSS the application ships.
       try {
         const original = await loadPostCSS({ env: "production" }, typeof postcss === "string" ? resolve(root, postcss) : root);
@@ -42,7 +64,7 @@ export function underglass({ configFile = "underglass.config.json" } = {}) {
         if (typeof config.css?.postcss === "string") throw error;
         postcss = { plugins: [] };
       }
-      return { css: { devSourcemap: true, postcss: { ...postcss, plugins: [...(postcss.plugins ?? []), plugin] } } };
+      return { css: { postcss: { ...postcss, plugins: [...(postcss.plugins ?? []), plugin] } } };
     },
     async buildStart() {
       // Resolve each configured stylesheet through Vite's resolver, which handles package exports as well as
@@ -73,15 +95,23 @@ export function underglass({ configFile = "underglass.config.json" } = {}) {
         const compiled=${JSON.stringify(marker)}; export default compiled;`;
     },
     renderChunk(code) {
-      if (!code.includes(marker)) return;
-      // Wrap the generated module in an IIFE and replace the placeholder string literals in the chunk. Done
-      // at `renderChunk` because all stylesheets must already have been analyzed; MagicString keeps the
-      // source map accurate.
-      const source = compiler.generate().replace("export default compiled;", "return compiled;");
+      if (!code.includes(marker)) return null;
+      const matches = [...code.matchAll(new RegExp(`(["'])${marker}\\1`, "g"))];
+      if (!matches.length) return null;
+      // Wrap the generated module in an IIFE once per chunk. Done at `renderChunk` because all stylesheets
+      // must already have been analyzed; MagicString keeps the source map accurate.
+      const source = compiler.generate().replace(/\bexport default compiled;\s*$/, "return compiled;");
       const expression = `(()=>{${source}})()`;
       const output = new MagicString(code);
-      for (const match of code.matchAll(new RegExp(`(["'])${marker}\\1`, "g"))) {
+      if (matches.length === 1) {
+        const [match] = matches;
         output.overwrite(match.index, match.index + match[0].length, expression);
+      } else {
+        let binding = "__underglass_compiled__";
+        while (code.includes(binding)) binding += "_";
+        // Preserve any leading shebang or "use strict" directive prologue before the hoisted binding.
+        output.appendLeft(prologueEnd(code), `const ${binding}=${expression};\n`);
+        for (const match of matches) output.overwrite(match.index, match.index + match[0].length, binding);
       }
       return { code: output.toString(), map: output.generateMap({ hires: true }) };
     },

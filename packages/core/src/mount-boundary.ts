@@ -3,7 +3,7 @@
  * ordinary DOM host and the GPU output canvas without remounting. Created by the renderer in
  * `renderer.ts` so GPU admission and recovery keep the original controls and framework state.
  */
-import { CONTAINER_CLASS } from "./hosts.js";
+import { CONTAINER_CLASS, isHtmlElement } from "./hosts.js";
 
 /** Hosts and mount callback for `createMountBoundary`. */
 export interface MountBoundaryOptions {
@@ -52,7 +52,7 @@ export function createMountBoundary(options: MountBoundaryOptions) {
     // Whitespace and comments beside the container are tolerated, as they are between the hosts; any other node is not adapter-owned.
     const foreign = [...ordinaryHost.childNodes].some(node => node.nodeType === 3 ? !!node.nodeValue!.trim() : node.nodeType !== 1 && node.nodeType !== 8);
     const prerendered = ordinaryHost.firstElementChild;
-    if (foreign || ordinaryHost.childElementCount !== 1 || !(prerendered instanceof HTMLDivElement) || !prerendered.classList.contains(CONTAINER_CLASS)) {
+    if (foreign || ordinaryHost.childElementCount !== 1 || !isHtmlElement(prerendered, "div") || !prerendered.classList.contains(CONTAINER_CLASS)) {
       throw new Error("Hydration requires the ordinary host to hold exactly the prerendered root container written by canvasHostsMarkup");
     }
     container = prerendered;

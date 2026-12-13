@@ -42,6 +42,24 @@ export function canvasHostsMarkup(content = ""): string {
     + `<div ${HOST}="overlay"></div>`;
 }
 
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+
+/**
+ * Realm-safe check for an HTML element with the given lowercase tag name. Works for elements from
+ * iframes, adopted across documents, or created in documents without a `defaultView`, where
+ * `instanceof HTMLCanvasElement` / `HTMLDivElement` against the caller's global fails.
+ */
+export function isHtmlElement<K extends keyof HTMLElementTagNameMap>(node: unknown, tag: K): node is HTMLElementTagNameMap[K] {
+  if (!node || typeof node !== "object") return false;
+  const element = node as Partial<Element>;
+  if (element.nodeType !== 1) return false;
+  const view = element.ownerDocument?.defaultView;
+  if (view?.HTMLElement && element instanceof view.HTMLElement) return element.localName === tag;
+  if (element.namespaceURI !== undefined && element.namespaceURI !== HTML_NAMESPACE) return false;
+  const name = element.localName ?? element.tagName;
+  return typeof name === "string" && name.toLowerCase() === tag;
+}
+
 /**
  * Creates the adapter-owned sibling hosts `mountCanvasApp` requires inside a
  * sized frame: the GPU output canvas, the ordinary DOM host and the native
@@ -58,7 +76,8 @@ export function createCanvasHosts(frame: HTMLElement): CanvasHosts {
   const hosts = (outputCanvas: HTMLCanvasElement, ordinaryHost: HTMLDivElement, overlayHost: HTMLDivElement): CanvasHosts =>
     ({ outputCanvas, ordinaryHost, overlayHost, remove() { outputCanvas.remove(); ordinaryHost.remove(); overlayHost.remove(); } });
   // The absolutely positioned hosts need a containing block; only a static frame is changed.
-  const contain = () => { if (getComputedStyle(frame).position === "static") frame.style.position = "relative"; };
+  const view = document.defaultView ?? globalThis;
+  const contain = () => { if (view.getComputedStyle(frame).position === "static") frame.style.position = "relative"; };
   const prerendered = [...frame.children].filter(node => node.hasAttribute(HOST));
   if (prerendered.length) {
     const role = (name: string) => prerendered.filter(node => node.getAttribute(HOST) === name);
@@ -67,7 +86,7 @@ export function createCanvasHosts(frame: HTMLElement): CanvasHosts {
     const foreign = [...frame.childNodes].some(node => node.nodeType === 1 ? !prerendered.includes(node as Element)
       : node.nodeType === 3 ? !!node.nodeValue!.trim() : node.nodeType !== 8);
     const [canvas, host, portal] = [output[0], ordinary[0], overlay[0]];
-    if (prerendered.length !== 3 || foreign || !(canvas instanceof HTMLCanvasElement) || !(host instanceof HTMLDivElement) || !(portal instanceof HTMLDivElement)) {
+    if (prerendered.length !== 3 || foreign || !isHtmlElement(canvas, "canvas") || !isHtmlElement(host, "div") || !isHtmlElement(portal, "div")) {
       throw new Error("Prerendered canvas hosts must be exactly the output canvas, the ordinary host and the overlay host written by canvasHostsMarkup");
     }
     contain();

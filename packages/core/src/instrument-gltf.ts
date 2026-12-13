@@ -25,6 +25,7 @@ const TYPE_COMPONENTS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, V
 /** Required extensions the reader cannot honour: the triangles would not be the file's. */
 const UNSUPPORTED = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_mesh_quantization", "KHR_gaussian_splatting", "EXT_mesh_gpu_instancing"];
 const MAX_DEPTH = 64;
+const MAX_VISITS = 4096;
 
 interface Gltf {
   asset?: { version?: string };
@@ -43,26 +44,59 @@ export function readGltf(bytes: ArrayBuffer, request: GltfRequest): PartGeometry
   const { gltf, binary } = parseContainer(bytes);
   if (!gltf.asset || typeof gltf.asset.version !== "string" || !gltf.asset.version.startsWith("2")) throw new GltfError("the file is not glTF 2.0");
   for (const name of gltf.extensionsRequired ?? []) if (UNSUPPORTED.includes(name)) throw new GltfError(`the file requires ${name}, which custom parts do not support`);
-  const buffers = (gltf.buffers ?? []).map((buffer, index) => {
+  const nat = (value: unknown, label: string, fallback?: number): number => {
+    if (value === undefined && fallback !== undefined) return fallback;
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new GltfError(`${label} is not a non-negative integer`);
+    return value;
+  };
+  const list = <T>(value: T[] | undefined, label: string): T[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new GltfError(`${label} is not an array`);
+    return value;
+  };
+  const buffers = list(gltf.buffers, "buffers").map((buffer, index) => {
+    let data: ArrayBuffer;
     if (buffer.uri === undefined) {
       if (index !== 0 || !binary) throw new GltfError(`buffer ${index} has no data: only the glB binary chunk or a data: URI can supply it`);
-      return binary;
+      data = binary;
+    } else {
+      data = dataUri(buffer.uri, index);
     }
-    return dataUri(buffer.uri, index);
+    if (buffer.byteLength !== undefined) {
+      const declared = nat(buffer.byteLength, `buffer ${index}: byteLength`);
+      if (declared > data.byteLength) throw new GltfError(`buffer ${index}: byteLength exceeds available data`);
+    }
+    return data;
   });
 
   // The node that places the mesh, with its world matrix.
-  const nodes = gltf.nodes ?? [], meshes = gltf.meshes ?? [];
-  const roots = gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? nodes.map((_, index) => index).filter(index => !nodes.some(node => node.children?.includes(index)));
+  const nodes = list(gltf.nodes, "nodes"), meshes = list(gltf.meshes, "meshes");
+  const scenes = list(gltf.scenes, "scenes");
+  const sceneIndex = gltf.scene === undefined ? 0 : nat(gltf.scene, "scene");
+  const sceneNodes = scenes[sceneIndex]?.nodes;
+  if (sceneNodes !== undefined && !Array.isArray(sceneNodes)) throw new GltfError("scene nodes is not an array");
+  const childIndices = new Set<number>();
+  for (const node of nodes) {
+    if (node?.children === undefined) continue;
+    if (!Array.isArray(node.children)) throw new GltfError("node children is not an array");
+    for (const child of node.children) if (typeof child === "number" && Number.isSafeInteger(child)) childIndices.add(child);
+  }
+  const roots = sceneNodes ?? nodes.map((_, index) => index).filter(index => !childIndices.has(index));
   const found: { index: number; matrix: Float64Array }[] = [];
+  let visits = 0;
   const visit = (index: number, parent: Float64Array, depth: number, trail: Set<number>) => {
+    if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || index >= nodes.length) throw new GltfError(`node ${index} does not exist`);
     const node = nodes[index];
     if (!node) throw new GltfError(`node ${index} does not exist`);
     if (depth > MAX_DEPTH || trail.has(index)) throw new GltfError("the node hierarchy is too deep or loops");
+    if (++visits > MAX_VISITS) throw new GltfError(`the node hierarchy exceeds ${MAX_VISITS} node visits`);
     const world = multiply(parent, local(node));
-    if (node.mesh !== undefined) found.push({ index, matrix: world });
+    if (node.mesh !== undefined) {
+      nat(node.mesh, `node ${index}: mesh`);
+      found.push({ index, matrix: world });
+    }
     trail.add(index);
-    for (const child of node.children ?? []) visit(child, world, depth + 1, trail);
+    for (const child of list(node.children, `node ${index}: children`)) visit(child, world, depth + 1, trail);
     trail.delete(index);
   };
   for (const root of roots) visit(root, identity(), 0, new Set());
@@ -80,15 +114,12 @@ export function readGltf(bytes: ArrayBuffer, request: GltfRequest): PartGeometry
   if (node.skin !== undefined) throw new GltfError("the mesh is skinned; custom parts do not support skinning");
   if (!mesh.primitives?.length) throw new GltfError("the mesh has no primitives");
 
+  const accessors = list(gltf.accessors, "accessors");
+  const bufferViews = list(gltf.bufferViews, "bufferViews");
   // Primitive by primitive: counts first, then the data.
-  const nat = (value: unknown, label: string, fallback?: number): number => {
-    if (value === undefined && fallback !== undefined) return fallback;
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new GltfError(`${label} is not a non-negative integer`);
-    return value;
-  };
   // Every count is checked against the caps before any array is allocated or any byte is read.
   const accessor = (id: number, types: string[], components: number[], what: string, max = INSTRUMENT_MESH_VERTICES) => {
-    const entry = gltf.accessors?.[id];
+    const entry = typeof id === "number" && Number.isSafeInteger(id) && id >= 0 ? accessors[id] : undefined;
     if (!entry) throw new GltfError(`${what}: accessor ${id} does not exist`);
     if (entry.sparse !== undefined) throw new GltfError(`${what}: sparse accessors are not supported`);
     if (!types.includes(entry.type ?? "")) throw new GltfError(`${what}: expected ${types.join(" or ")}, got ${entry.type}`);
@@ -102,12 +133,33 @@ export function readGltf(bytes: ArrayBuffer, request: GltfRequest): PartGeometry
     const entry = accessor(id, types, components, what, max), n = TYPE_COMPONENTS[entry.type]!, size = COMPONENT_BYTES[entry.componentType]!;
     const out = new Float64Array(entry.count * n);
     if (entry.bufferView === undefined) return out;
-    const view = gltf.bufferViews?.[entry.bufferView];
-    if (!view || view.buffer === undefined || !buffers[view.buffer]) throw new GltfError(`${what}: its buffer view is missing`);
-    const buffer = buffers[view.buffer]!, viewStart = nat(view.byteOffset, `${what}: byteOffset`, 0), stride = nat(view.byteStride, `${what}: byteStride`, 0) || n * size;
-    const start = viewStart + nat(entry.byteOffset, `${what}: accessor byteOffset`, 0), length = nat(view.byteLength, `${what}: byteLength`, Number.MAX_SAFE_INTEGER);
-    const end = start + stride * (entry.count - 1) + n * size;
-    if (end > buffer.byteLength || end > viewStart + length) throw new GltfError(`${what}: it reads past its buffer`);
+    const viewId = nat(entry.bufferView, `${what}: bufferView`);
+    const view = bufferViews[viewId];
+    if (!view || view.buffer === undefined) throw new GltfError(`${what}: its buffer view is missing`);
+    const bufferId = nat(view.buffer, `${what}: buffer`);
+    const buffer = buffers[bufferId];
+    if (!buffer) throw new GltfError(`${what}: its buffer view is missing`);
+    const viewStart = nat(view.byteOffset, `${what}: byteOffset`, 0);
+    const viewLength = nat(view.byteLength, `${what}: byteLength`);
+    if (viewStart > buffer.byteLength || viewLength > buffer.byteLength - viewStart) {
+      throw new GltfError(`${what}: its buffer view exceeds its buffer`);
+    }
+    const elemSize = n * size;
+    const accessorOffset = nat(entry.byteOffset, `${what}: accessor byteOffset`, 0);
+    if (accessorOffset % size !== 0) throw new GltfError(`${what}: accessor byteOffset (${accessorOffset}) is not aligned to ${size} bytes`);
+    const start = viewStart + accessorOffset;
+    if (start % size !== 0) throw new GltfError(`${what}: byte offset (${start}) is not aligned to ${size} bytes`);
+    let stride = elemSize;
+    if (view.byteStride !== undefined) {
+      const rawStride = nat(view.byteStride, `${what}: byteStride`);
+      if (rawStride < elemSize) throw new GltfError(`${what}: byteStride (${rawStride}) is smaller than the element size (${elemSize})`);
+      if (rawStride % size !== 0) throw new GltfError(`${what}: byteStride (${rawStride}) is not aligned to ${size} bytes`);
+      stride = rawStride;
+    }
+    if (accessorOffset > viewLength || elemSize > viewLength - accessorOffset
+      || (entry.count > 1 && stride > Math.floor((viewLength - accessorOffset - elemSize) / (entry.count - 1)))) {
+      throw new GltfError(`${what}: it reads past its buffer`);
+    }
     const data = new DataView(buffer);
     for (let element = 0; element < entry.count; element++) for (let c = 0; c < n; c++) {
       const at = start + element * stride + c * size;
@@ -177,14 +229,18 @@ function parseContainer(bytes: ArrayBuffer): { gltf: Gltf; binary?: ArrayBuffer 
   const view = new DataView(bytes);
   if (view.getUint32(0, true) === 0x46546c67) {
     if (view.getUint32(4, true) !== 2) throw new GltfError("the glB is not version 2");
-    const total = Math.min(view.getUint32(8, true), bytes.byteLength);
+    const total = view.getUint32(8, true);
+    if (total < 12 || total > bytes.byteLength) throw new GltfError("the glB header length is invalid");
     let offset = 12, json: Gltf | undefined, binary: ArrayBuffer | undefined;
-    while (offset + 8 <= total) {
+    while (offset < total) {
+      if (offset + 8 > total) throw new GltfError("a glB chunk header runs past the end of the file");
       const length = view.getUint32(offset, true), type = view.getUint32(offset + 4, true), start = offset + 8;
-      if (start + length > total) throw new GltfError("a glB chunk runs past the end of the file");
+      if (length > total - start) throw new GltfError("a glB chunk runs past the end of the file");
       if (type === 0x4e4f534a && !json) json = parseJson(new Uint8Array(bytes, start, length));
       else if (type === 0x004e4942 && !binary) binary = bytes.slice(start, start + length);
-      offset = start + ((length + 3) & ~3);
+      const pad = (4 - (length % 4)) % 4;
+      if (pad > total - start - length) throw new GltfError("a glB chunk runs past the end of the file");
+      offset = start + length + pad;
     }
     if (!json) throw new GltfError("the glB has no JSON chunk");
     return { gltf: json, binary };
@@ -203,7 +259,10 @@ function parseJson(bytes: Uint8Array): Gltf {
 function dataUri(uri: string, index: number): ArrayBuffer {
   const match = /^data:[^,]*;base64,(.*)$/s.exec(uri);
   if (!match) throw new GltfError(`buffer ${index} is external (${uri.slice(0, 40)}): embed it as a data: URI or use a glB`);
-  const text = atob(match[1]!), out = new Uint8Array(text.length);
+  let text: string;
+  try { text = atob(match[1]!); }
+  catch (error) { throw new GltfError(`buffer ${index}: invalid base64 data URI: ${String(error)}`); }
+  const out = new Uint8Array(text.length);
   for (let at = 0; at < text.length; at++) out[at] = text.charCodeAt(at);
   return out.buffer;
 }
