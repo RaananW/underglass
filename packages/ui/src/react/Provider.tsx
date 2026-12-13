@@ -4,15 +4,9 @@
  * server rendering and need no effect to style the first paint.
  */
 import { forwardRef, useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { resolveStrataScope, type ReportMode, type ScopeOverrides } from "../dom/theme.ts";
-import { createStrataTheme, StrataThemeError, type StrataTheme, type StrataThemeInput } from "../tokens/theme.ts";
-import type { Issue } from "../tokens/validate.ts";
-
-const report = (issues: readonly Issue[], mode: ReportMode, what: string) => {
-  if (!issues.length || mode === "silent") return;
-  if (mode === "throw") throw new StrataThemeError(issues);
-  console[mode](`Strata ${what}: ${issues.map(({ path, message }) => `${path}: ${message}`).join("; ")}`);
-};
+import { reportStrataIssues, resolveStrataScope, type ReportMode, type ScopeOverrides } from "../dom/scope.ts";
+import { createStrataTheme } from "../tokens/theme.ts";
+import type { StrataTheme, StrataThemeInput } from "../tokens/theme-base.ts";
 
 export interface StrataProviderProps {
   /** A theme built with `createStrataTheme`, or its input. Absent: the defaults. */
@@ -31,7 +25,7 @@ const isTheme = (value: StrataTheme | StrataThemeInput): value is StrataTheme =>
 export function StrataProvider({ theme, report: mode = "error", children }: StrataProviderProps) {
   const built = useMemo(() => (theme === undefined ? undefined : isTheme(theme) ? theme : createStrataTheme(theme)), [theme]);
   const css = useMemo(() => built?.css(), [built]);
-  if (built) report(built.issues, mode, "theme");
+  if (built) reportStrataIssues(built.issues, mode, "theme");
   return (
     <>
       {built && <style data-strata-theme-sheet="">{css}</style>}
@@ -62,7 +56,7 @@ export const StrataScope = forwardRef<HTMLDivElement, StrataScopeProps>(function
       attributes: Object.fromEntries(result.attributes),
     };
   }, [depth, theme, density, size, level, material, colour, tokens, feedback, base]);
-  report(resolved.issues, mode, "scope");
+  reportStrataIssues(resolved.issues, mode, "scope");
   const mergedStyle = useMemo(() => (style ? { ...resolved.properties, ...style } : resolved.properties), [resolved.properties, style]);
   return <div ref={ref} {...resolved.attributes} {...rest} style={mergedStyle}>{children}</div>;
 });

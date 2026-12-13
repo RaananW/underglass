@@ -3,8 +3,10 @@
  * scope overrides for a subtree, panel motion through depth, modal Dialog and Drawer behaviour, Tabs keyboard and selection, the Knob's round behaviour, the Lamp's momentary press, and the behaviour native elements need in markup rendered
  * without a binding (`attachStrata`). React, Vue and Astro bindings build on it.
  */
-export { applyStrataTheme, resolveStrataScope, strataScope } from "./theme.ts";
-export type { AppliedTheme, ApplyThemeOptions, ReportMode, ScopeOptions, ScopeOverrides, StrataScope } from "./theme.ts";
+export { applyStrataTheme } from "./theme.ts";
+export type { AppliedTheme, ApplyThemeOptions } from "./theme.ts";
+export { resolveStrataScope, strataScope } from "./scope.ts";
+export type { ReportMode, ScopeOptions, ScopeOverrides, StrataScope } from "./scope.ts";
 export { strataEnter, strataLeave } from "./motion.ts";
 export { stageOf, strataStage } from "./stage.ts";
 export type { StagePresenter } from "./stage.ts";

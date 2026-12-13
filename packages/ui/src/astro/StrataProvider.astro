@@ -1,6 +1,7 @@
 ---
 /** StrataProvider: applies an application theme's token stylesheet (the `strata.theme` layer) to the page. */
-import { createStrataTheme, isTheme, type StrataTheme, type StrataThemeInput } from "../tokens/theme.ts";
+import { createStrataTheme } from "../tokens/theme.ts";
+import { isTheme, type StrataTheme, type StrataThemeInput } from "../tokens/theme-base.ts";
 
 interface Props {
   theme?: StrataTheme | StrataThemeInput;

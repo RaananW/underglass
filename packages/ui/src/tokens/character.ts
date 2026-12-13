@@ -37,7 +37,7 @@ export interface StrataCharacter extends CharacterInfo {
 /** The built-in characters by name. */
 const builtIn: Record<string, TokenGroup> = { premium: premium as TokenGroup, studio: studio as TokenGroup, hifi: hifi as TokenGroup, playful: playful as TokenGroup };
 /** The names of the built-in characters (`premium`, `studio`, `hifi`, `playful`); `premium` is the default. */
-export const characterNames = Object.keys(builtIn);
+export const characterNames = ["premium", "studio", "hifi", "playful"];
 export const defaultCharacter = "premium";
 
 /** A character from its name or its token layer, or an issue when there is none. */

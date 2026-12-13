@@ -21,8 +21,9 @@ export { cssVariable, layerOrder, literal as tokenCssValue, tokensToCss } from "
 export type { TokensCssOptions } from "./css.ts";
 export { finish, finishGradient, finishRecipes } from "./finish.ts";
 export type { FinishRecipe } from "./finish.ts";
-export { StrataThemeError, createStrataTheme, loadStrataTheme, themeTokenPaths } from "./theme.ts";
-export type { CreateThemeOptions, StrataTheme, StrataThemeInput, ThemedColour } from "./theme.ts";
+export { StrataThemeError } from "./theme-base.ts";
+export { createStrataTheme, loadStrataTheme, themeTokenPaths } from "./theme.ts";
+export type { CreateThemeOptions, StrataTheme, StrataThemeInput, ThemedColour } from "./theme-base.ts";
 export { charactersToCss } from "./character-css.ts";
 export { applyCharacter, characterNames, characterOf, defaultCharacter, instrumentSettings, isProvisional } from "./character.ts";
 export type { AppliedCharacter, CharacterInfo, InstrumentSettings, StrataCharacter } from "./character.ts";

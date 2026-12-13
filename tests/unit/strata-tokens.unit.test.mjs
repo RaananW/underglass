@@ -6,7 +6,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blend, contrast, cssVariable, flatten, onColour, parseHex, resolve, strataTokens, themesOf, tokensToCss, validateTokens } from "../../packages/ui/src/tokens/index.ts";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  applyCharacter, blend, characterNames, characterOf, charactersToCss, contrast, createStrataTheme, cssVariable,
+  flatten, instrumentSettings, onColour, parseHex, resolve, strataTokens, themesOf, tokensToCss, validateTokens,
+} from "../../packages/ui/src/tokens/index.ts";
 
 const copy = () => structuredClone(strataTokens);
 const NS = "dev.underglass.strata";
@@ -144,4 +148,79 @@ test("an application theme applies its changes over the defaults and validates t
   for (const expected of ["nope.x: is not a Strata token", "colour.sky: is not a Strata colour role", "radius.small: is not a depth-blended token", "radius.control: default 40 is above the maximum 20"]) assert.ok(found.includes(expected), `${expected} in ${found.join("; ")}`);
   assert.ok(found.some(issue => /colour \(light\): the focus colour on the panel/.test(issue)));
   assert.throws(() => createStrataTheme({ depth: 3 }, { strict: true }), StrataThemeError);
+});
+
+const hasDescriptionKey = value => {
+  if (Array.isArray(value)) return value.some(hasDescriptionKey);
+  if (value && typeof value === "object") {
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "$description" || hasDescriptionKey(entry)) return true;
+    }
+  }
+  return false;
+};
+
+test("built runtime token and character JS modules omit $description while dist/tokens.json preserves it", async t => {
+  const distDir = new URL("../../packages/ui/dist/", import.meta.url);
+  if (!existsSync(distDir)) {
+    t.skip("packages/ui/dist not built (run npm run build)");
+    return;
+  }
+
+  const publishedJson = JSON.parse(readFileSync(new URL("tokens.json", distDir), "utf8"));
+  assert.equal(hasDescriptionKey(publishedJson), true, "dist/tokens.json must preserve $description prose");
+  assert.deepEqual(publishedJson, strataTokens, "dist/tokens.json matches source strata.tokens.json");
+
+  const distTokens = await import(new URL("tokens/index.js", distDir));
+  assert.equal(hasDescriptionKey(distTokens.strataTokens), false, "built runtime strataTokens omits $description");
+  assert.deepEqual(distTokens.validateTokens(distTokens.strataTokens), []);
+  assert.equal(distTokens.tokensToCss(distTokens.strataTokens), tokensToCss(strataTokens));
+
+  for (const rel of [
+    "tokens/strata.tokens.json.js",
+    "tokens/characters/premium.json.js",
+    "tokens/characters/studio.json.js",
+    "tokens/characters/hifi.json.js",
+    "tokens/characters/playful.json.js",
+  ]) {
+    const code = readFileSync(new URL(rel, distDir), "utf8");
+    assert.equal(code.includes("$description"), false, `${rel} must not contain $description`);
+  }
+
+  assert.deepEqual(distTokens.characterNames, characterNames);
+  assert.equal(distTokens.charactersToCss(), charactersToCss());
+  for (const name of characterNames) {
+    const srcChar = characterOf(name);
+    const builtChar = distTokens.characterOf(name);
+    assert.equal(hasDescriptionKey(builtChar.tokens), false, `built character ${name} omits $description`);
+    assert.equal(builtChar.name, srcChar.name);
+    assert.equal(builtChar.version, srcChar.version);
+    assert.equal(builtChar.status, srcChar.status);
+    assert.equal(builtChar.extends, srcChar.extends);
+    assert.deepEqual(builtChar.provisional, srcChar.provisional);
+    assert.deepEqual(distTokens.applyCharacter(distTokens.strataTokens, name).applied, applyCharacter(strataTokens, name).applied);
+    assert.deepEqual(distTokens.applyCharacter(distTokens.strataTokens, name).issues, applyCharacter(strataTokens, name).issues);
+    assert.deepEqual(
+      distTokens.instrumentSettings(distTokens.strataTokens, { character: name }),
+      instrumentSettings(strataTokens, { character: name }),
+    );
+    const srcTheme = createStrataTheme({ character: name, colour: { accent: "#0f766e" } });
+    const builtTheme = distTokens.createStrataTheme({ character: name, colour: { accent: "#0f766e" } });
+    assert.deepEqual(builtTheme.issues, srcTheme.issues);
+    assert.deepEqual(builtTheme.character, srcTheme.character);
+    assert.equal(builtTheme.css(), srcTheme.css());
+    assert.deepEqual(distTokens.resolve(builtTheme.source, { depth: 0.75, theme: "dark" }), resolve(srcTheme.source, { depth: 0.75, theme: "dark" }));
+  }
+});
+
+test("built GPU and scope runtime modules do not pull character payloads or the tokens barrel", t => {
+  const distDir = new URL("../../packages/ui/dist/", import.meta.url);
+  if (!existsSync(distDir)) {
+    t.skip("packages/ui/dist not built (run npm run build)");
+    return;
+  }
+  for (const rel of ["gpu/read.js", "gpu/register-tokens.js", "dom/scope.js"]) {
+    const code = readFileSync(new URL(rel, distDir), "utf8");
+    assert.doesNotMatch(code, /tokens\/(index|character|theme)\.js/, `${rel} must not import tokens barrel/character/theme`);
+  }
 });
