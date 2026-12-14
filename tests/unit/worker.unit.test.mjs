@@ -467,6 +467,39 @@ test("stop() resolves via bounded fallback timer when rAF stalls on a visible ta
   }
 });
 
+test("a worker failure reported after stop() restored the DOM leaves the controller in DOM mode", async t => {
+  for (const type of ["error", "lost"]) await t.test(type, async () => {
+    const harness = createControllerHarness({ manualRaf: true });
+    const logged = console.error;
+    console.error = () => {};
+    try {
+      await harness.controller.enable();
+      const disabling = harness.controller.disable();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      // The DOM is back and the worker not yet terminated: `stop()` waits for its two frames.
+      assert.equal(harness.controller.container.parentElement, harness.ordinaryHost);
+      assert.equal(harness.workers[0].terminated, 0);
+      harness.workers[0].onmessage({ data: { id: 0, type, error: "late device failure" } });
+      assert.equal(harness.controller.state().mode, "dom");
+      harness.flushOneRaf();
+      harness.flushOneRaf();
+      const result = await disabling;
+      assert.equal(result.mode, "dom");
+      assert.match(result.reason, /late device failure/);
+      assert.equal(result.resources.workers, 0);
+      assert.equal(harness.workers[0].terminated, 1);
+      assert.equal((await harness.controller.enable()).mode, "gpu", "GPU turns on again");
+    } finally {
+      console.error = logged;
+      const disposing = harness.controller.dispose();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      harness.flushOneRaf(); harness.flushOneRaf();
+      await disposing;
+      harness.cleanup();
+    }
+  });
+});
+
 test("stop() recovers and restores DOM when worker faults before/during stop or postMessage throws, while preserving healthy stop-timeout contract", async t => {
   // 1. Worker crashes via onerror while active in GPU mode.
   const crashed = createControllerHarness();
