@@ -24,7 +24,7 @@ export type { RendererStatus as CanvasStatus } from "./renderer.js";
 export { GPU_VALUE_ATTRIBUTE } from "./renderer.js";
 export type { AnimationPlayback, ReleaseOptions } from "./animation.js";
 export type { CSSAnimationSource } from "./css-animation.js";
-export type { CompiledAnimation, CompiledProgramSet } from "./compiled.js";
+export type { CompiledAnimation, CompiledProgramSet, ShaderProgram, ShaderBinding } from "./compiled.js";
 export type { Ripple } from "./ripple.js";
 export { defineEffect } from "./effects.js";
 export type { ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult, MaterialDescriptor, MaterialHandle, CustomMaterial, ReliefMaterial, ObjectsMaterial, StageMaterial, InstrumentMaterial } from "./effects.js";

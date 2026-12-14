@@ -7,11 +7,10 @@
  * `compositionShader`/`compositionUniforms` is the single-pass variant. Effect packing is in
  * `effects.ts` and compiled motion in `compiled.ts`.
  */
-import type { EffectWrapperOptions } from "@babylonjs/lite";
 import { homography, invertRows, validateGeometry } from "./native.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, effectUniforms, isSceneMaterial, materialUniforms, MATERIAL_INTERIOR_CEILING, type EffectDescriptor, type ApplicationEffect, type MaterialDescriptor } from "./effects.js";
-import { LAYER_BLOCK_FLOATS, LAYER_PASS_FLOATS, type CompiledMotion } from "./compiled.js";
+import { LAYER_BLOCK_FLOATS, LAYER_PASS_FLOATS, type CompiledMotion, type ShaderBinding, type ShaderProgram } from "./compiled.js";
 import { RELIEF_VEC4S, reliefWGSL } from "./relief.js";
 
 /**
@@ -387,9 +386,9 @@ const helpers = /* wgsl */ `
  * One fullscreen pass compositing `count` layers over white. Used by the
  * worker compositor; the main renderer draws one pass per layer.
  */
-export function compositionShader(count: number, custom: readonly (ApplicationEffect | undefined)[] = [], compiledWGSL?: string, decorativeAnimation = false): Pick<EffectWrapperOptions, "bindings" | "fragmentWGSL"> {
+export function compositionShader(count: number, custom: readonly (ApplicationEffect | undefined)[] = [], compiledWGSL?: string, decorativeAnimation = false): ShaderProgram {
   // Per layer: texture and sampler at bindings 2i and 2i+1; the uniform buffer follows at 2*count.
-  const bindings: NonNullable<EffectWrapperOptions["bindings"]> = [];
+  const bindings: ShaderBinding[] = [];
   let declarations = (compiledWGSL ?? "") + customDeclarations(custom);
   let body = "";
   for (let index = 0; index < count; index++) {
@@ -437,7 +436,7 @@ export const layerBlend: GPUBlendState = {
  * shades the pixels it can touch; fragments outside the layer are discarded.
  */
 export function layerShader(custom?: ApplicationEffect, compiledWGSL?: string, material?: ApplicationEffect | "relief",
-  displacement?: ApplicationEffect): Pick<EffectWrapperOptions, "bindings" | "fragmentWGSL" | "vertexWGSL"> {
+  displacement?: ApplicationEffect): ShaderProgram {
   // Fixed slots: the color function is custom 0 and the displacement custom 1 (`layerUniforms` writes the same).
   const definitions = displacement ? [custom, displacement] : custom ? [custom] : [];
   const relief = material === "relief";

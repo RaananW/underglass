@@ -22,7 +22,7 @@ export {
 export type {
   CanvasController, CanvasHosts, EnrollmentOptions, EnrollmentErrorCode, Transform, TransformOrigin, Affine, Point,
   Layout, Appearance, LocalApplicationModule, AdmissionPolicy, AdmissionReasonCode, EnableOptions, LayerDefinition, RuntimeOptions, CanvasStatus, AnimationPlayback, ReleaseOptions, CSSAnimationSource,
-  CompiledAnimation, CompiledProgramSet, Ripple, ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle,
+  CompiledAnimation, CompiledProgramSet, ShaderProgram, ShaderBinding, Ripple, ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle,
   EffectResult, MaterialDescriptor, MaterialHandle, CustomMaterial, ReliefMaterial, ReliefScene, ReliefPrimitive, ReliefSceneMaterial, MotionKeyframe, MotionTiming, MotionDescriptor, MotionHandle, TransitionHandle, TransitionResult, CoordinatedMotion,
 } from "@underglass/core";
 
