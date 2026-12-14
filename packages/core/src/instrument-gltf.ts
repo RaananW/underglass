@@ -25,7 +25,8 @@ const TYPE_COMPONENTS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, V
 /** Required extensions the reader cannot honour: the triangles would not be the file's. */
 const UNSUPPORTED = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_mesh_quantization", "KHR_gaussian_splatting", "EXT_mesh_gpu_instancing"];
 const MAX_DEPTH = 64;
-const MAX_VISITS = 4096;
+/** Node visits a file may always have. A larger file may have as many as it has nodes: glTF's nodes form trees, so more means nodes placed several times. */
+const MIN_VISITS = 4096;
 
 interface Gltf {
   asset?: { version?: string };
@@ -83,13 +84,14 @@ export function readGltf(bytes: ArrayBuffer, request: GltfRequest): PartGeometry
   }
   const roots = sceneNodes ?? nodes.map((_, index) => index).filter(index => !childIndices.has(index));
   const found: { index: number; matrix: Float64Array }[] = [];
+  const maxVisits = Math.max(MIN_VISITS, nodes.length);
   let visits = 0;
   const visit = (index: number, parent: Float64Array, depth: number, trail: Set<number>) => {
     if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || index >= nodes.length) throw new GltfError(`node ${index} does not exist`);
     const node = nodes[index];
     if (!node) throw new GltfError(`node ${index} does not exist`);
     if (depth > MAX_DEPTH || trail.has(index)) throw new GltfError("the node hierarchy is too deep or loops");
-    if (++visits > MAX_VISITS) throw new GltfError(`the node hierarchy exceeds ${MAX_VISITS} node visits`);
+    if (++visits > maxVisits) throw new GltfError(`the node hierarchy exceeds ${maxVisits} node visits`);
     const world = multiply(parent, local(node));
     if (node.mesh !== undefined) {
       nat(node.mesh, `node ${index}: mesh`);

@@ -365,10 +365,17 @@ test("glTF loader caps DAG fanout and validates GLB header/chunk, bufferView, st
   };
   const read = file => readGltf(file, { mesh: "m", scale: 1, offset: [0, 0, 0] });
 
-  // Exponential DAG fanout: depth 14 (well below MAX_DEPTH = 64) with 2^14 = 16384 visits (> MAX_VISITS = 4096).
+  // Exponential DAG fanout: depth 14 (well below MAX_DEPTH = 64) with 2^14 = 16384 visits (> MIN_VISITS = 4096).
   assert.throws(() => read(buildGltf(json => {
     json.nodes = Array.from({ length: 15 }, (_, i) => i < 14 ? { children: [i + 1, i + 1] } : { name: "n", mesh: 0 });
   })), /exceeds 4096 node visits/);
+  // A large file whose nodes form a tree is read, however many it has; the same nodes placed twice are refused.
+  const many = roots => buildGltf(json => {
+    json.nodes = [{ name: "n", mesh: 0 }, ...Array.from({ length: 9999 }, () => ({ name: "empty" })), { children: Array.from({ length: 9999 }, (_, i) => i + 1) }];
+    json.scenes = [{ nodes: roots }];
+  });
+  assert.equal(read(many([0, 10000])).indices.length, 3);
+  assert.throws(() => read(many([0, 10000, 10000])), /exceeds 10001 node visits/);
 
   // GLB header total length invalid (< 12 or > byteLength), truncated chunk header, and 32-bit overflow chunk length.
   const makeGlb = (headerTotal, chunkLen) => {
