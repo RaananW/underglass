@@ -512,29 +512,44 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
     panelBox?: DOMRect,
     seenKey?: string,
   ) {
+    // Face mode comes before the scene is read: CSS lays some parts out flat in it (a rocker's paddle), and the scene
+    // takes their boxes as they are measured.
+    if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
     // Anything that happens to the panel from here on is for the next scene.
     entry.stale = false;
-    moving.clear();
     const motion = entry.motion;
-    const domes = new Set<Element>();
     // A Dialog's plate and a Drawer's tray come out of the chassis with the motion's eased progress, and go back into it as it leaves.
     const progress = motion ? Math.min(1, Math.max(0, motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)))) : 1;
-    const rects = createRectCache(panelBox ? [[stageElement, stageRect], [element, panelBox]] : [[stageElement, stageRect]]);
-    const { scene, report } = extractScene(element, { level: options.level, cap: adjust.cap(), stage: stageElement, domes, environment, springs, moving, peaks,
-      ...(options.parts ? { parts: options.parts } : {}),
-      ...(motion ? {
-        height: motion.from + (motion.to - motion.from) * motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)),
-        rise: motion.kind === "enter" ? progress : 1 - progress,
-      } : {}) }, rects);
+    const build = () => {
+      moving.clear();
+      const domes = new Set<Element>();
+      const rects = createRectCache(panelBox ? [[stageElement, stageRect], [element, panelBox]] : [[stageElement, stageRect]]);
+      const extracted = extractScene(element, { level: options.level, cap: adjust.cap(), stage: stageElement, domes, environment, springs, moving, peaks,
+        ...(options.parts ? { parts: options.parts } : {}),
+        ...(motion ? {
+          height: motion.from + (motion.to - motion.from) * motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)),
+          rise: motion.kind === "enter" ? progress : 1 - progress,
+        } : {}) }, rects);
+      return { ...extracted, domes, rects };
+    };
+    const shownDomes = entry.domes, shownInstrument = element.hasAttribute("data-strata-instrument");
+    let built = build();
+    if (isInstrumentScene(built.scene) && !shownInstrument) {
+      // The first scene at the Instrument level: CSS holds the parts' own motion only once the panel and its parts say
+      // that the GPU draws them (a slide's block and flag lose their translation), so the boxes are read again with that in place.
+      element.setAttribute("data-strata-instrument", "");
+      markDomes(entry, built.domes);
+      built = build();
+    }
+    const { scene, report, domes, rects } = built;
     entry.moving = moving.size > 0;
     entry.seen = seenKey ?? seen(element, stageRect, rects.rect(element));
     entry.report = report;
     if (entry.report) warnOnce(element, entry);
     const applyDomState = () => {
-      if (element.getAttribute("data-strata-mode") !== "face") element.setAttribute("data-strata-mode", "face");
       markDomes(entry, domes);
       // A panel drawn with the instrument material says so, so the CSS can hold the motion of the parts it draws.
-      if (element.hasAttribute("data-strata-instrument") !== (scene.version === 4)) element.toggleAttribute("data-strata-instrument", scene.version === 4);
+      element.toggleAttribute("data-strata-instrument", isInstrumentScene(scene));
     };
     const key = JSON.stringify(scene);
     if (entry.scene === key && entry.handle) {
@@ -566,6 +581,10 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
         if (element.getAttribute("data-strata-mode") === "face") element.removeAttribute("data-strata-mode");
         element.removeAttribute("data-strata-instrument");
         markDomes(entry, new Set());
+      } else {
+        // The material of before still presents, so its marks stay too.
+        element.toggleAttribute("data-strata-instrument", shownInstrument);
+        markDomes(entry, shownDomes);
       }
     }
   }
