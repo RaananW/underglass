@@ -1,5 +1,24 @@
 # @underglass/ui
 
+## 0.9.2
+
+### Patch Changes
+
+- 7eae679: Fix `@underglass/ui` React/Vue GPU hooks and DOM/GPU lifecycle cleanup:
+  
+  - Forward all `StrataGpuOptions` fields in React `useStrataGpu` and prevent post-unmount microtask attach leaks.
+  - Defer Vue `useStrataGpu` watcher startup to `onMounted` for SSR safety, accept reactive `Ref<StrataGpuOptions | undefined>`, and watch explicit keys without deep-walking controller or binary parts.
+  - Make `attachStrata()` dialog dismissal synchronous on `detach()`, track per-document dialog layers and Escape listeners, and resolve trigger targets via `doc.getElementById`.
+  - Cancel active jog-wheel coasting and meter peak-hold `requestAnimationFrame` loops when their document delegates release.
+  - Validate `attachStrataGpu()` `panels` selectors up front, roll back partial side effects if initial `sync()` fails, abort in-flight HDR environment fetches on `detach()`, and avoid leaving CSS face/dome modes applied when initial `setMaterial()` fails.
+- 98fb7ee: Reduce `@underglass/ui` runtime CPU work, forced layout reads, and memory growth:
+  
+  - Cache `getBoundingClientRect()` reads per sync and scene-extraction pass across `attachStrataGpu`, `extractScene`, `protectedRects`, and `instrumentScene` while keeping fresh layout geometry on every subsequent pass.
+  - Memoize `theme.css()`, `WeakMap`-cache the flattened token index and material preset set in `resolveStrataScope()`, and memoize derived CSS/scope attributes and styles in React and Vue `StrataProvider`/`StrataScope`.
+  - Convert the global `profileMesh` geometry cache in `@underglass/ui` to a bounded LRU cache so dynamic or animated profile parameters cannot grow memory without bound.
+- 755169c: Minify built Strata stylesheets (`dist/css/strata.css`, `dist/css/components.css`, `dist/css/tokens.css`) with `lightningcss` while preserving `@layer` cascade ordering and CSS semantics, and deduplicate `dist/astro/` by importing Vite's shared `dist/` modules directly instead of emitting duplicate copies into `dist/astro/lib/` (skipping `import type` dependencies at runtime).
+- daa2558: Strip W3C Design Tokens `$description` prose from compiled runtime JS token and character modules (`dist/tokens/strata.tokens.json.js` and `dist/tokens/characters/*.json.js`) and emit compact `JSON.parse` payloads while preserving full `$description` prose in source JSONs and the published `@underglass/ui/tokens.json`. Also de-barrel internal GPU and scope token imports and make `characterNames` tree-shakeable so GPU and `StrataScope` consumers do not pull unused built-in character payloads.
+
 ## 0.9.1
 
 ### Patch Changes
