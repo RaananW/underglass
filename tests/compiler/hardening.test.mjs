@@ -114,6 +114,24 @@ test("Vite plugin hoists a single IIFE on repeated placeholder occurrences and o
     const shebangChunk = `#!/usr/bin/env node\n${" ".repeat(4000)}'use strict';\nconst x = "__UNDERGLASS_BUILD_PROGRAMS__";\nconst y = "__UNDERGLASS_BUILD_PROGRAMS__";\n`;
     const withShebang = plugin.renderChunk(shebangChunk);
     assert.ok(withShebang.code.startsWith(`#!/usr/bin/env node\n${" ".repeat(4000)}'use strict';\nconst __underglass_compiled__=`));
+
+    // Every directive stays in the prologue, whatever comments surround it and however its statement ends.
+    const body = 'const x = "__UNDERGLASS_BUILD_PROGRAMS__";\nconst y = "__UNDERGLASS_BUILD_PROGRAMS__";\n';
+    for (const [head, kept = head] of [
+      ['"use client";\n'], ["'use server';"], ['"use client"\n'], ['/*! license */\n"use client";\n'], ['// note\n"use strict";\n"use client";\n'],
+      ['"use client" // why\n'], ['"use client"; // why\n', '"use client"; '], ['/* a */ "use strict" /* b */;'], ['"it\\"s";\n'],
+    ]) {
+      const { code } = plugin.renderChunk(head + body);
+      assert.ok(code.startsWith(`${kept}const __underglass_compiled__=`), `${JSON.stringify(head)} stays first: ${JSON.stringify(code.slice(0, 80))}`);
+      const [x, y] = new Function(`${code}\nreturn [x, y];`)();
+      assert.equal(x, y);
+    }
+    // A string that starts an expression is no directive: the binding goes before it.
+    for (const head of ['"a".length;\n', '"a"\n  .length;\n', '"a" + 1;\n', '"a"\n  in {};\n']) {
+      const { code } = plugin.renderChunk(head + body);
+      assert.ok(code.startsWith("const __underglass_compiled__="), JSON.stringify(head));
+      new Function(code)();
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
