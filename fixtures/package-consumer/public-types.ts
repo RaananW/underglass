@@ -5,6 +5,7 @@
 import {
   mountApplicationModule, defineEffect,
   type AdmissionPolicy, type AdmissionReasonCode, type EnableOptions, type MountCanvasOptions, type CanvasController, type RuntimeOptions,
+  type CanvasState, type CanvasAdmissionState, type CanvasLayerState, type CanvasDiagnostics, type CanvasStatus,
   type LocalApplicationModule, type LayerDefinition, type SurfaceProps, type BoxProps,
   type PresenceProps, type Transform, type Affine, type Point, type Layout, type Appearance,
   type EnrollmentOptions, type EnrollmentErrorCode, type AnimationPlayback, type CSSAnimationSource,
@@ -34,7 +35,7 @@ export const sameController = (controller: CanvasController): CoreController => 
 export const styleValues: (string | undefined)[] = Object.values(compileStyle({ width: 1 }) satisfies CompiledStyle);
 // Naming each exported type in a tuple makes the compiler fail if any of them stops being exported.
 export type PublicTypes = [
-  AdmissionPolicy, AdmissionReasonCode, EnableOptions, MountCanvasOptions, CanvasController, RuntimeOptions, LocalApplicationModule, LayerDefinition,
+  AdmissionPolicy, AdmissionReasonCode, EnableOptions, MountCanvasOptions, CanvasController, RuntimeOptions, CanvasState, CanvasAdmissionState, CanvasLayerState, CanvasDiagnostics, CanvasStatus, LocalApplicationModule, LayerDefinition,
   SurfaceProps, BoxProps, PresenceProps, Transform, Affine, Point, Layout, Appearance,
   EnrollmentOptions, EnrollmentErrorCode, AnimationPlayback, CSSAnimationSource, Ripple,
   ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult,
@@ -53,6 +54,14 @@ export const automatic: AdmissionPolicy = "automatic";
 export const removedPending = (controller: CanvasController) => controller.state().admission.pending;
 // @ts-expect-error Automatic admission is a closed, explicit policy.
 export const invalidPolicy: AdmissionPolicy = "always";
+// `state()` has a named type: the documented fields, and the diagnostics it extends.
+export const snapshot = (controller: CanvasController): CanvasState => controller.state();
+export const enabled = async (controller: CanvasController): Promise<CanvasState> => controller.enable();
+export const modes = (state: CanvasState): ["dom" | "admitting" | "gpu" | "disposed", string, boolean] => [state.mode, state.admission.intent, state.initializing];
+export const placed = (state: CanvasState): (CanvasLayerState & { origin?: unknown })[] => state.layers;
+export const captures = (state: CanvasDiagnostics): number => state.metrics.captures;
+// @ts-expect-error The documented fields are typed, not `any`.
+export const notANumber = (state: CanvasState): number => state.mode;
 // `enable` waits for the stage with `whenVisible`, and the admission state carries the coded reason and the wait (#335).
 export const enableWhenVisible = (controller: CanvasController) => controller.enable({ whenVisible: true } satisfies EnableOptions);
 export const offscreenCode = (controller: CanvasController): AdmissionReasonCode | undefined => controller.state().admission.reasonCode;

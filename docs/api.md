@@ -167,6 +167,23 @@ slots or extent/density growth retain the last complete GPU output until prepare
 textures receive fresh native-paint uploads. Old resources await healthy queue
 fences or confirmed loss. Initial `enable()` remains explicit by default.
 
+## What `state()` returns
+
+`controller.state()`, `enable()`, `disable()` and `dispose()` return a `CanvasState`. These fields are its stable part:
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `"dom"`, `"admitting"`, `"gpu"` or `"disposed"` |
+| `reason`, `reasonCode` | Why it is in this mode, or the last failure or fallback. `reason` is text for people and its wording may change; compare `reasonCode` in code |
+| `htmlInCanvas` | `"native"`, `"polyfill"` or `null` |
+| `initializing`, `transitioning`, `moving` | GPU is starting; the page is going back to the ordinary DOM; an `animate()` or `advance()` call is running |
+| `admission` | `CanvasAdmissionState`: `policy`, `intent`, `reason`, `reasonCode` and `waiting` ([below](#membership-updates-and-the-admission-policy)) |
+| `layers` | `CanvasLayerState[]` in paint order: `id`, `width`, `height`, `matrix`, `transform` and `origin` |
+
+Everything else (`metrics`, `resources`, `runtimeResources`, `publication`, `instrument`, `emitters`, `materials` and so on) is
+`CanvasDiagnostics`: for tests, tools and bug reports. Its fields may change in any release, so do not build application
+behaviour on them.
+
 <a id="opt-in-settled-readmission-phase12-engineering"></a>
 
 ## Membership updates and the admission policy
@@ -254,7 +271,7 @@ Matching React 18 and 19 types/builds and actual mounted behavior are recorded i
 | `createMotion(id, descriptor)` | Numeric keyframes/timing for new applications; creates one managed native source in idle DOM or active GPU and returns explicit ownership/playback/disposal controls |
 | `invalidate(id?)` | Explicit dirty enrollment(s), with normal native paint/input/mutation invalidation still enabled |
 | `settle()` | Bounded completion of already scheduled capture/draw work; not a promise that future browser paint cannot occur. Content that keeps changing (a `requestAnimationFrame` loop, a video) does not hold it: once a paint it waited for completes, a newer paint request is not awaited |
-| `state()` | Current capability/mode/reason, registry matrices, bounded telemetry and owned-resource ledgers. `htmlInCanvas` names the HTML-in-Canvas implementation the latest admission tested: `"native"` (the browser's own), `"polyfill"` ([`@underglass/html-in-canvas-polyfill`](https://github.com/RaananW/html-in-canvas-polyfill), read from its `HTMLInCanvasPolyfill` global, never imported) or `null` before the first admission |
+| `state()` | A snapshot (`CanvasState`): the mode, its reason, the admission, the layers and the diagnostics ([what is stable](#what-state-returns)). `htmlInCanvas` names the HTML-in-Canvas implementation the latest admission tested: `"native"` (the browser's own), `"polyfill"` ([`@underglass/html-in-canvas-polyfill`](https://github.com/RaananW/html-in-canvas-polyfill), read from its `HTMLInCanvasPolyfill` global, never imported) or `null` before the first admission |
 | `dispose()` | Serialized final unmount/observer/listener/canvas release; refuses while healthy GPU cleanup remains pending |
 
 ### When writes are drawn
