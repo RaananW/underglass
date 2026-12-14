@@ -6,13 +6,18 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { attachStrataGpu, type StrataGpu, type StrataGpuController, type StrataGpuOptions } from "../gpu/index.ts";
+import { sameData } from "../shared/same-data.ts";
 
 export function useStrataGpu(controller: StrataGpuController | null | undefined, options?: StrataGpuOptions): { current: StrataGpu | undefined } {
   const handle = useRef<StrataGpu | undefined>(undefined);
   const token = useRef(0);
   const onAdjustRef = useRef(options?.onAdjust);
   onAdjustRef.current = options?.onAdjust;
-  const panels = options?.panels, poll = options?.poll, level = options?.level, parts = options?.parts, environment = options?.environment;
+  // An inline `parts` object is a new one with every render: the one attached with stays until its contents change, so a
+  // render of the component does not take the panels off the GPU and back.
+  const partsRef = useRef(options?.parts);
+  if (!sameData(partsRef.current, options?.parts)) partsRef.current = options?.parts;
+  const panels = options?.panels, poll = options?.poll, level = options?.level, parts = partsRef.current, environment = options?.environment;
   const adjustEnabled = options?.adjust?.enabled, adjustBudget = options?.adjust?.frameBudgetMs, adjustDown = options?.adjust?.stepDownAfterFrames,
     adjustUp = options?.adjust?.stepUpAfterFrames, adjustWindow = options?.adjust?.window;
   const hasAdjust = options?.adjust !== undefined;

@@ -6,6 +6,7 @@
  */
 import { getCurrentInstance, getCurrentScope, onBeforeUnmount, onMounted, onScopeDispose, shallowRef, unref, watch, type Ref } from "vue";
 import { attachStrataGpu, type StrataGpu, type StrataGpuController, type StrataGpuOptions } from "../gpu/index.ts";
+import { sameData } from "../shared/same-data.ts";
 
 export function useStrataGpu(
   controller: StrataGpuController | null | undefined | Ref<StrataGpuController | null | undefined>,
@@ -15,8 +16,11 @@ export function useStrataGpu(
   // Each change of controller or options supersedes an attach still waiting for its microtask.
   let attach = 0;
   let stop: (() => void) | undefined;
+  // Options computed with an inline `parts` object yield a new one each time: the one attached with stays until its contents change.
+  let parts: StrataGpuOptions["parts"];
   const watchKey = () => {
     const opts = unref(options);
+    if (!sameData(parts, opts?.parts)) parts = opts?.parts;
     return [
       unref(controller),
       opts?.panels,
@@ -28,7 +32,7 @@ export function useStrataGpu(
       opts?.adjust?.stepDownAfterFrames,
       opts?.adjust?.stepUpAfterFrames,
       opts?.adjust?.window,
-      opts?.parts,
+      parts,
       opts?.backdrop !== undefined,
       opts?.backdrop?.pool,
       opts?.backdrop?.vignette,
@@ -40,7 +44,10 @@ export function useStrataGpu(
   };
   const start = () => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
-    stop = watch(watchKey, ([value]) => {
+    stop = watch(watchKey, (key, previous) => {
+      // The key is a new array each time anything it reads changes: only another value in it is another attachment.
+      if (previous && key.every((entry, index) => Object.is(entry, previous[index]))) return;
+      const [value] = key;
       handle.value?.detach();
       handle.value = undefined;
       const current = ++attach;
