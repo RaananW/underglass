@@ -15,7 +15,27 @@ const request = "virtual:underglass/compiled";
 const virtual = "\0underglass-compiled";
 const marker = "__UNDERGLASS_BUILD_PROGRAMS__";
 
-/** Finds the offset after any leading shebang and `"use strict"` directive prologue in O(n) time. */
+/** The offset after the whitespace and comments at `at`, and whether a line ended in them. */
+function skipTrivia(code, at) {
+  let line = false;
+  while (at < code.length) {
+    const ch = code[at];
+    if (ch === "\n" || ch === "\r") { line = true; at++; }
+    else if (ch === " " || ch === "\t" || ch === "\uFEFF") at++;
+    else if (code.startsWith("//", at)) { while (at < code.length && code[at] !== "\n" && code[at] !== "\r") at++; }
+    else if (code.startsWith("/*", at)) {
+      const close = code.indexOf("*/", at + 2), end = close === -1 ? code.length : close + 2;
+      if (/[\r\n]/.test(code.slice(at, end))) line = true;
+      at = end;
+    } else break;
+  }
+  return { at, line };
+}
+/**
+ * Finds the offset after any leading shebang and directive prologue (`"use strict"`, `"use client"`, `"use server"` or any
+ * other string statement, with comments before and between them) in O(n) time. A directive only counts at the top, so a
+ * declaration may not be placed before one.
+ */
 function prologueEnd(code) {
   const isSpace = ch => ch === " " || ch === "\t" || ch === "\r" || ch === "\n";
   let at = 0;
@@ -24,15 +44,19 @@ function prologueEnd(code) {
     at = end === -1 ? code.length : end + 1;
   }
   while (at < code.length) {
-    let cursor = at;
-    while (cursor < code.length && isSpace(code[cursor])) cursor++;
-    if (!code.startsWith('"use strict"', cursor) && !code.startsWith("'use strict'", cursor)) break;
-    cursor += 12;
-    while (cursor < code.length && (code[cursor] === " " || code[cursor] === "\t")) cursor++;
-    if (code[cursor] === ";") cursor++;
-    else if (cursor < code.length && code[cursor] !== "\n" && code[cursor] !== "\r") break;
-    while (cursor < code.length && isSpace(code[cursor])) cursor++;
-    at = cursor;
+    const start = skipTrivia(code, at).at, quote = code[start];
+    if (quote !== '"' && quote !== "'") break;
+    let cursor = start + 1;
+    while (cursor < code.length && code[cursor] !== quote && code[cursor] !== "\n" && code[cursor] !== "\r") cursor += code[cursor] === "\\" ? 2 : 1;
+    if (code[cursor] !== quote) break;
+    const after = skipTrivia(code, cursor + 1);
+    if (code[after.at] === ";") {
+      at = after.at + 1;
+      while (at < code.length && isSpace(code[at])) at++;
+    } else if (after.at >= code.length || after.line && !/^(?:[.,(`[*/%+\-<>=&|^?!]|in\b|instanceof\b)/.test(code.slice(after.at, after.at + 11))) {
+      // Ended by its line: the next line does not continue the expression.
+      at = after.at;
+    } else break;
   }
   return at;
 }
@@ -109,7 +133,7 @@ export function underglass({ configFile = "underglass.config.json" } = {}) {
       } else {
         let binding = "__underglass_compiled__";
         while (code.includes(binding)) binding += "_";
-        // Preserve any leading shebang or "use strict" directive prologue before the hoisted binding.
+        // Any leading shebang and directive prologue ("use strict", "use client", ...) stays before the hoisted binding.
         output.appendLeft(prologueEnd(code), `const ${binding}=${expression};\n`);
         for (const match of matches) output.overwrite(match.index, match.index + match[0].length, binding);
       }
