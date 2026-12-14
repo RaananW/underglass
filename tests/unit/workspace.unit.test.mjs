@@ -45,6 +45,24 @@ test("the core package has no framework dependency and each adapter depends on i
   assert.deepEqual(vue.peerDependencies, { vue: "^3.5.0" });
 });
 
+// A strict installer (Yarn PnP, pnpm) resolves only what a package declares, so each framework package Strata imports is an optional peer.
+test("Strata declares every framework package its bindings import as an optional peer", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const ui = JSON.parse(await readFile("packages/ui/package.json", "utf8")), react = JSON.parse(await readFile("packages/react/package.json", "utf8"));
+  const imported = new Set();
+  for (const directory of ["react", "vue"]) for (const file of await readdir(`packages/ui/src/${directory}`, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = await readFile(`packages/ui/src/${directory}/${file}`, "utf8");
+    for (const match of source.matchAll(/\bfrom\s+"([^."][^"]*)"/g)) imported.add(match[1].split("/").slice(0, match[1].startsWith("@") ? 2 : 1).join("/"));
+  }
+  assert.deepEqual([...imported].sort(), ["react", "react-dom", "vue"]);
+  for (const name of imported) {
+    assert.ok(ui.peerDependencies[name], `${name} is a peer`);
+    assert.equal(ui.peerDependenciesMeta[name].optional, true, `${name} is optional`);
+  }
+  for (const name of ["react", "react-dom"]) assert.equal(ui.peerDependencies[name], react.peerDependencies[name], `${name}: the range of @underglass/react`);
+});
+
 // Framework-neutral sources must never import a UI framework: core imports none, the Vue adapter only Vue.
 test("core sources import no UI framework and the Vue adapter imports no React", async () => {
   const { readdir } = await import("node:fs/promises");
