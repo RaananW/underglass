@@ -33,6 +33,8 @@ the showcase's **Status** line. Then call `enable()` again once the cause is gon
 | `compilation failed` | A custom WGSL effect did not compile | Fix the WGSL; the message has line and column |
 | `GPU device lost` | The GPU process reset | `enable()` again; this is usually transient |
 | `WebGPU initialization slow` | The GPU process took over 5 s to hand out an adapter or device (for example right after a large teardown). Not an error: the page stays ordinary DOM and GPU starts when the engine arrives | Nothing; `disable()` cancels the wait |
+| `GPU admission slow` | The GPU took over 1.5 s for a step of starting up (a busy machine, a cold GPU process, a slow device). Not an error: the page stays ordinary DOM and GPU starts when the step is done | Nothing; `disable()` cancels the wait |
+| `GPU admission failed: … timed out` | The GPU gave no answer for 15 s while starting up | `enable()` again |
 | `native paint timed out` | The browser stopped painting the canvas (for example a long hidden period or a stuck tab) | `enable()` again |
 
 ## Things that look wrong but are not errors
