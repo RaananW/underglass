@@ -451,7 +451,9 @@ export class WorkerCanvasController {
   // Stops accepting and sending frames (invalidating any in-progress `enable`) without touching the worker.
   private suspendPublication() {
     this.epoch++;
-    if (!this.disposed) this.mode = "restoring";
+    // A worker can still report a failure while `stop()` waits its frames with the DOM restored: nothing is left to
+    // restore then, and no later step would leave `restoring` again.
+    if (!this.disposed && !(this.stopping && this.mode === "dom")) this.mode = "restoring";
     this.paintRequested = false;
     this.pendingPublish = false;
     if (this.canvas && this.paintListener) {
