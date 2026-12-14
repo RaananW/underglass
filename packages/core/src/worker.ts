@@ -4,6 +4,7 @@
  * (`@underglass/react/worker`) creates and enrolls its surfaces with, the worker message protocol and its
  * validators, and the native capture and geometry helpers the controller uses to snapshot original elements.
  * The worker side is the separate `./worker/thread` entry.
+ * Advanced: this entry may change in a minor release (`docs/api.md`, *Versioning and stability*).
  */
 export { decorative } from "./ripple.js";
 export { capabilities, enableDrawable, validateAppliedGeometry, waitForPaint } from "./native.js";

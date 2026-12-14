@@ -4,6 +4,7 @@
  * the transferred `OffscreenCanvas`, uploads transferred element snapshots into textures and draws the
  * prebuilt compositor shader. Messages are described in `worker-protocol.ts`; the main-thread
  * controller is in `worker-controller.ts`.
+ * Advanced: this entry may change in a minor release (`docs/api.md`, *Versioning and stability*).
  */
 import {
   createEngine, disposeEngine, createDynamicTexture, releaseTexture, createEffectWrapper, disposeEffectWrapper,

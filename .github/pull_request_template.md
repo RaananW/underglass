@@ -8,7 +8,7 @@
 
 ## Changeset
 
-<!-- The new file in .changeset/ and its bump (patch or minor), "empty" for a package change users do not
+<!-- The new file in .changeset/ and its bump (patch, minor or major), "empty" for a package change users do not
      see, or "none" when nothing under packages/ changed. See docs/releasing.md. -->
 
 ## Verification

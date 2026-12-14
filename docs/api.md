@@ -4,7 +4,8 @@ Every export, option and contract of Underglass. React applications import from
 `@underglass/react` and Vue 3 applications from `@underglass/vue`; both re-export the
 framework-neutral helpers and types of `@underglass/core`, which plain-DOM applications
 and new adapters use directly. Only the package entries named on this page are public:
-do not import internal modules or renderer classes. Underglass is 0.x, so the API may still change between minor versions; each package's `CHANGELOG.md` records what changed, and
+do not import internal modules or renderer classes. [Versioning and stability](#versioning-and-stability)
+says what may change in which release; each package's `CHANGELOG.md` records what changed, and
 [distribution](distribution.md) covers installing, peers and browser requirements.
 
 The [guide](guide/getting-started.md) walks through the same API step by step, and the
@@ -14,6 +15,29 @@ the playground's task app (`examples/playground/src/apps/todo/`), whose numeric
 layout and appearance compile to browser CSS and whose task events ripple a separate
 decorative surface, and `/effects.html`, which composes effects with motion while keeping
 essential native controls separate. [Open issues](open-issues.md) lists the known limits.
+
+## Versioning and stability
+
+From 1.0.0 the five packages follow [semantic versioning](https://semver.org), and they always share one version:
+a breaking change to the public API comes only in a major release, an addition in a minor one and a fix in a patch.
+
+Some public parts are for building tools, adapters and backends. They are documented and tested, but **advanced: they may
+change in a minor release**, and the changelog says so when they do:
+
+| Part | What it is for |
+| --- | --- |
+| `@underglass/core/build`, `@underglass/react/build` | Generating shaders at build time. `workerCompositorProgram` and the CSS compiler's plugins use it |
+| `@underglass/core/worker`, `@underglass/react/worker` and their `/thread` entries | The worker compositor and its message protocol |
+| `@underglass/ui/reference`, `@underglass/ui/conformance` | Strata's reference shading and the generators of its test suites |
+
+These are not part of the promise and may change in any release:
+
+- **Diagnostics:** the counters and renderer details in `state()`, and the text of `reason` and of error messages.
+- **How it looks:** exact pixels. Shading, shadows and antialiasing may be improved; the contrast guard and the hit areas stay.
+- **What the browser requires:** HTML-in-Canvas is still a proposal. When Chrome changes it, a minor release may follow the
+  change and raise the lowest browser version for GPU. The ordinary DOM keeps working in every browser.
+- **Generated programs:** a `CompiledProgramSet` or `WorkerProgram` belongs to the version that made it. Build it again
+  after an update.
 
 ## Build-time CSS and worker exports
 

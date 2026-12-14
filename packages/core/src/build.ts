@@ -3,6 +3,7 @@
  * run in Node before an application build, so the compiled and worker browser bundles consume
  * literal WGSL instead of generating it. Used by the CSS compiler package and by worker
  * applications' prepare scripts. Do not import this entry into browser runtime code.
+ * Advanced: this entry may change in a minor release (`docs/api.md`, *Versioning and stability*).
  */
 export { compositionShader, layerShader } from "./composition.js";
 export { compileTimeline, parseTransform } from "./timeline.js";

@@ -7,6 +7,9 @@ It is **not** worker-side HTML rendering, an arbitrary-app adapter, or a promise
 of better performance than the browser's CSS compositor. The default runtime
 is unchanged.
 
+The worker entries are advanced: they may change in a minor release
+([versioning and stability](api.md#versioning-and-stability)).
+
 The main-thread controller, `WorkerCanvasController`, is framework-neutral and
 lives in `@underglass/core/worker`. The React package builds
 `WorkerSurface` and `mountWorkerCanvasApp` on it and re-exports it; no other

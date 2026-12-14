@@ -16,8 +16,9 @@ made this possible is done and kept below for reference.
 - A release bumps all five together, to the largest bump any pending changeset asks for.
 - The adapters and the compiler pin the exact core version they were released with, so an
   application always gets one core and one engine.
-- While the version is 0.x, a **minor** bump marks a breaking change, and a **patch** bump marks a
-  fix or an addition. The public API is the root and subpath exports documented in
+- A **patch** bump marks a fix, a **minor** bump an addition and a **major** bump a breaking change, as
+  [api.md](api.md#versioning-and-stability) defines it. (Before 1.0.0 a minor bump marked a breaking change and a
+  patch bump a fix or an addition.) The public API is the root and subpath exports documented in
   [api.md](api.md) and checked by `fixtures/package-consumer/public-types.ts`.
 - Nobody picks version numbers by hand. Changesets computes them from the pending changesets.
 
