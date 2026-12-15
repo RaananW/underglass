@@ -1,5 +1,17 @@
 # @underglass/css-compiler
 
+## 1.1.0
+
+### Patch Changes
+
+- 25b4bbf: Update PostCSS to 8.5.35, which reads `! important` with a space or a comment in it, and whitespace after a hex escape, correctly.
+- Updated dependencies [c0f8d3c]
+- Updated dependencies [268b670]
+- Updated dependencies [88f247f]
+- Updated dependencies [bcea39c]
+- Updated dependencies [21d65a2]
+  - @underglass/core@1.1.0
+
 ## 1.0.0
 
 ### Major Changes
