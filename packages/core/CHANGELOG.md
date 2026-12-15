@@ -1,5 +1,15 @@
 # @underglass/core
 
+## 0.9.3
+
+### Patch Changes
+
+- 5d7bd1a: `controller.state()` now has a named type, `CanvasState`, exported with `CanvasAdmissionState` and `CanvasLayerState`. Its documented fields (mode, reason, admission, layers and a few flags) are the stable part. The counters and renderer details are typed as `CanvasDiagnostics`: they are for tests and bug reports, and may change in any release. Nothing changes at runtime.
+- 8451c40: `CompiledProgramSet` and `WorkerProgram` are now described by Underglass's own types, `ShaderProgram` and `ShaderBinding`, instead of types from Babylon Lite. An engine update can no longer change them. `bindings` is now a required field, as the runtime has always required it. Programs made by the CSS compiler and `workerCompositorProgram` are unaffected.
+- a77b384: A slow GPU no longer leaves the page in DOM mode. Starting GPU gave up when its check or its first shaders took over 1.5 seconds, as they can on a busy machine or a slow device. Now `state().reason` reports "GPU admission slow", the ordinary DOM stays presented and GPU starts when the work is done; only a GPU that gives no answer for 15 seconds still fails. `state().metrics.admission.slowSteps` counts the slow steps.
+- 00dd465: Fix custom Instrument parts refusing a glB or glTF with more than 4,096 nodes. The limit now grows with the number of nodes in the file.
+- 75fe26b: Fix the worker compositor staying in `restoring` mode when its worker reports a failure while the controller is stopping, after the original DOM is already back.
+
 ## 0.9.2
 
 ### Patch Changes

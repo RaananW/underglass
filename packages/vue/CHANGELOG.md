@@ -1,5 +1,18 @@
 # @underglass/vue
 
+## 0.9.3
+
+### Patch Changes
+
+- 5d7bd1a: `controller.state()` now has a named type, `CanvasState`, exported with `CanvasAdmissionState` and `CanvasLayerState`. Its documented fields (mode, reason, admission, layers and a few flags) are the stable part. The counters and renderer details are typed as `CanvasDiagnostics`: they are for tests and bug reports, and may change in any release. Nothing changes at runtime.
+- 8451c40: `CompiledProgramSet` and `WorkerProgram` are now described by Underglass's own types, `ShaderProgram` and `ShaderBinding`, instead of types from Babylon Lite. An engine update can no longer change them. `bindings` is now a required field, as the runtime has always required it. Programs made by the CSS compiler and `workerCompositorProgram` are unaffected.
+- Updated dependencies [5d7bd1a]
+- Updated dependencies [8451c40]
+- Updated dependencies [a77b384]
+- Updated dependencies [00dd465]
+- Updated dependencies [75fe26b]
+  - @underglass/core@0.9.3
+
 ## 0.9.2
 
 ### Patch Changes
