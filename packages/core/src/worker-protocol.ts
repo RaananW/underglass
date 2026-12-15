@@ -4,9 +4,8 @@
  * The controller validates the prebuilt program when it is mounted; the worker validates the program on
  * `init` and each frame, so a malformed message is refused before it reaches the GPU.
  */
-import type { EffectWrapperOptions } from "@babylonjs/lite";
 import type { ElementSnapshot } from "./native.js";
-import { LAYER_BLOCK_FLOATS, LAYER_CLIP_OFFSET, LAYER_PROJECTIVE_OFFSET } from "./compiled.js";
+import { LAYER_BLOCK_FLOATS, LAYER_CLIP_OFFSET, LAYER_PROJECTIVE_OFFSET, type ShaderProgram } from "./compiled.js";
 
 export { LAYER_BLOCK_FLOATS };
 /** Pixels a worker surface, a worker frame and each of its snapshots may have at most. */
@@ -122,7 +121,7 @@ export class WorkerSampleRing {
 export interface WorkerProgram {
   version: 1;
   capacity: number;
-  shader: Pick<EffectWrapperOptions, "fragmentWGSL" | "bindings">;
+  shader: ShaderProgram;
 }
 /** Decorative animation presets the worker can run on a layer. */
 export type WorkerAnimation = "none" | "opacity" | "ripple";

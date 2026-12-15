@@ -7,7 +7,7 @@
 export { compositionShader, layerShader } from "./composition.js";
 export { compileTimeline, parseTransform } from "./timeline.js";
 export { affine } from "./affine.js";
-export type { CompiledAnimation, CompiledProgramSet } from "./compiled.js";
+export type { CompiledAnimation, CompiledProgramSet, ShaderProgram, ShaderBinding } from "./compiled.js";
 import { compositionShader } from "./composition.js";
 import { validateWorkerProgram, type WorkerProgram } from "./worker-protocol.js";
 

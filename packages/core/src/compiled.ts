@@ -5,8 +5,31 @@
  * (`validateCompiledPrograms`) and verifies that a live CSS animation still matches its compiled
  * description (`verifyCompiledAnimation`). The shader side is generated in `composition.ts`.
  */
-import type { EffectWrapperOptions } from "@babylonjs/lite";
 import type { Transform } from "./affine.js";
+
+/**
+ * One binding of a prebuilt program's bind group 0. Core's own type, not the engine's, so an engine update cannot change the public API;
+ * it stays assignable to the engine's, which `createEffectWrapper` checks.
+ */
+export interface ShaderBinding {
+  binding: number;
+  kind: "texture" | "sampler" | "uniform";
+  /** A texture's name. */
+  name?: string;
+  /** The name of the texture a sampler belongs to. */
+  textureBinding?: string;
+  /** A uniform buffer's size. */
+  uniformByteLength?: number;
+  /** `GPUShaderStage` flags; the fragment stage when absent. */
+  visibility?: number;
+}
+/** Generated WGSL with the bindings it declares. */
+export interface ShaderProgram {
+  fragmentWGSL: string;
+  /** Absent for a program that covers the whole output. */
+  vertexWGSL?: string;
+  bindings: ShaderBinding[];
+}
 
 /** One CSS animation compiled at build time, matched to a live animation by `selector` and `name`. */
 export interface CompiledAnimation {
@@ -55,7 +78,7 @@ export interface CompiledProgramSet {
    */
   version: 4;
   animations: readonly CompiledAnimation[];
-  programs: readonly Pick<EffectWrapperOptions, "bindings" | "fragmentWGSL" | "vertexWGSL">[];
+  programs: readonly ShaderProgram[];
 }
 
 /**
@@ -109,7 +132,7 @@ export function validateCompiledPrograms(compiled: CompiledProgramSet) {
   if (!program || typeof program.fragmentWGSL !== "string" || !program.fragmentWGSL.length || typeof program.vertexWGSL !== "string"
     || !Array.isArray(program.bindings) || program.bindings.length !== 3) throw new Error("Invalid compiled compositor program");
   // The program must use exactly the binding layout `layerShader` declares.
-  const [texture, sampler, uniform] = program.bindings as NonNullable<EffectWrapperOptions["bindings"]>;
+  const [texture, sampler, uniform] = program.bindings;
   if (texture!.kind !== "texture" || texture!.binding !== 0 || texture!.name !== "layer0"
     || sampler!.kind !== "sampler" || sampler!.binding !== 1 || sampler!.textureBinding !== "layer0") {
     throw new Error("Invalid compiled texture bindings");

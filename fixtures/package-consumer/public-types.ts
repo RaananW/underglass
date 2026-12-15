@@ -12,6 +12,7 @@ import {
   type Ripple, type ApplicationEffect, type ParameterRange, type EffectDescriptor,
   type EffectTime, type EffectHandle, type EffectResult, type MotionKeyframe, type MotionTiming,
   type MotionDescriptor, type MotionHandle, type TransitionHandle, type TransitionResult, type CoordinatedMotion,
+  type CompiledProgramSet, type ShaderProgram, type ShaderBinding,
 } from "@underglass/react";
 import { workerCompositorProgram } from "@underglass/react/build";
 import { mountWorkerCanvasApp, WorkerSurface,
@@ -39,13 +40,15 @@ export type PublicTypes = [
   SurfaceProps, BoxProps, PresenceProps, Transform, Affine, Point, Layout, Appearance,
   EnrollmentOptions, EnrollmentErrorCode, AnimationPlayback, CSSAnimationSource, Ripple,
   ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult,
-  MotionKeyframe, MotionTiming, MotionDescriptor, MotionHandle, TransitionHandle, TransitionResult, CoordinatedMotion,
+  MotionKeyframe, MotionTiming, MotionDescriptor, MotionHandle, TransitionHandle, TransitionResult, CoordinatedMotion, CompiledProgramSet, ShaderProgram, ShaderBinding,
   WorkerMountOptions, WorkerSurfaceProps, WorkerProgram, WorkerAnimation, WorkerStats,
 ];
 // Referenced values keep the runtime exports of every public entry point imported.
 export const publicFunctions = [mountApplicationModule, defineEffect, workerCompositorProgram,
   mountWorkerCanvasApp, WorkerSurface, startWorkerCompositor, CanvasRuntime, createCanvasHosts, coreWorkerProgram];
 export const frameworkNeutralWorker = [coreWorker.WorkerCanvasController, coreThread.startWorkerCompositor];
+// The prebuilt programs are typed by core itself, not by its rendering engine.
+export const programs = (set: CompiledProgramSet, worker: WorkerProgram): readonly ShaderProgram[] => [...set.programs, worker.shader];
 // `AdmissionPolicy` accepts only the documented value; `"automatic"` was removed in 0.8.0.
 export const explicit: AdmissionPolicy = "explicit";
 // @ts-expect-error Removed in 0.8.0.
