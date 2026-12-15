@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 24.23.0
+          node-version: 24.24.0
       - name: Restore exact locked tools (no browser download)
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
