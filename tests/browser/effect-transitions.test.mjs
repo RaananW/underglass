@@ -13,8 +13,16 @@
  * document pauses a run, ordinary DOM keeps the timing and the inert content, and disposal mid-run leaves no
  * resources. Tests marked `strict` use the Vite dev server (React StrictMode); the others use the preview build.
  *
- * Frame coordinates (640x420 at DPR 1): the `keep` panel at (20,20) 200x160, the `card` layer at (250,20) 160x180 and
- * the `stage` layer at (450,20) 160x180, with white between them.
+ * The last tests are of `controller.effectHandover`, from the `card` layer to the `next` layer: both layers are
+ * written in the same frames on one clock, in frames that capture and upload nothing and are drawn once; the layer that
+ * leaves ends blank and held, the one that arrives ends as it is with its native hits; an offset brings the one in when
+ * the other has gone; `cancel` leaves both as they are, a run ended from outside leaves the other running, the reverse
+ * handover turns both round, refused calls change neither layer, and reduced motion, a hidden document and ordinary DOM
+ * behave as for one run. `?stacked` puts `next` exactly over `card`, as a page that takes another's place, and `?late`
+ * mounts `next` in the task that hands over to it.
+ *
+ * Frame coordinates (640x420 at DPR 1): the `keep` panel at (20,20) 200x160, the `card` layer at (250,20) 160x180,
+ * the `stage` layer at (450,20) 160x180 and the `next` layer at (250,220) 160x180, with white between them.
  */
 import { test, expect } from "../helpers/current-browser.mjs";
 import { developmentURL } from "../helpers/urls.mjs";
@@ -74,6 +82,28 @@ async function run(page, effect, options) {
 async function result(page, count) {
   await page.waitForFunction(count => window.transitionProbe.state().results.length > count, count);
   return (await probe(page)).results[count];
+}
+/** The `next` layer, which a handover brings in while `card` goes out. */
+const NEXT = [250, 220, 160, 180];
+/** Starts a handover between two layers and returns how many results there were before it. */
+async function handover(page, from, to, effect, options) {
+  return page.evaluate(({ from, to, effect, options }) => {
+    const before = window.transitionProbe.state().results.length;
+    window.transitionProbe.handover(from, to, effect, options);
+    return before;
+  }, { from, to, effect, options });
+}
+/** The `amount` of the first operation of the chains on `card` and `next` (`undefined` for a layer without one). */
+const amounts = page => page.evaluate(() => ["card", "next"].map(id => window.transitionProbe.state().decorativeEffects.find(entry => entry.id === id)?.effects[0].parameters.amount));
+/** Whether the faces of `card` and `next` are inert. */
+const inert = page => page.evaluate(() => ["#card-face", "#next-face"].map(selector => document.querySelector(selector).inert));
+/** Captures frames (saved as `name`) until one satisfies `accept`, and returns it. */
+async function until(page, name, accept) {
+  for (const deadline = Date.now() + 15000; ;) {
+    const png = await pixels(page, name);
+    if (accept(png)) return png;
+    if (Date.now() > deadline) throw new Error(`No frame satisfied ${name}`);
+  }
 }
 /** A real pointer click at the centre of `selector`, wherever the hit lands: an inert control does not take it. */
 async function press(page, selector) {
@@ -414,4 +444,358 @@ test("a return to ordinary DOM mid-run cancels the run with the reason, and disp
   const state = await page.evaluate(() => window.transitionProbe.dispose());
   zero(state);
   expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Disposed" });
+});
+
+// A handover, on the GPU. Held by a delay, the layer that leaves is untouched and the one that arrives is not drawn.
+// Running, both chains are written in the same frames (the dissolve's amounts always add up to 1, and one moves exactly
+// when the other does), in frames that capture, upload and compile nothing and are drawn once. At the end the layer
+// that left is blank and held inert, and the one that arrived is the neutral frame's, with its button under a real
+// click.
+for (const strict of [false, true]) test(`a handover takes one layer out and brings the other in on one clock, in GPU-only frames strict=${strict}`, async ({ page }) => {
+  const messages = watch(page);
+  await ready(page, { strict });
+  const neutral = await pixels(page, `handover-neutral-${strict}`);
+  expect(blank(region(neutral, NEXT))).toBe(false);
+
+  let count = await handover(page, "card", "next", "dissolve", { duration: 1000, delay: 50000 });
+  const held = await pixels(page, `handover-delay-${strict}`);
+  expect(region(held, CARD)).toEqual(region(neutral, CARD));
+  expect(blank(region(held, NEXT))).toBe(true);
+  expect(region(held, KEEP)).toEqual(region(neutral, KEEP));
+  expect(region(held, STAGE)).toEqual(region(neutral, STAGE));
+  expect((await probe(page)).runtimeResources.transitionEffects).toBe(2);
+  expect(await inert(page)).toEqual([true, true]);
+  await page.evaluate(() => window.transitionProbe.cancel());
+  expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Cancelled", direction: "card>next" });
+  expect(changed((await pixels(page, `handover-cancelled-${strict}`)).data, neutral.data)).toBe(0);
+  expect(await inert(page)).toEqual([false, false]);
+
+  count = await handover(page, "card", "next", "dissolve", { duration: 2400 });
+  await page.waitForTimeout(400);
+  const { before, after, samples } = await page.evaluate(async () => {
+    const read = () => ["card", "next"].map(id => window.transitionProbe.state().decorativeEffects.find(entry => entry.id === id).effects[0].parameters.amount);
+    const before = window.transitionProbe.state(), samples = [read()];
+    for (let frame = 0; frame < 20; frame++) { await new Promise(resolve => requestAnimationFrame(resolve)); samples.push(read()); }
+    return { before, after: window.transitionProbe.state(), samples };
+  });
+  for (const key of ["captures", "pixelCopies", "pixelReadbacks", "uploads", "effectShaderCompilations"]) expect(after.metrics[key], key).toBe(before.metrics[key]);
+  expect(after.metrics.gpuFrames - before.metrics.gpuFrames).toBeGreaterThanOrEqual(18);
+  expect(after.metrics.gpuFrames - before.metrics.gpuFrames, "one draw a frame for both layers").toBeLessThanOrEqual(22);
+  // One clock: what the one layer has lost the other has gained, in every frame, and neither moves without the other.
+  for (const [out, into] of samples) expect(out + into).toBeCloseTo(1, 9);
+  const moved = samples.slice(1).map((sample, index) => [sample[0] > samples[index][0], sample[1] < samples[index][1]]);
+  for (const [out, into] of moved) expect(out).toBe(into);
+  expect(moved.filter(([out]) => out).length).toBeGreaterThanOrEqual(18);
+  const middle = await pixels(page, `handover-middle-${strict}`);
+  for (const layer of [CARD, NEXT]) {
+    expect(changed(region(middle, layer), region(neutral, layer))).toBeGreaterThan(500);
+    expect(blank(region(middle, layer))).toBe(false);
+  }
+  expect(region(middle, KEEP)).toEqual(region(neutral, KEEP));
+  expect(region(middle, STAGE)).toEqual(region(neutral, STAGE));
+  await press(page, "#card-button");
+  await press(page, "#next-button");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+  await expect(page.locator("#next-clicks")).toHaveText("0");
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished", effect: "dissolve", direction: "card>next" });
+  const end = await pixels(page, `handover-end-${strict}`);
+  expect(blank(region(end, CARD))).toBe(true);
+  expect(region(end, NEXT)).toEqual(region(neutral, NEXT));
+  expect(region(end, KEEP)).toEqual(region(neutral, KEEP));
+  expect(region(end, STAGE)).toEqual(region(neutral, STAGE));
+  // The layer that left is held, as after a plain `out`: its chain stays, its content is inert, and no frame is asked for.
+  await expect.poll(async () => (await probe(page)).runtimeResources.controllerFrames).toBe(0);
+  const holding = await probe(page);
+  expect(holding.mode).toBe("gpu");
+  expect(holding.runtimeResources.transitionEffects).toBe(1);
+  expect(await inert(page)).toEqual([true, false]);
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  await press(page, "#card-button");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+  // Cancelling the handle of a completed handover ends the hold.
+  await page.evaluate(() => window.transitionProbe.cancel());
+  await page.locator("#card-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(0);
+  expect(state.results).toHaveLength(2);
+  expect(messages).toEqual([]);
+  await save(`handover-${strict}`, { samples, frames: after.metrics.gpuFrames - before.metrics.gpuFrames, results: state.results, messages });
+});
+
+// Each layer its own effect, both custom (their passes compile before the one clock starts), the one that arrives
+// `duration` after the one that leaves: while the card burns nothing of the next card is drawn, and when the next card
+// shows, nothing is left of the card.
+test("a handover with an effect for each layer and an offset brings the one in when the other has gone", async ({ page }) => {
+  const messages = watch(page);
+  await ready(page);
+  const neutral = await pixels(page, "offset-neutral");
+  const count = await handover(page, "card", "next", { out: "burn", in: "slide" }, { duration: 1500, offset: 1500, easing: "ease-in-out" });
+  const leaving = await until(page, "offset-leaving", png => changed(region(png, CARD), region(neutral, CARD)) > 500 && !blank(region(png, CARD)));
+  expect(blank(region(leaving, NEXT))).toBe(true);
+  const arriving = await until(page, "offset-arriving", png => !blank(region(png, NEXT)));
+  expect(blank(region(arriving, CARD))).toBe(true);
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished", effect: "burn>slide" });
+  const end = await pixels(page, "offset-end");
+  expect(blank(region(end, CARD))).toBe(true);
+  expect(region(end, NEXT)).toEqual(region(neutral, NEXT));
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(1);
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  expect(messages).toEqual([]);
+});
+
+test("cancelling a handover mid-run leaves both layers as they are, and a run ended from outside leaves the other running", async ({ page }) => {
+  const messages = watch(page);
+  await ready(page);
+  const neutral = await pixels(page, "handover-cancel-neutral");
+  let count = await handover(page, "card", "next", { out: "mosaic", in: "iris" }, { duration: 3000 });
+  await until(page, "handover-cancel-running", png => changed(region(png, CARD), region(neutral, CARD)) > 500 && !blank(region(png, NEXT)));
+  expect(await inert(page)).toEqual([true, true]);
+  await page.evaluate(() => window.transitionProbe.cancel());
+  expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Cancelled" });
+  expect(changed((await pixels(page, "handover-cancel-cancelled")).data, neutral.data)).toBe(0);
+  expect(await inert(page)).toEqual([false, false]);
+  let state = await probe(page);
+  expect(state.runtimeResources.transitionEffects).toBe(0);
+  await expect.poll(async () => (await probe(page)).runtimeResources.controllerFrames).toBe(0);
+  await page.locator("#card-button").click();
+  await page.locator("#next-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+
+  // A plain `setEffects` takes the card's chain: the card is itself at once, the next card goes on arriving, and the
+  // handover reports the card's reason when the next card has arrived.
+  count = await handover(page, "card", "next", "dissolve", { duration: 1500 });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.transitionProbe.replace());
+  const [card, next] = await amounts(page);
+  expect(card).toBe(undefined);
+  expect(next).toBeGreaterThan(0.2);
+  expect(next).toBeLessThan(1);
+  expect(await inert(page)).toEqual([false, true]);
+  expect((await probe(page)).results).toHaveLength(count);
+  expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Validated successor acquired ownership", direction: "card>next" });
+  expect(await amounts(page)).toEqual([undefined, undefined]);
+  await page.locator("#next-button").click();
+  await page.locator("#card-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("2");
+  await expect(page.locator("#card-clicks")).toHaveText("2");
+  state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(0);
+  expect(messages).toEqual([]);
+});
+
+test("the reverse handover turns both layers round from where they are", async ({ page }) => {
+  await ready(page);
+  const neutral = await pixels(page, "handover-reverse-neutral");
+  let count = await handover(page, "card", "next", "blinds", { duration: 2000 });
+  await page.waitForTimeout(900);
+  // Handed back very slowly from where they were: part of each card is there. From the far ends the card would be
+  // blank and the next card whole.
+  await handover(page, "next", "card", "blinds", { duration: 60000 });
+  expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Replaced", direction: "card>next" });
+  const partial = await pixels(page, "handover-reverse-partial");
+  for (const layer of [CARD, NEXT]) {
+    expect(blank(region(partial, layer))).toBe(false);
+    expect(changed(region(partial, layer), region(neutral, layer))).toBeGreaterThan(500);
+  }
+  expect((await probe(page)).runtimeResources.transitionEffects).toBe(2);
+  count = (await probe(page)).results.length;
+  await page.evaluate(() => window.transitionProbe.cancel());
+  expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Cancelled", direction: "next>card" });
+  expect(changed((await pixels(page, "handover-reverse-end")).data, neutral.data)).toBe(0);
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(0);
+});
+
+// `next` lies exactly over `card`, as a page that takes another's place: at the end of the handover the place shows the
+// next card alone, byte for byte what it showed with the next card over the card, and the next card's button takes a
+// click there; handed back, it shows the card alone.
+test("a handover between stacked layers shows the layer that arrives in place of the one that leaves", async ({ page }) => {
+  const messages = watch(page);
+  await ready(page, { query: "stacked" });
+  const above = await pixels(page, "stacked-next-over-card");
+  // Held by a delay the next card is not drawn: the card alone shows.
+  let count = await handover(page, "card", "next", "dissolve", { duration: 1000, delay: 50000 });
+  const below = await pixels(page, "stacked-card-alone");
+  expect(changed(region(below, CARD), region(above, CARD))).toBeGreaterThan(500);
+  await page.evaluate(() => window.transitionProbe.cancel());
+  expect(await result(page, count)).toMatchObject({ status: "cancelled" });
+
+  count = await handover(page, "card", "next", "dissolve", { duration: 1600 });
+  await page.waitForTimeout(500);
+  const middle = await pixels(page, "stacked-middle");
+  expect(changed(region(middle, CARD), region(above, CARD))).toBeGreaterThan(500);
+  expect(changed(region(middle, CARD), region(below, CARD))).toBeGreaterThan(500);
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  expect(changed((await pixels(page, "stacked-end")).data, above.data)).toBe(0);
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+
+  count = await handover(page, "next", "card", { out: "scan", in: "exposure" }, { duration: 400 });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished", direction: "next>card" });
+  expect(changed(region(await pixels(page, "stacked-back"), CARD), region(below, CARD))).toBe(0);
+  // The next card has gone but is not removed: it still takes the clicks on its area, over the card.
+  await press(page, "#card-button");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(1);
+  expect(messages).toEqual([]);
+});
+
+// The flow of a page swap: the layer that arrives is mounted in the task that hands over to it, and the layer that left
+// is removed when the handover has finished. A frame taken during the delay shows nothing of the new layer, and removing
+// the old one ends its hold and leaves nothing behind.
+for (const strict of [false, true]) test(`a handover to a layer mounted in the same task, and removal of the one that left strict=${strict}`, async ({ page }) => {
+  const messages = watch(page);
+  await ready(page, { strict, query: "late" });
+  const neutral = await pixels(page, `late-neutral-${strict}`);
+  expect(blank(region(neutral, NEXT))).toBe(true);
+  let count = await page.evaluate(() => {
+    const before = window.transitionProbe.state().results.length;
+    window.transitionProbe.mountNext(true);
+    window.transitionProbe.handover("card", "next", { out: "blinds", in: "slide" }, { duration: 500, delay: 700 });
+    return before;
+  });
+  await page.waitForTimeout(350);
+  const waiting = await pixels(page, `late-delay-${strict}`);
+  expect(blank(region(waiting, NEXT))).toBe(true);
+  expect(region(waiting, CARD)).toEqual(region(neutral, CARD));
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  const arrived = await pixels(page, `late-arrived-${strict}`);
+  expect(blank(region(arrived, CARD))).toBe(true);
+  expect(blank(region(arrived, NEXT))).toBe(false);
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  // Handed back, the next card is removed when it has gone: its held chain goes with it.
+  count = await handover(page, "next", "card", "dissolve", { duration: 300 });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished", direction: "next>card" });
+  await page.evaluate(() => window.transitionProbe.mountNext(false));
+  await expect(page.locator("#next")).toHaveCount(0);
+  await expect.poll(async () => (await probe(page)).runtimeResources.transitionEffects).toBe(0);
+  expect(changed((await pixels(page, `late-removed-${strict}`)).data, neutral.data)).toBe(0);
+  await page.locator("#card-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.controllerFrames).toBe(0);
+  expect(messages).toEqual([]);
+});
+
+test("refused handovers throw and change neither layer", async ({ page }) => {
+  await ready(page);
+  const neutral = await pixels(page, "handover-refused-neutral");
+  const refusals = await page.evaluate(() => {
+    const probe = window.transitionProbe;
+    return [
+      probe.refusedHandover("card", "card", "burn", { duration: 300 }),
+      probe.refusedHandover("card", "missing", "burn", { duration: 300 }),
+      probe.refusedHandover("missing", "next", "burn", { duration: 300 }),
+      probe.refusedHandover("card", "next", "not-defined", { duration: 300 }),
+      probe.refusedHandover("card", "next", "burn", { duration: 0 }),
+      probe.refusedHandover("card", "next", "burn", { duration: 300, offset: 60000 }),
+      probe.refusedHandover("card", "next", "burn", { duration: 300, direction: "in" }),
+      probe.refusedHandover("card", "next", "burn", { duration: 300, easing: "steps(3)" }),
+    ];
+  });
+  expect(refusals[0]).toMatch(/two different layers/);
+  expect(refusals[1]).toMatch(/Unknown Surface/);
+  expect(refusals[2]).toMatch(/Unknown Surface/);
+  expect(refusals[3]).toMatch(/defineTransitionEffect/);
+  for (const refusal of refusals.slice(4)) expect(refusal).toMatch(/Error/);
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(0);
+  expect(state.runtimeResources.controllerFrames).toBe(0);
+  expect(state.results).toEqual([]);
+  expect(changed((await pixels(page, "handover-refused-end")).data, neutral.data)).toBe(0);
+  expect(await inert(page)).toEqual([false, false]);
+  await page.locator("#card-button").click();
+  await page.locator("#next-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+});
+
+test("reduced motion completes a handover at once, draws nothing of the effects and keeps GPU", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page);
+  const neutral = await pixels(page, "handover-reduced-neutral");
+  let count = await handover(page, "card", "next", "burn", { duration: 60000 });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Reduced motion" });
+  expect(changed((await pixels(page, "handover-reduced-end")).data, neutral.data)).toBe(0);
+  // The card has left as far as the application is concerned, and the next card has arrived.
+  expect(await inert(page)).toEqual([true, false]);
+  await press(page, "#card-button");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  // The preference arriving mid-run ends both runs the same way.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  count = await handover(page, "next", "card", { out: "scan", in: "blinds" }, { duration: 60000 });
+  await page.waitForTimeout(300);
+  expect((await probe(page)).results).toHaveLength(count);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Reduced motion", direction: "next>card" });
+  expect(await inert(page)).toEqual([false, true]);
+  await page.locator("#card-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  const state = await probe(page);
+  expect(state.mode).toBe("gpu");
+  expect(state.runtimeResources.transitionEffects).toBe(1);
+  expect(state.runtimeResources.controllerFrames).toBe(0);
+});
+
+// The synthetic hidden document of the test above, for the one clock of a handover: both runs stand still together and
+// go on together.
+test("a hidden document pauses both runs of a handover, which go on together", async ({ page }) => {
+  await ready(page);
+  const count = await handover(page, "card", "next", "dissolve", { duration: 1200 });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const paused = await amounts(page);
+  expect(paused[0]).toBeGreaterThan(0.1);
+  expect(paused[0]).toBeLessThan(0.7);
+  expect(paused[0] + paused[1]).toBeCloseTo(1, 9);
+  const hidden = await probe(page);
+  expect(hidden.runtimeResources.controllerFrames).toBe(0);
+  await page.waitForTimeout(1500);
+  expect(await amounts(page)).toEqual(paused);
+  expect((await probe(page)).results).toHaveLength(count);
+  expect((await probe(page)).metrics.gpuFrames).toBe(hidden.metrics.gpuFrames);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
+  await page.waitForTimeout(150);
+  const resumed = await amounts(page);
+  expect(resumed[0]).toBeGreaterThan(paused[0]);
+  expect(resumed[0]).toBeLessThan(paused[0] + 0.4);
+  expect(resumed[0] + resumed[1]).toBeCloseTo(1, 9);
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  expect((await probe(page)).mode).toBe("gpu");
+});
+
+test("ordinary DOM keeps a handover's timing and inert content", async ({ page }) => {
+  await ready(page, { dom: true });
+  expect((await probe(page)).mode).toBe("dom");
+  const count = await handover(page, "card", "next", { out: "burn", in: "iris" }, { duration: 600, offset: 200 });
+  expect(await inert(page)).toEqual([true, true]);
+  await expect(page.locator("#card-face")).toBeVisible();
+  await expect(page.locator("#next-face")).toBeVisible();
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  expect(await inert(page)).toEqual([true, false]);
+  await press(page, "#card-button");
+  await expect(page.locator("#card-clicks")).toHaveText("0");
+  await page.locator("#next-button").click();
+  await expect(page.locator("#next-clicks")).toHaveText("1");
+  expect((await probe(page)).mode).toBe("dom");
 });

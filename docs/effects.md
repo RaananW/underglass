@@ -123,6 +123,17 @@ and its one draw shows both: a frame is drawn once.
   document pauses the run and resumes it with the same progress. In ordinary DOM
   nothing is drawn of the chain. Without WebGPU a chain with a custom effect is not
   installed; an identity chain holds the content inert for the same time.
+- **Handover.** `effectHandover(from, to, effect, options)` is two such runs, `from`
+  `out` and `to` `in`, on one clock: one start time, one pause, and one wait for
+  compilation (the clock starts when both passes have their custom effects, or after
+  2 s). Both are stepped by the same frame callback with the same time and shown by
+  its one draw; there is no further path. `offset` delays the later of the two, and
+  the arriving layer is at progress 1 until its start. Where each run starts is read
+  before either chain is installed, and both chains are validated before either is
+  installed, so a refused handover changes neither layer and a reverse handover
+  continues both. Each run ends as above (the `out` holds); a run that ends early
+  does not end the other, `cancel` ends both and removes both chains, and `finished`
+  resolves once both have ended, `completed` only when both completed.
 - **Definitions.** `defineTransitionEffect` validates the name, the operations and the
   chains at progress 0, 0.5 and 1, and freezes the result; `effectTransition` takes
   only such a definition. It cannot check the shaders: a chain must be an exact
@@ -249,7 +260,12 @@ built-in transition, decoded pixels at progress 0 (identical to no effect), mid-
 (the layer alone changes, in frames without captures or uploads) and progress 1
 (nothing drawn), then inert content and native hits during a run and a hold,
 continuation, refusals, reduced motion, a hidden document, ordinary DOM, and `Presence` in React; the
-shared adapter contract runs `Presence` through an effect in React and Vue.
+shared adapter contract runs `Presence` through an effect in React and Vue. For a
+handover it checks that both layers are written in the same frames, drawn once a frame
+without captures or uploads, that the layer that leaves ends blank and held and the
+one that arrives ends as it is under a real click, then an offset, `cancel`, a run
+ended from outside, the reverse handover, stacked layers, a layer mounted in the task
+that hands over to it, refusals, reduced motion, a hidden document and ordinary DOM.
 [CONTRIBUTING](../CONTRIBUTING.md) describes how to run it and the React 18 and 19
 matrices. GPU timestamps and driver memory are not measured, and screen readers, OS
 input methods, physical devices and real background throttling are not yet validated

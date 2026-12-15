@@ -1,9 +1,9 @@
 /**
- * Unit tests for effect transitions: the definition's validation, the chain at a progress and the timing
- * (`packages/core/src/effect-transition.ts`), and the built-in definitions (`transitions-pack.ts`). Pure data checks,
- * no browser: what the shaders draw is proved in `tests/browser/effect-transitions.test.mjs`. The last test bundles the
- * built `@underglass/core` (skipped when it is not built) to prove an application pays only for the definitions it
- * imports. Run with `npm run test:unit`.
+ * Unit tests for effect transitions: the definition's validation, the chain at a progress, the timing and a handover's
+ * two timings (`packages/core/src/effect-transition.ts`), and the built-in definitions (`transitions-pack.ts`). Pure
+ * data checks, no browser: what the shaders draw is proved in `tests/browser/effect-transitions.test.mjs`. The last
+ * test bundles the built `@underglass/core` (skipped when it is not built) to prove an application pays only for the
+ * definitions it imports. Run with `npm run test:unit`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const sourceImports = registerHooks({
   },
 });
 const { defineEffect } = await import("../../packages/core/src/effects.ts");
-const { defineTransitionEffect, transitionChain, transitionPlaceholder, transitionTiming } = await import("../../packages/core/src/effect-transition.ts");
+const { defineTransitionEffect, handoverTimings, transitionChain, transitionPlaceholder, transitionTiming } = await import("../../packages/core/src/effect-transition.ts");
 const pack = await import("../../packages/core/src/transitions-pack.ts");
 sourceImports.deregister();
 
@@ -95,6 +95,34 @@ test("timing: direction, delay, easing within 0..1, and a run that continues fro
   }
   // Only a definition from `defineTransitionEffect` runs.
   assert.throws(() => transitionTiming({ ...effect }, { duration: 100 }), /defineTransitionEffect/);
+});
+
+test("handover: one clock for the layer that leaves and the one that arrives, with an offset between them", () => {
+  const effect = defineTransitionEffect(valid), other = defineTransitionEffect({ ...valid, name: "other" });
+  // Together by default: at every time the one is as far gone as the other is from arriving.
+  const together = handoverTimings(effect, { duration: 400, delay: 100, easing: "ease-in-out" });
+  assert.deepEqual([together.out.effect, together.in.effect], [effect, effect]);
+  assert.deepEqual([together.out.timing.direction, together.out.timing.delay, together.in.timing.direction, together.in.timing.delay], ["out", 100, "in", 100]);
+  for (const elapsed of [0, 100, 180, 300, 420, 500, 600]) {
+    assert.ok(Math.abs(together.out.timing.progress(0, elapsed) + together.in.timing.progress(1, elapsed) - 1) < 1e-12);
+    assert.equal(together.out.timing.ended(elapsed), together.in.timing.ended(elapsed));
+  }
+  // An offset delays the layer that arrives, which is gone meanwhile; a negative one delays the layer that leaves.
+  const after = handoverTimings({ out: effect, in: other }, { duration: 400, offset: 400 });
+  assert.deepEqual([after.out.effect, after.in.effect, after.out.timing.delay, after.in.timing.delay], [effect, other, 0, 400]);
+  assert.deepEqual([0, 200, 400, 600, 800].map(elapsed => [after.out.timing.progress(0, elapsed), after.in.timing.progress(1, elapsed)]), [[0, 1], [0.5, 1], [1, 1], [1, 0.5], [1, 0]]);
+  assert.deepEqual([399, 400, 799, 800].map(elapsed => [after.out.timing.ended(elapsed), after.in.timing.ended(elapsed)]), [[false, false], [true, false], [true, false], [true, true]]);
+  const before = handoverTimings(effect, { duration: 400, delay: 50, offset: -100 });
+  assert.deepEqual([before.out.timing.delay, before.in.timing.delay], [150, 50]);
+  for (const options of [undefined, {}, { duration: 0 }, { duration: 100, delay: -1 }, { duration: 100, offset: NaN }, { duration: 100, offset: Infinity },
+    { duration: 30000, delay: 20000, offset: 10001 }, { duration: 30000, offset: -30001 }, { duration: 100, direction: "in" }, { duration: 100, easing: "steps(4)" }]) {
+    assert.throws(() => handoverTimings(effect, options));
+  }
+  handoverTimings(effect, { duration: 30000, delay: 20000, offset: -10000 });
+  // One definition, or exactly an `out` and an `in`, each from `defineTransitionEffect`.
+  for (const broken of [undefined, null, "burn", { ...effect }, { out: effect }, { out: effect, in: { ...other } }, { out: effect, in: other, extra: other }]) {
+    assert.throws(() => handoverTimings(broken, { duration: 100 }), /defineTransitionEffect/);
+  }
 });
 
 test("every built-in transition is a valid chain over its whole progress and starts from an identity", () => {

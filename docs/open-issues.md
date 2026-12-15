@@ -224,6 +224,23 @@ hotlist was not read for this change. What is left:
 - **The built-in shaders are proved on one GPU.** Identity at progress 0 and nothing at progress 1 are byte-exact on
   the tested machine; another driver's precision is not checked (VAL-005).
 
+`controller.effectHandover` (same day) is two such runs on one clock and adds no path either. It is covered by the
+handover tests of `tests/browser/effect-transitions.test.mjs`, headless and headful in Canary 161.0.8219.0 on
+Windows 11; the proposal SHA is the same and the hotlist was again not read. What is left:
+
+- **A handover's frame cost is CPU time on an emulated phone.** With the setup above (700x800 at DPR 2, CPU throttled
+  4x, headless, the machine at 40 to 55% total CPU) 120 frames of a handover between two 160x180 layers took 0.08 to
+  0.57 ms in the frame callback and 0.86 to 1.36 ms to submit the one draw, for each of the eight, against 0.10 to
+  0.68 ms and 0.90 to 1.36 ms for one layer in the same run: no measurable difference, 120 draws in 120 frames, no
+  capture or upload. Two full-screen layers running fragment shaders at once on a real phone GPU are not measured.
+  Closure: with the item above, frame times on a real phone for a handover between two full-screen layers.
+- **A layer mounted in the task that hands over to it is checked by one frame.** The test mounts the arriving layer and
+  calls `effectHandover` in the same task; a screenshot during the delay shows nothing of it, and it arrives and takes
+  a click. Every frame between the mount and the start of its run is not recorded. Closure: a frame-by-frame recording
+  of that start, with and without a custom effect that compiles first.
+- **Adapters have no component for a handover.** `Presence` runs one layer; a handover is called on the controller
+  (`useGPUHost()`), in React and Vue alike, and is tested through the React playground page only.
+
 ## Unsupported or untargeted scope
 
 | ID | Current boundary and impact | Concrete closure criterion |

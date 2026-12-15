@@ -18,8 +18,8 @@ import { validateCSSSource, type CSSAnimationSource } from "./css-animation.js";
 import { decorative, interactive, validateRipple, type Ripple } from "./ripple.js";
 import { reliefDegraded, type ReliefScene } from "./relief.js";
 import type { StageScene } from "./stage.js";
-import { effectNumber, isSceneMaterial, validateEffects, validateMaterial, withEmitters, type EffectDescriptor, type EffectHandle, type EffectResult, type MaterialDescriptor, type MaterialHandle } from "./effects.js";
-import { transitionChain, transitionPlaceholder, transitionTiming, type EffectTransitionOptions, type TransitionEffect } from "./effect-transition.js";
+import { effectNumber, isSceneMaterial, validateEffects, validateMaterial, withEmitters, type ApplicationEffect, type EffectDescriptor, type EffectHandle, type EffectResult, type MaterialDescriptor, type MaterialHandle } from "./effects.js";
+import { handoverTimings, transitionChain, transitionPlaceholder, transitionTiming, type EffectHandoverOptions, type EffectTransitionOptions, type HandoverEffect, type TransitionEffect, type TransitionTiming } from "./effect-transition.js";
 import { compileMotion, type CoordinatedMotion, type MotionDescriptor, type MotionHandle, type TransitionHandle, type TransitionResult } from "./motion.js";
 import { EnrollmentError, type EnrollmentOptions } from "./enrollment.js";
 import { nativeEditingControl, nativeScrollKind } from "./native.js";
@@ -155,7 +155,7 @@ export interface RuntimeOptions extends Omit<MountBoundaryOptions, "mount"> {
  * `@underglass/react`): enrollment, transforms, motion, effects and the `enable`/`disable`/`dispose`
  * lifecycle. See `docs/api.md`.
  */
-export type CanvasController = Pick<CanvasRuntime, "container" | "enroll" | "transition" | "transitionGroup" | "setTransform" | "setOrigin" | "animate" | "enable" | "disable" | "dispose" | "invalidate" | "settle" | "state" | "ownAnimation" | "ownCSSAnimation" | "ownCompiledAnimation" | "createMotion" | "advance" | "setRipple" | "setEffects" | "effectTransition" | "setMaterial">;
+export type CanvasController = Pick<CanvasRuntime, "container" | "enroll" | "transition" | "transitionGroup" | "setTransform" | "setOrigin" | "animate" | "enable" | "disable" | "dispose" | "invalidate" | "settle" | "state" | "ownAnimation" | "ownCSSAnimation" | "ownCompiledAnimation" | "createMotion" | "advance" | "setRipple" | "setEffects" | "effectTransition" | "effectHandover" | "setMaterial">;
 
 /** A running declarative transition as `stageTransition` builds it and `tickTransitions` steps it. */
 interface RunningTransition {
@@ -320,7 +320,7 @@ export class CanvasRuntime {
     /** Validates and writes one parameter set per operation, asking for no draw (the handle's `update` does that). */
     write(parameters: readonly Record<string, number>[]): void;
   }>();
-  /** Effect transitions (`effectTransition`), at most one per layer: running, or holding a layer that has gone. */
+  /** Runs of effect transitions (`effectTransition`, `effectHandover`), at most one per layer: running, or holding a layer that has gone. */
   private readonly effectTransitions = new Map<string, RunningEffectTransition>();
   /** The one RAF that steps every running effect transition (`requestEffectTransitionFrame`); 0 when none is pending. */
   private effectTransitionFrame = 0;
@@ -2290,13 +2290,11 @@ export class CanvasRuntime {
     }
   }
   /**
-   * Validates and installs an effect chain on a layer, replacing any previous one, and returns its handle. A
-   * `decorative` chain needs decorative enrollment; an `inert` one runs on any layer and holds its content inert
-   * meanwhile. Custom effects (a color function, a displacement) need WebGPU and may rebuild the layer's pass.
-   * Ordinary DOM keeps only the static original, so effects finish as `fallback` there.
+   * Validates an effect chain for a layer and returns what `setEffects` installs: the validated chain, whether it is
+   * a transition (`inert`) chain and whether the layer's pass must be rebuilt for it. Throws, changing nothing, for a
+   * chain the layer or the present state refuses.
    */
-  setEffects(id: string, descriptors: readonly EffectDescriptor[]): EffectHandle {
-    this.assertLive();
+  private admitEffects(id: string, descriptors: readonly EffectDescriptor[]) {
     const layer = this.registry.get(id);
     if (!layer) throw new Error(`Unknown Surface: ${id}`);
     const values = validateEffects(descriptors);
@@ -2316,6 +2314,17 @@ export class CanvasRuntime {
       if (!navigator.gpu) throw new Error("Application effect requires WebGPU; original DOM remains usable");
       if (state.mode === "gpu" && !this.renderer().acceptsCustom(id, value.definition)) rebuild = true;
     }
+    return { layer, values, transition, rebuild };
+  }
+  /**
+   * Validates and installs an effect chain on a layer, replacing any previous one, and returns its handle. A
+   * `decorative` chain needs decorative enrollment; an `inert` one runs on any layer and holds its content inert
+   * meanwhile. Custom effects (a color function, a displacement) need WebGPU and may rebuild the layer's pass.
+   * Ordinary DOM keeps only the static original, so effects finish as `fallback` there.
+   */
+  setEffects(id: string, descriptors: readonly EffectDescriptor[]): EffectHandle {
+    this.assertLive();
+    const { layer, values, transition, rebuild } = this.admitEffects(id, descriptors);
     if (this.reduced.matches) for (const value of values) value.time.playing = false;
     let active = true;
     let unlock: (() => void) | undefined;
@@ -2386,35 +2395,94 @@ export class CanvasRuntime {
   effectTransition(id: string, effect: TransitionEffect, options: EffectTransitionOptions): TransitionHandle {
     this.assertLive();
     const timing = transitionTiming(effect, options);
-    const prior = this.effectTransitions.get(id);
-    const from = prior?.effect === effect ? prior.progress() : 1 - timing.target;
-    // Without WebGPU a custom chain is refused and nothing would be drawn of it: a placeholder holds the content inert.
-    const drawn = !!navigator.gpu || effect.operations.every(operation => operation.kind !== "custom");
-    const chain = this.setEffects(id, drawn ? transitionChain(effect, from) : transitionPlaceholder());
-    const owner = this.effects.get(id);
-    prior?.finish("Replaced");
-    const definitions = drawn ? effect.operations.flatMap(operation => operation.kind === "custom" ? [operation.definition] : []) : [];
-    let progress = from, start = performance.now(), pausedAt: number | undefined;
-    // `moving`: the transition still steps; `ended`: its chain is gone or given up. Between the two an `out` holds.
-    let moving = true, ended = false, settled = false;
-    const compileDeadline = start + 2000;
     let resolve!: (result: TransitionResult) => void;
     const finished = new Promise<TransitionResult>(done => { resolve = done; });
-    const settle = (status: TransitionResult["status"], reason: string) => { if (!settled) { settled = true; resolve({ status, reason }); } };
+    const run = this.runEffectTransition(id, effect, timing, this.effectTransitionOrigin(id, effect, timing), effectTransitionClock(), resolve);
+    return { finished, cancel: () => run.finish("Cancelled") };
+  }
+  /**
+   * Hands over from one layer to another through a transition effect, as one call with one handle: layer `from` goes
+   * out while layer `to` comes in, as two runs of `effectTransition` on one clock. Both are stepped in the same frame
+   * and drawn by its one draw, and a pause (a hidden document) or a wait for a pass to compile holds both.
+   *
+   * - `effect` is one transition effect for both layers, or `{ out, in }` for each its own. Each layer takes
+   *   `duration`; `offset` starts the arriving layer that much after the leaving one (0, the default, moves both
+   *   together; `duration` brings it in when the other has gone; negative starts it first). It is not drawn before.
+   * - Each layer ends as its own run does: `from` stays gone, and its content inert, until the layer is removed,
+   *   another effect or effect transition takes it, or the handle is cancelled; `to` is as it is, interactive.
+   *   Remove `from`, or what is in it, when `finished` resolves.
+   * - `cancel` ends both runs and removes both chains: each layer shows as it is, interactive, and a `from` that was
+   *   held gone shows again. A run that ends by itself (its layer released, its chain replaced) leaves the other
+   *   running to its own end.
+   * - A handover that replaces a run of the same effect on a layer continues it from its progress, so the reverse
+   *   handover turns both layers round where they are.
+   *
+   * `finished` resolves once both runs have ended: `completed` when both completed, otherwise `cancelled` with the
+   * reason of the first that was. Throws, changing neither layer, for what `effectTransition` refuses on either,
+   * for the same layer twice and for invalid timing.
+   */
+  effectHandover(from: string, to: string, effect: HandoverEffect, options: EffectHandoverOptions): TransitionHandle {
+    this.assertLive();
+    const timings = handoverTimings(effect, options);
+    if (from === to) throw new Error("Effect handovers require two different layers");
+    // Where each run starts is read before either starts: a start ends the run it replaces.
+    const sides = [{ id: from, ...timings.out }, { id: to, ...timings.in }].map(side => ({ ...side, origin: this.effectTransitionOrigin(side.id, side.effect, side.timing) }));
+    // Both chains are admitted before either is installed: a refused handover changes neither layer.
+    for (const side of sides) this.admitEffects(side.id, transitionDescriptors(side.effect, side.origin));
+    const clock = effectTransitionClock();
+    const results: TransitionResult[] = [];
+    let resolve!: (result: TransitionResult) => void;
+    const finished = new Promise<TransitionResult>(done => { resolve = done; });
+    const settled = (result: TransitionResult) => {
+      results.push(result);
+      if (results.length === sides.length) resolve(results.find(entry => entry.status === "cancelled") ?? result);
+    };
+    const runs: RunningEffectTransition[] = [];
+    try { for (const side of sides) runs.push(this.runEffectTransition(side.id, side.effect, side.timing, side.origin, clock, settled)); }
+    catch (error) { for (const run of runs) run.finish(String(error)); throw error; }
+    return { finished, cancel: () => { for (const run of runs) run.finish("Cancelled"); } };
+  }
+  /** The progress a run of `effect` on a layer starts from: that of a run of the same effect it replaces, or the far end. */
+  private effectTransitionOrigin(id: string, effect: TransitionEffect, timing: TransitionTiming) {
+    const prior = this.effectTransitions.get(id);
+    return prior?.effect === effect ? prior.progress() : 1 - timing.target;
+  }
+  /**
+   * Starts one run of an effect transition on a layer, from progress `from` and on `clock` (its own, or the one the
+   * two runs of a handover share), and returns it. `settled` is called once, with how the run ended.
+   */
+  private runEffectTransition(id: string, effect: TransitionEffect, timing: TransitionTiming, from: number, clock: EffectTransitionClock, settled: (result: TransitionResult) => void): RunningEffectTransition {
+    const prior = this.effectTransitions.get(id);
+    const drawn = drawsTransition(effect);
+    const chain = this.setEffects(id, transitionDescriptors(effect, from));
+    const owner = this.effects.get(id);
+    prior?.finish("Replaced");
+    // The clock waits for a pass that has the chain's custom effects: until then the frame before is presented.
+    const wait = { id, definitions: drawn ? effect.operations.flatMap(operation => operation.kind === "custom" ? [operation.definition] : []) : [] };
+    if (wait.definitions.length) clock.waits.add(wait);
+    let progress = from;
+    // `moving`: the transition still steps; `ended`: its chain is gone or given up. Between the two an `out` holds.
+    let moving = true, ended = false, reported = false;
+    const settle = (status: TransitionResult["status"], reason: string) => { if (!reported) { reported = true; settled({ status, reason }); } };
     // Writes the parameters at a progress. The draw is the caller's: one for every transition stepped in a frame.
     const write = (value: number) => {
       progress = value;
       if (drawn) owner?.write(effect.parameters(value));
     };
-    const forget = () => {
-      ended = true; moving = false;
-      if (this.effectTransitions.get(id) === entry) this.effectTransitions.delete(id);
+    const rest = () => {
+      moving = false;
+      clock.waits.delete(wait);
       this.releaseEffectTransitionFrame();
+    };
+    const forget = () => {
+      ended = true;
+      if (this.effectTransitions.get(id) === entry) this.effectTransitions.delete(id);
+      rest();
     };
     const entry: RunningEffectTransition = {
       effect,
       progress: () => progress,
-      moving: () => moving && pausedAt === undefined,
+      moving: () => moving && clock.pausedAt === undefined,
       finish: reason => {
         if (ended) return;
         forget();
@@ -2428,21 +2496,20 @@ export class CanvasRuntime {
         catch (error) { entry.finish(String(error)); return; }
         // An arriving layer is itself again; a layer that has gone keeps its chain, and its content inert.
         if (timing.direction === "in") { forget(); chain.cancel(); }
-        else { moving = false; this.releaseEffectTransitionFrame(); }
+        else rest();
         settle("completed", reason);
       },
-      pause: () => { if (moving && pausedAt === undefined) pausedAt = performance.now(); },
+      pause: () => { if (moving && clock.pausedAt === undefined) clock.pausedAt = performance.now(); },
       resume: () => {
-        if (!moving || pausedAt === undefined) return;
-        start += performance.now() - pausedAt;
-        pausedAt = undefined;
+        if (!moving || clock.pausedAt === undefined) return;
+        clock.start += performance.now() - clock.pausedAt;
+        clock.pausedAt = undefined;
         this.requestEffectTransitionFrame();
       },
       step: now => {
-        if (!moving || pausedAt !== undefined) return;
-        // The clock waits for a pass that has the chain's custom effects: until then the frame before is presented.
-        if (now < compileDeadline && this.core?.phase() === "gpu" && definitions.some(definition => !this.renderer().acceptsCustom(id, definition))) { start = now; return; }
-        const elapsed = now - start;
+        if (!moving || clock.pausedAt !== undefined) return;
+        if (now < clock.deadline && this.effectTransitionWaits(clock)) { clock.start = now; return; }
+        const elapsed = now - clock.start;
         if (timing.ended(elapsed)) { entry.complete("Finished"); return; }
         try { write(timing.progress(from, elapsed)); }
         catch (error) { entry.finish(String(error)); }
@@ -2457,8 +2524,14 @@ export class CanvasRuntime {
     });
     if (this.reduced.matches) entry.complete("Reduced motion");
     else if (this.environment.visible) this.requestEffectTransitionFrame();
-    else pausedAt = start;
-    return { finished, cancel: () => entry.finish("Cancelled") };
+    else clock.pausedAt = clock.start;
+    return entry;
+  }
+  /** Whether a layer of a clock's runs is presented by a pass that does not have its run's custom effects yet. */
+  private effectTransitionWaits(clock: EffectTransitionClock) {
+    if (this.core?.phase() !== "gpu") return false;
+    for (const { id, definitions } of clock.waits) for (const definition of definitions) if (!this.renderer().acceptsCustom(id, definition)) return true;
+    return false;
   }
   /** Steps every moving effect transition to now. The parameters are written; the draw is the caller's. */
   private stepEffectTransitions() {
@@ -2646,7 +2719,33 @@ export class CanvasRuntime {
   }
 }
 
-/** One effect transition of the runtime (`effectTransition`), as the shared frame and the environment listeners drive it. */
+/**
+ * The clock of an effect transition's run, or the one the two runs of a handover share: when it started, since when
+ * it is paused, and the layers whose pass must have a run's custom effects before it moves (it restarts until they
+ * do, or until `deadline`).
+ */
+interface EffectTransitionClock {
+  start: number;
+  pausedAt: number | undefined;
+  readonly deadline: number;
+  readonly waits: Set<{ readonly id: string; readonly definitions: readonly ApplicationEffect[] }>;
+}
+function effectTransitionClock(): EffectTransitionClock {
+  const start = performance.now();
+  return { start, pausedAt: undefined, deadline: start + 2000, waits: new Set() };
+}
+/** Whether a transition effect's own chain can be installed: without WebGPU a custom chain is refused. */
+function drawsTransition(effect: TransitionEffect) {
+  return !!navigator.gpu || effect.operations.every(operation => operation.kind !== "custom");
+}
+/**
+ * The chain a run of `effect` installs at `progress`: its own, or, where nothing would be drawn of it, a placeholder
+ * that holds the content inert.
+ */
+function transitionDescriptors(effect: TransitionEffect, progress: number) {
+  return drawsTransition(effect) ? transitionChain(effect, progress) : transitionPlaceholder();
+}
+/** One run of an effect transition (`effectTransition`, `effectHandover`), as the shared frame and the environment listeners drive it. */
 interface RunningEffectTransition {
   readonly effect: TransitionEffect;
   /** The effect's progress now: 0 the layer as it is, 1 gone. */
