@@ -41,6 +41,31 @@ export async function startRecording(page, { width, height, dpr }) {
   };
 }
 
+/**
+ * Follows one layer through recorded frames: each frame is `rest` (the box `area`, in frame pixels, looks as in the
+ * first frame), `gone` (every sampled pixel of it is white, the page behind) or `effect` (anything else), and
+ * consecutive frames of a kind are one run `{ kind, count, start, end }` (times in ms from the first frame). An exit
+ * through an effect reads rest, effect, gone: a `rest` run after `gone` is a frame that showed the layer's old pixels
+ * again.
+ */
+export function layerRuns(frames, area) {
+  const sample = frame => {
+    const png = PNG.sync.read(Buffer.from(frame.data, "base64")), pixels = [];
+    for (let y = area.y; y < area.y + area.height; y += 2) for (let x = area.x; x < area.x + area.width; x += 2) pixels.push(pixelAt(png, x, y));
+    return pixels;
+  };
+  const first = sample(frames[0]), runs = [];
+  for (const frame of frames) {
+    const pixels = sample(frame);
+    const kind = pixels.every(c => c[0] >= 252 && c[1] >= 252 && c[2] >= 252) ? "gone"
+      : pixels.filter((c, index) => !near(c, first[index], 3)).length <= pixels.length * 0.005 ? "rest" : "effect";
+    const at = Math.round(frame.at - frames[0].at);
+    if (runs.at(-1)?.kind === kind) { runs.at(-1).count++; runs.at(-1).end = at; }
+    else runs.push({ kind, count: 1, start: at, end: at });
+  }
+  return runs;
+}
+
 const near = (a, b, tolerance) => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance && Math.abs(a[2] - b[2]) <= tolerance;
 const pixelAt = (png, x, y) => { const o = (y * png.width + x) * 4; return [png.data[o], png.data[o + 1], png.data[o + 2], png.data[o + 3]]; };
 

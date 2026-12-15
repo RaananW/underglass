@@ -25,6 +25,7 @@
 import { test, expect } from "./current-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
+import { startRecording, layerRuns } from "./frame-recorder.mjs";
 
 export const colors = {
   panel: [240, 30, 60, 255], side: [20, 200, 90, 255], extra: [38, 104, 215, 255],
@@ -416,6 +417,10 @@ const presenceCases = [{
   async run({ page, directory, name }) {
     expectColor(await caseColor(page, directory, `${name}-start`, "stage"), caseColors.stage, "before");
     await recordFrames(page);
+    // Every presented frame of the exit, as a screencast: the stage's box, inside its edges.
+    const corner = await viewport(page, caseLayers.stage);
+    const recording = await startRecording(page, { ...page.viewportSize(), dpr: 1 });
+    await page.waitForTimeout(150);
     await presence(page, "stage", "hide");
     await page.waitForTimeout(1000);
     // Mid-exit the card is still mounted, on the GPU through its effect chain, and its button takes no click.
@@ -432,8 +437,13 @@ const presenceCases = [{
     // The exit is over: the card is unmounted, nothing of it is on the canvas, and the layer holds no chain.
     await expect(page.locator("#stage-card")).toHaveCount(0);
     await settle(page);
-    expectColor(await caseColor(page, directory, `${name}-gone`, "stage"), caseColors.white, "the card is gone from the canvas");
     await expect.poll(async () => (await state(page)).runtimeResources.transitionEffects).toBe(0);
+    await page.waitForTimeout(300);
+    // The adapter removes the card in a commit after the exit: no frame shows the card again in between. (The
+    // recording ends before the next screenshot: taking one shifts the page for a frame of the screencast.)
+    const runs = layerRuns(await recording.stop(), { x: Math.round(corner.x) + 8, y: Math.round(corner.y) + 8, width: 144, height: 114 });
+    expect(runs.map(run => run.kind), `the stage's frames: ${JSON.stringify(runs)}`).toEqual(["rest", "effect", "gone"]);
+    expectColor(await caseColor(page, directory, `${name}-gone`, "stage"), caseColors.white, "the card is gone from the canvas");
     await presence(page, "stage", "show");
     await expect.poll(async () => (await cases(page)).completions.length, { timeout: 8000 }).toBe(2);
     expect((await cases(page)).completions).toEqual([
@@ -446,7 +456,7 @@ const presenceCases = [{
     // The new card's native button is where the canvas shows it.
     await clickCase(page, "stage", "stage 1");
     await panelResponds(page, directory, `${name}-panel`);
-    return { frames: await stayedOnGPU(page, "Presence through an effect") };
+    return { runs, frames: await stayedOnGPU(page, "Presence through an effect") };
   },
 }];
 

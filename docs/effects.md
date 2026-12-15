@@ -113,6 +113,13 @@ and its one draw shows both: a frame is drawn once.
   and asks for no more frames; the hold ends as any chain does (the handle's
   `cancel`, a successor, release of the layer, a return to ordinary DOM). `finished`
   has resolved `completed` by then and does not resolve again.
+- **Release of a held layer.** The texture of a layer that has gone still holds the
+  content it left with. `cancel` on it takes effect when its task ends: if the
+  layer's content has changed in that task (before or after the call) and is not
+  captured yet, the chain stays, drawing nothing, until the paint that uploads the
+  new content, and that paint draws without it. No frame shows the old content
+  again. With the content unchanged the chain is removed when the task ends. A
+  running transition is cancelled at once, as before.
 - **Cancellation.** `finished` resolves `cancelled` with the chain's own reason when
   the chain ends before the run does.
 - **Compilation.** A custom effect the layer's pass was not built with is compiled
@@ -259,7 +266,8 @@ the layer, inert content and hits on the layer's boundary).
 built-in transition, decoded pixels at progress 0 (identical to no effect), mid-run
 (the layer alone changes, in frames without captures or uploads) and progress 1
 (nothing drawn), then inert content and native hits during a run and a hold,
-continuation, refusals, reduced motion, a hidden document, ordinary DOM, and `Presence` in React; the
+continuation, refusals, reduced motion, a hidden document, ordinary DOM, every
+presented frame of an exit whose content is removed afterwards (a screencast), and `Presence` in React; the
 shared adapter contract runs `Presence` through an effect in React and Vue. For a
 handover it checks that both layers are written in the same frames, drawn once a frame
 without captures or uploads, that the layer that leaves ends blank and held and the

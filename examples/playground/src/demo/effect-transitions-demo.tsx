@@ -50,6 +50,7 @@ let handle: TransitionHandle | undefined;
 let controller!: CanvasController;
 let setStagePresent!: (value: boolean) => void;
 let setNextMounted!: (value: boolean) => void;
+let setCardEmpty!: (value: boolean) => void;
 
 function App() {
   const keep = useSurfaceRef<HTMLElement>({ id: "keep" });
@@ -61,8 +62,10 @@ function App() {
   const [nextClicks, setNextClicks] = useState(0);
   const [stagePresent, setPresent] = useState(true);
   const [nextMounted, setMounted] = useState(!params.has("late"));
+  const [cardEmpty, setEmpty] = useState(false);
   setStagePresent = setPresent;
   setNextMounted = setMounted;
+  setCardEmpty = setEmpty;
   return <>
     <section ref={keep} id="keep" className="keep-panel" style={{ background: warm ? "rgb(220,120,20)" : "rgb(30,100,220)" }}>
       <strong>Stays mounted</strong>
@@ -70,11 +73,11 @@ function App() {
       <output id="recoloured">{warm ? "warm" : "cool"}</output>
     </section>
     <section ref={card} id="card" className="transition-layer">
-      <div className="transition-card" id="card-face">
+      {!cardEmpty && <div className="transition-card" id="card-face">
         <strong>Card</strong>
         <div><button id="card-button" onClick={() => setClicks(value => value + 1)}>Count</button></div>
         <output id="card-clicks">{clicks}</output>
-      </div>
+      </div>}
     </section>
     <section ref={stage} id="stage" className="transition-layer">
       <Presence id="stage" present={stagePresent} enter={{ effect: stageEffect, duration: stageDuration }} exit={{ effect: stageEffect, duration: stageDuration }}
@@ -122,6 +125,16 @@ window.transitionProbe = {
     catch (error) { return String(error); }
   },
   cancel: () => handle?.cancel(),
+  /**
+   * Takes the card's content out of its layer, which stays, and cancels the handle of the last `run` in the same task:
+   * before the removal ("cancel-first") or after it. `fillCard` puts the content back.
+   */
+  emptyCard: order => {
+    if (order === "cancel-first") handle?.cancel();
+    flushSync(() => setCardEmpty(true));
+    if (order !== "cancel-first") handle?.cancel();
+  },
+  fillCard: () => flushSync(() => setCardEmpty(false)),
   /** What `effectTransition` throws for these arguments, or `undefined`. */
   refused: (id, effect, options) => {
     try { controller.effectTransition(id, effects[effect] ?? ({ name: effect } as TransitionEffect), options).cancel(); return undefined; }
@@ -142,6 +155,7 @@ declare global {
     state: typeof state; names: string[]; settle(): Promise<void>; dispose(): ReturnType<CanvasController["dispose"]>;
     enable(): ReturnType<CanvasController["enable"]>; disable(): ReturnType<CanvasController["disable"]>;
     run(effect: string, options: EffectTransitionOptions): void; cancel(): void;
+    emptyCard(order: "cancel-first" | "removal-first"): void; fillCard(): void;
     refused(id: string, effect: string, options: EffectTransitionOptions): string | undefined;
     handover(from: string, to: string, effect: HandoverNames, options: EffectHandoverOptions): void;
     refusedHandover(from: string, to: string, effect: HandoverNames, options: EffectHandoverOptions): string | undefined;

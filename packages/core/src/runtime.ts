@@ -319,7 +319,15 @@ export class CanvasRuntime {
     values: EffectDescriptor[]; transition: boolean; finish(result: EffectResult): void;
     /** Validates and writes one parameter set per operation, asking for no draw (the handle's `update` does that). */
     write(parameters: readonly Record<string, number>[]): void;
+    /** Set in the paint that uploaded the layer's changed content (`effectReleases`): the chain is drawn no more. */
+    released?: boolean;
   }>();
+  /**
+   * Chains of layers that have gone (a completed `out`) and whose handle was cancelled while the layer's content had
+   * changed but was not captured yet, per layer. The layer's texture still holds the content it left with, so the chain
+   * goes on hiding it until the paint that uploads the new content: that paint draws without the chain.
+   */
+  private readonly effectReleases = new Map<string, { owner: { released?: boolean }; cancel(): void }>();
   /** Runs of effect transitions (`effectTransition`, `effectHandover`), at most one per layer: running, or holding a layer that has gone. */
   private readonly effectTransitions = new Map<string, RunningEffectTransition>();
   /** The one RAF that steps every running effect transition (`requestEffectTransitionFrame`); 0 when none is pending. */
@@ -362,24 +370,7 @@ export class CanvasRuntime {
       || !Number.isInteger(budget.pixels) || budget.pixels < 1)) throw new Error(`Invalid layer/pixel budgets; layer limit is 1..${MAX_LAYERS}`);
     // Root mutations dirty the containing layers' captures and invalidate cached structural policy. The
     // observer is also pointed at external ancestors' style/class later (see `refreshViewportGeometry`).
-    this.mutation = new MutationObserver(records => {
-      if (this.stopped) return;
-      // A record that changed nothing (the same value written again) costs no capture, policy refresh or reconcile.
-      const changed: MutationRecord[] = [];
-      for (const record of records) {
-        if (isNoOpMutation(record)) this.core?.ignoreMutation(record.target);
-        else changed.push(record);
-      }
-      if (!changed.length) return;
-      this.markCanvases();
-      this.invalidatePolicy();
-      for (const record of changed) {
-        const target = record.target instanceof Element ? record.target : record.target.parentElement;
-        if (target && this.rootContainer?.contains(target)) this.core?.invalidate(target);
-      }
-      this.requestReconcile();
-      this.checkPolicy();
-    });
+    this.mutation = new MutationObserver(records => this.mutated(records));
     // Observes the frame, every layer, the layers' ancestors up to the root and the output canvas's ancestors.
     // Observes the output canvas's device-pixel content box too, in the same callback, so a resize reconciles once with it.
     this.resize = new ResizeObserver(entries => this.inRendering(() => {
@@ -410,7 +401,7 @@ export class CanvasRuntime {
           matrix: () => this.domMatrix(layer),
           clip: matrix => this.viewportClip(layer, matrix),
           opacity: () => layer.transform.opacity ?? 1,
-          effects: () => this.effects.get(layer.id)?.values ?? [],
+          effects: () => { const owner = this.effects.get(layer.id); return owner && !owner.released ? owner.values : []; },
           effectsEnabled: () => !this.reduced.matches,
           material: () => this.materials.get(layer.id)?.value,
           // Selects the build-generated program and its phase when a compiled CSS animation owns the layer.
@@ -448,6 +439,7 @@ export class CanvasRuntime {
           if (mode === "gpu") this.admittedSize = this.sizeSignature();
         },
         isPaused: () => !this.environment.visible,
+        captured: () => this.releaseCapturedEffects(),
         isMoving: () => this.moving,
         onInterrupt: () => this.cancelMotion(),
         onRecovery: reason => this.recovered(reason),
@@ -2232,6 +2224,25 @@ export class CanvasRuntime {
     this.requestDraw();
     this.startClock();
   }
+  /** The mutation observer's records: the layers they are in are captured anew and the structural policy is read again. */
+  private mutated(records: MutationRecord[]) {
+    if (this.stopped) return;
+    // A record that changed nothing (the same value written again) costs no capture, policy refresh or reconcile.
+    const changed: MutationRecord[] = [];
+    for (const record of records) {
+      if (isNoOpMutation(record)) this.core?.ignoreMutation(record.target);
+      else changed.push(record);
+    }
+    if (!changed.length) return;
+    this.markCanvases();
+    this.invalidatePolicy();
+    for (const record of changed) {
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      if (target && this.rootContainer?.contains(target)) this.core?.invalidate(target);
+    }
+    this.requestReconcile();
+    this.checkPolicy();
+  }
   /** Cancels the shared RAF clock and forgets its last timestamp, so the next tick starts with a zero delta. */
   private stopClock() {
     if (this.clockFrame) { cancelAnimationFrame(this.clockFrame); this.clockFrame = 0; this.resources.controllerFrames--; }
@@ -2382,6 +2393,9 @@ export class CanvasRuntime {
    *   layer is removed, another effect or effect transition takes the layer, or the handle is cancelled: remove the
    *   layer, or what is in it, when `finished` resolves. `in` runs from gone to the layer as it is and ends there,
    *   with the content interactive again.
+   * - Cancelling the handle of a layer that has gone takes effect when the task ends. If the layer's content changed in
+   *   that task (it was removed, say) the layer is released in the frame that first shows the new content, so no frame
+   *   shows again what it left with; with the content unchanged it shows again at once.
    * - A transition that replaces one of the same effect on the layer continues from its progress.
    * - In ordinary DOM, and with reduced motion, nothing is drawn of the effect and the layer shows as it is, but the
    *   inert content is the same; reduced motion completes at once. A hidden document pauses it.
@@ -2398,7 +2412,7 @@ export class CanvasRuntime {
     let resolve!: (result: TransitionResult) => void;
     const finished = new Promise<TransitionResult>(done => { resolve = done; });
     const run = this.runEffectTransition(id, effect, timing, this.effectTransitionOrigin(id, effect, timing), effectTransitionClock(), resolve);
-    return { finished, cancel: () => run.finish("Cancelled") };
+    return { finished, cancel: () => run.release("Cancelled") };
   }
   /**
    * Hands over from one layer to another through a transition effect, as one call with one handle: layer `from` goes
@@ -2440,7 +2454,7 @@ export class CanvasRuntime {
     const runs: RunningEffectTransition[] = [];
     try { for (const side of sides) runs.push(this.runEffectTransition(side.id, side.effect, side.timing, side.origin, clock, settled)); }
     catch (error) { for (const run of runs) run.finish(String(error)); throw error; }
-    return { finished, cancel: () => { for (const run of runs) run.finish("Cancelled"); } };
+    return { finished, cancel: () => { for (const run of runs) run.release("Cancelled"); } };
   }
   /** The progress a run of `effect` on a layer starts from: that of a run of the same effect it replaces, or the far end. */
   private effectTransitionOrigin(id: string, effect: TransitionEffect, timing: TransitionTiming) {
@@ -2462,7 +2476,7 @@ export class CanvasRuntime {
     if (wait.definitions.length) clock.waits.add(wait);
     let progress = from;
     // `moving`: the transition still steps; `ended`: its chain is gone or given up. Between the two an `out` holds.
-    let moving = true, ended = false, reported = false;
+    let moving = true, ended = false, reported = false, releasing = false;
     const settle = (status: TransitionResult["status"], reason: string) => { if (!reported) { reported = true; settled({ status, reason }); } };
     // Writes the parameters at a progress. The draw is the caller's: one for every transition stepped in a frame.
     const write = (value: number) => {
@@ -2488,6 +2502,23 @@ export class CanvasRuntime {
         forget();
         chain.cancel();
         settle("cancelled", reason);
+      },
+      release: reason => {
+        // A running transition ends at once. A layer that has gone ends when the task does, so that content removed or
+        // changed in the same task, before or after this call, is known by then.
+        if (ended || moving) { entry.finish(reason); return; }
+        if (releasing) return;
+        releasing = true;
+        queueMicrotask(() => {
+          if (ended) return;
+          forget();
+          // The layer's texture still holds what it left with. Where its content has changed since, the chain hides
+          // that until the new content is uploaded (`releaseCapturedEffects`): no frame shows the old content again.
+          this.mutated(this.mutation.takeRecords());
+          if (owner && this.effects.get(id) === owner && this.core?.awaitsCapture(id)) this.effectReleases.set(id, { owner, cancel: () => chain.cancel() });
+          else chain.cancel();
+          settle("cancelled", reason);
+        });
       },
       complete: reason => {
         if (ended || !moving) return;
@@ -2526,6 +2557,18 @@ export class CanvasRuntime {
     else if (this.environment.visible) this.requestEffectTransitionFrame();
     else clock.pausedAt = clock.start;
     return entry;
+  }
+  /**
+   * In a paint, after its uploads and before its draw: the chains waiting in `effectReleases` are drawn no more, from
+   * this paint's draw on, and are removed when the paint is over.
+   */
+  private releaseCapturedEffects() {
+    for (const [id, release] of this.effectReleases) {
+      this.effectReleases.delete(id);
+      if (this.effects.get(id) !== release.owner) continue;
+      release.owner.released = true;
+      queueMicrotask(release.cancel);
+    }
   }
   /** Whether a layer of a clock's runs is presented by a pass that does not have its run's custom effects yet. */
   private effectTransitionWaits(clock: EffectTransitionClock) {
@@ -2699,6 +2742,7 @@ export class CanvasRuntime {
     this.admissionIntent = "disabled";
     this.cancelTransitions("Disposed");
     for (const transition of [...this.effectTransitions.values()]) transition.finish("Disposed");
+    this.effectReleases.clear();
     this.cancelMotion();
     this.releaseStructure();
     this.disposalRequested = true;
@@ -2754,6 +2798,11 @@ interface RunningEffectTransition {
   moving(): boolean;
   /** Ends it and removes its chain: `cancelled` with `reason`, unless it had completed. */
   finish(reason: string): void;
+  /**
+   * The handle's `cancel`: `finish`, except for a layer that has gone, whose chain is removed with the capture of
+   * the content that changed in the same task, or when that task ends if none did.
+   */
+  release(reason: string): void;
   /** Jumps to the end state and completes with `reason`; nothing once it has completed or ended. */
   complete(reason: string): void;
   pause(): void;

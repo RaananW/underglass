@@ -29,6 +29,7 @@ import { developmentURL } from "../helpers/urls.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import { evidenceDirectory } from "../helpers/evidence.mjs";
+import { startRecording, layerRuns } from "../helpers/frame-recorder.mjs";
 
 const evidence = evidenceDirectory("effect-transitions");
 async function save(name, data) {
@@ -336,6 +337,90 @@ test("a Presence shown again mid-exit brings the same children back from where t
   expect(state.mode).toBe("gpu");
   expect(state.completions).toEqual([{ status: "completed", reason: "Finished" }]);
   expect(state.runtimeResources.transitionEffects).toBe(0);
+});
+
+/** Starts recording every presented frame; `runs(box)` stops it and returns the runs of the layer in frame box `box` (`layerRuns`), inside its edges. */
+async function record(page) {
+  const frame = await page.locator("#frame").boundingBox();
+  const recording = await startRecording(page, { ...page.viewportSize(), dpr: 1 });
+  return {
+    async runs([x, y, width, height]) {
+      return layerRuns(await recording.stop(), { x: Math.round(frame.x) + x + 8, y: Math.round(frame.y) + y + 8, width: width - 16, height: height - 16 });
+    },
+  };
+}
+const kinds = runs => runs.map(run => run.kind);
+
+// Every presented frame of an exit and an enter (a screencast, not samples). The children an exit effect took away
+// are removed by a later commit, and the layer's texture holds them until the browser has painted the layer without
+// them: no frame in between may show them again. The stage reads at rest, in the effect, gone, in the effect, at rest.
+for (const [mode, strict] of [["default", false], ["sync", false], ["default", true]]) {
+  test(`no frame shows a Presence's children again once its exit effect has taken them away mode=${mode} strict=${strict}`, async ({ page }) => {
+    const messages = watch(page);
+    await ready(page, { strict, query: "stage=burn&duration=500" });
+    const recording = await record(page);
+    await page.waitForTimeout(150);
+    await page.evaluate(mode => window.transitionProbe.showStage(false, mode), mode);
+    await page.waitForFunction(() => window.transitionProbe.state().completions.length === 1);
+    await expect(page.locator("#stage-card")).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await expect.poll(async () => (await probe(page)).runtimeResources.transitionEffects).toBe(0);
+    await page.evaluate(mode => window.transitionProbe.showStage(true, mode), mode);
+    await page.waitForFunction(() => window.transitionProbe.state().completions.length === 2);
+    await page.waitForTimeout(300);
+    const runs = await recording.runs(STAGE);
+    await save(`presence-frames-${mode}-${strict}`, { runs });
+    expect(kinds(runs), JSON.stringify(runs)).toEqual(["rest", "effect", "gone", "effect", "rest"]);
+    const state = await probe(page);
+    expect(state.mode, state.reason).toBe("gpu");
+    expect(messages).toEqual([]);
+  });
+}
+
+// The same in core, without an adapter: the content of a layer that has gone is removed and the handle cancelled in one
+// task, in either order. The layer stays, empty; no frame shows the content it left with. Content put back shows at once.
+for (const order of ["removal-first", "cancel-first"]) test(`a layer that has gone is released with the capture of content removed in the same task order=${order}`, async ({ page }) => {
+  const messages = watch(page);
+  await ready(page);
+  const recording = await record(page);
+  await page.waitForTimeout(150);
+  const count = await run(page, "dissolve", { duration: 500 });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  await page.waitForTimeout(150);
+  await page.evaluate(order => window.transitionProbe.emptyCard(order), order);
+  await expect(page.locator("#card-face")).toHaveCount(0);
+  await expect.poll(async () => (await probe(page)).runtimeResources.transitionEffects).toBe(0);
+  await page.waitForTimeout(300);
+  const runs = await recording.runs(CARD);
+  await save(`release-frames-${order}`, { runs });
+  expect(kinds(runs), JSON.stringify(runs)).toEqual(["rest", "effect", "gone"]);
+  expect(blank(region(await pixels(page, `release-empty-${order}`), CARD))).toBe(true);
+  // The layer is itself again: content put back is shown and takes a click.
+  await page.evaluate(() => window.transitionProbe.fillCard());
+  await page.locator("#card-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
+  expect(blank(region(await pixels(page, `release-filled-${order}`), CARD))).toBe(false);
+  const state = await probe(page);
+  expect(state.mode, state.reason).toBe("gpu");
+  expect(state.runtimeResources.controllerFrames).toBe(0);
+  expect(messages).toEqual([]);
+});
+
+// A layer that has gone and whose content did not change shows it again in the frame after the handle is cancelled.
+test("a layer that has gone and is cancelled with its content unchanged shows it again at once", async ({ page }) => {
+  await ready(page);
+  const recording = await record(page);
+  await page.waitForTimeout(150);
+  const count = await run(page, "dissolve", { duration: 500 });
+  expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished" });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.transitionProbe.cancel());
+  await expect.poll(async () => (await probe(page)).runtimeResources.transitionEffects).toBe(0);
+  await page.waitForTimeout(200);
+  const runs = await recording.runs(CARD);
+  expect(kinds(runs), JSON.stringify(runs)).toEqual(["rest", "effect", "gone", "rest"]);
+  await page.locator("#card-button").click();
+  await expect(page.locator("#card-clicks")).toHaveText("1");
 });
 
 test("reduced motion completes at once, draws nothing of the effect and keeps GPU", async ({ page }) => {
