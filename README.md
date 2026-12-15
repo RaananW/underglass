@@ -47,7 +47,7 @@ on an opt-in polyfill; in other browsers it runs as ordinary DOM with the same c
 
 ## Status
 
-The packages are 0.x, so the API may still change between minor versions; known limits and unperformed validation are in [open issues](docs/open-issues.md). The packages are on npm, released together
+The packages follow semantic versioning ([what that covers](docs/api.md#versioning-and-stability)); known limits and unperformed validation are in [open issues](docs/open-issues.md). The packages are on npm, released together
 under one version (see each package's `CHANGELOG.md` and [releasing](docs/releasing.md)):
 
 | Package | What it is |

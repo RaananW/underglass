@@ -3,6 +3,7 @@
  * with no GPU and no DOM: the scene format and its validation, and the reference shading of the Relief, Objects,
  * Scene and Instrument levels that core's materials are checked against. Tools and tests use it; an application
  * that only presents Strata components does not need it.
+ * Advanced: this entry may change in a minor release (`docs/api.md`, *Versioning and stability*).
  */
 export { sceneFaces, sceneObjects, bevelProfiles, isSceneObject, scenePrimitiveBudget, sceneSettings, validateScene } from "../tokens/scene.ts";
 export type { BevelProfile, SceneEntry, SceneFace, SceneIssue, SceneMaterial, SceneObject, SceneObjectKind, ScenePrimitive, SceneSettings, SceneState, StrataReliefScene, StrataScene } from "../tokens/scene.ts";

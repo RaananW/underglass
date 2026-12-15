@@ -2,6 +2,7 @@
  * React side of the worker compositor (`@underglass/react/worker`; see `docs/worker.md`):
  * `WorkerSurface` and the `mountWorkerCanvasApp` bootstrap. The controller they enroll with, `WorkerCanvasController`, is
  * core's (`@underglass/core/worker`), re-exported here.
+ * Advanced: this entry may change in a minor release (`docs/api.md`, *Versioning and stability*).
  */
 import { createContext, useContext, useLayoutEffect, useRef, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";

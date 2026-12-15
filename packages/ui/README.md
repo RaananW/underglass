@@ -1,6 +1,6 @@
 # Strata for Underglass
 
-`@underglass/ui` is **Strata**, the 3D design language and component library for Underglass. The package is 0.x, so the API may still change between minor versions; known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md). The design language is specified in
+`@underglass/ui` is **Strata**, the 3D design language and component library for Underglass. It follows semantic versioning ([what that covers](https://github.com/RaananW/underglass/blob/main/docs/api.md#versioning-and-stability)); known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md). The design language is specified in
 [docs/ui-library](https://github.com/RaananW/underglass/blob/main/docs/ui-library/design-language.md).
 
 Live examples: [underglass.dev](https://underglass.dev/examples/strata) (Strata) and
@@ -120,6 +120,7 @@ const colour = shadePoint(scene, () => [0.91, 0.92, 0.94, 1], 100, 60);    // sR
 
 - **`@underglass/ui/reference`:** the reference implementation: the scene format's validation and the shading of every
   level, as plain TypeScript with no GPU and no DOM. An application that only presents components does not need it.
+  Advanced, like the conformance generators: it may change in a minor release.
 - **`@underglass/ui/conformance`:** the generators of the suites below, with their cases and tolerances.
 - **`@underglass/ui/scene.schema.json`:** the scene format as a JSON Schema.
 - **`@underglass/ui/conformance/relief-1.json`:** scenes, sample points and expected colours. A renderer conforms
