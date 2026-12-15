@@ -11,15 +11,18 @@ import {
 } from "vue";
 import {
   CanvasRuntime, affine, pivot, compileStyle, type CanvasController, type RuntimeOptions, type Layout, type Appearance,
-  type Transform, type TransformOrigin, type EnrollmentOptions, type MotionDescriptor, type TransitionHandle, type TransitionResult,
+  type Transform, type TransformOrigin, type EnrollmentOptions, type MotionDescriptor, type EffectMotion, type TransitionHandle, type TransitionResult,
 } from "@underglass/core";
 
 // The same core runtime names and types as `@underglass/react` re-exports, minus `canvasHostsMarkup` (prerendering
 // is React-only); `tests/unit/adapter-exports.unit.test.mjs` holds the two lists to each other.
 export {
-  createCanvasHosts, EnrollmentError, mountApplicationModule, defineEffect,
+  createCanvasHosts, EnrollmentError, mountApplicationModule, defineEffect, defineTransitionEffect,
 } from "@underglass/core";
+// The built-in transition effects: each is a pure definition, so a bundler drops the ones an application does not import.
+export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition } from "@underglass/core";
 export type {
+  TransitionEffect, TransitionOperation, EffectTransitionOptions, EffectMotion,
   CanvasController, CanvasHosts, EnrollmentOptions, EnrollmentErrorCode, Transform, TransformOrigin, Affine, Point,
   Layout, Appearance, LocalApplicationModule, AdmissionPolicy, AdmissionReasonCode, EnableOptions, LayerDefinition, RuntimeOptions, CanvasStatus, CanvasState, CanvasAdmissionState, CanvasLayerState, CanvasDiagnostics, AnimationPlayback, ReleaseOptions, CSSAnimationSource,
   CompiledAnimation, CompiledProgramSet, Ripple, ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle,
@@ -255,7 +258,9 @@ export const NativeOverlay = defineComponent({
 /**
  * Mounts its content while `present`, and keeps it mounted until the exit transition on layer `id`
  * completes. `id` names an already-enrolled boundary that encloses `Presence` (for example a
- * `useSurfaceRef` element); `Presence` animates that boundary and does not enroll anything. Emits
+ * `useSurfaceRef` element); `Presence` animates that boundary and does not enroll anything. An enter or exit
+ * is a motion (`controller.transition`) or an effect transition (`controller.effectTransition`, with the
+ * content inert while it runs). Emits
  * `complete` with the result when an enter or exit ends, except for one superseded by a newer
  * transition or by unmount. Content that is present on first render does not enter-animate.
  */
@@ -266,17 +271,20 @@ export const Presence = defineComponent({
     id: { type: String, required: true },
     /** Whether the content should be mounted. Switching to false plays `exit` before unmounting. */
     present: { type: Boolean, required: true },
-    /** Motion played when `present` changes to true. */
-    enter: { type: Object as PropType<MotionDescriptor>, required: true },
-    /** Motion played when the content is removed; it unmounts once this finishes. */
-    exit: { type: Object as PropType<MotionDescriptor>, required: true },
+    /** Motion, or effect transition (`{ effect, duration }`), played when `present` changes to true. */
+    enter: { type: Object as PropType<MotionDescriptor | EffectMotion>, required: true },
+    /** Motion, or effect transition, played when the content is removed; it unmounts once this finishes. */
+    exit: { type: Object as PropType<MotionDescriptor | EffectMotion>, required: true },
   },
   emits: { complete: (result: TransitionResult) => !!result },
   setup(props, { slots, emit }) {
     const runtime = useRuntime();
     const retained = ref(props.present);
     let generation = 0;
-    let motion: TransitionHandle | undefined;
+    let motion: { handle: TransitionHandle; effect: boolean } | undefined;
+    // A completed exit effect: it holds the layer gone until the content is out of the DOM.
+    let held: TransitionHandle | undefined;
+    const release = () => { held?.cancel(); held = undefined; };
     watch(() => props.present, async present => {
       const version = ++generation;
       if (present && !retained.value) {
@@ -286,16 +294,28 @@ export const Presence = defineComponent({
         if (version !== generation) return;
       }
       if (!retained.value) return;
-      const handle = runtime.transition(props.id, present ? props.enter : props.exit);
-      motion = handle;
-      void handle.finished.then(result => {
+      const next = present ? props.enter : props.exit, effect = "effect" in next;
+      // A motion continues a motion and an effect an effect; one of the other kind is ended first, in the same frame.
+      if (motion && motion.effect !== effect) motion.handle.cancel();
+      release();
+      const handle = "effect" in next
+        ? runtime.effectTransition(props.id, next.effect, { duration: next.duration, delay: next.delay, easing: next.easing, direction: present ? "in" : "out" })
+        : runtime.transition(props.id, next);
+      motion = { handle, effect };
+      void handle.finished.then(async result => {
+        if (motion?.handle === handle) motion = undefined;
         // A newer transition or an unmount superseded this one; ignore its completion.
         if (version !== generation) return;
-        if (!present) retained.value = false;
+        if (!present) {
+          if (effect && result.status === "completed") held = handle;
+          retained.value = false;
+        }
         emit("complete", result);
+        // The content an exit effect took away is out of the DOM after this flush: the layer is itself again, empty.
+        if (held === handle) { await nextTick(); if (held === handle) release(); }
       });
     }, { flush: "post" });
-    onBeforeUnmount(() => { generation++; motion?.cancel(); });
+    onBeforeUnmount(() => { generation++; motion?.handle.cancel(); motion = undefined; release(); });
     return () => retained.value ? slots.default?.() : null;
   },
 });

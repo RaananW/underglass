@@ -204,6 +204,26 @@ coordinates; Chromium hotlist 6783002 not readable without sign-in. What is left
 - **Layers are unaffected but take one extra paint.** A layer's first texture is sized by the DPR too; a paint that
   finds the browser's image a pixel larger prepares a new one and draws on the next paint, as before this change.
 
+## Effect transitions (2026-12-15)
+
+`controller.effectTransition`, the eight built-in transitions and `Presence` with an effect are covered by
+`tests/browser/effect-transitions.test.mjs` and by the `presence-effect` case of the adapter contract (React, React
+StrictMode, Vue, Vue development): headless, and the first of the two also headful, in Canary 161.0.8218.0 on
+Windows 11. They add no capture, geometry or admission path: a run is a `setEffects` chain whose parameters are
+written once a frame. Upstream: WICG proposal `dc97a5982adc7df0e09ac96323198abc21d485f0` (2026-12-04); the Chromium
+hotlist was not read for this change. What is left:
+
+- **Frame cost is measured as CPU time only.** On an emulated phone (700x800 at DPR 2, CPU throttled 4x, headless) a
+  frame of a running transition on a 160x180 layer took 0.04 to 0.4 ms in the runtime's frame callback and 0.3 to
+  1.0 ms to submit its one draw, with no capture or upload, for each of the eight. The time a phone's GPU takes for
+  their fragment shaders (noise in `burn` and `dissolve`, two operations in `iris`, `scan` and `mosaic`, three in
+  `water`) is not measured, and neither is a layer the size of a screen. Closure: frame times on a real phone, per
+  transition, on a full-screen layer.
+- **A hidden tab is a synthetic one.** The pause is tested with a `document.hidden` getter and its event, not with
+  real background throttling (VAL-004).
+- **The built-in shaders are proved on one GPU.** Identity at progress 0 and nothing at progress 1 are byte-exact on
+  the tested machine; another driver's precision is not checked (VAL-005).
+
 ## Unsupported or untargeted scope
 
 | ID | Current boundary and impact | Concrete closure criterion |

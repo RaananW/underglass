@@ -165,11 +165,97 @@ A part that could leave its control's box at any point of its travel is drawn fl
 instead, and `state().materials` says which and by how much
 ([API](../api.md#the-instrument-material)).
 
-## Transition effects on interactive layers
+## Effect transitions
 
-A layer with real controls can carry an effect **while it is in a transition**:
-dissolving away when it is removed, materialising when it appears, or a shockwave when
-it lands. Declare `interaction: "inert"` instead of `"decorative"`:
+A layer with real controls can leave or arrive **through an effect**: it burns away
+when it is removed, or opens like an iris when it appears. `effectTransition` runs a
+transition effect on a layer over time:
+
+```tsx
+import { burnTransition, irisTransition } from "@underglass/react";
+
+const gpu = useGPUHost();
+await gpu.effectTransition("card-7", burnTransition, { duration: 600, easing: "ease-in" }).finished;
+removeCard(7); // the card is gone from the screen: now take it out of the app
+
+gpu.effectTransition("card-8", irisTransition, { duration: 500, direction: "in" });
+```
+
+- `direction: "out"` (the default) takes the layer away. Afterwards it **stays gone**,
+  with its content inert, until you remove the layer or what is in it, start another
+  transition on it, or call `handle.cancel()`. So remove it when `finished` resolves,
+  and nothing flashes back in between.
+- `direction: "in"` brings the layer in and ends with the layer as it is, interactive.
+- While it runs, the layer's content is inert, as for every effect on an interactive
+  layer (below). The frames are GPU-only work: no capture, no upload, no recompile.
+- `duration` and `delay` are milliseconds (at most 60000 together). `easing` is
+  `linear`, a named CSS easing or `cubic-bezier(...)`.
+- Starting a transition with the same effect on a layer that is mid-transition
+  continues from where it is, so a card that is leaving can turn round.
+- `finished` resolves with `{ status: "completed" | "cancelled", reason }`. It is
+  cancelled when you cancel it, when another effect takes the layer, when the layer
+  is released, and when the page returns to ordinary DOM.
+- In ordinary DOM, and with reduced motion, nothing of the effect is drawn and the
+  layer shows as it is; the content is inert just the same. Reduced motion completes
+  at once. A hidden tab pauses the transition.
+
+| Transition | What it does |
+| --- | --- |
+| `dissolveTransition` | A noise mask eats the layer (the built-in `dissolve`; needs no custom shader) |
+| `burnTransition` | Burns away along a noise front, with a glowing rim and charring ahead of it |
+| `irisTransition` | An aperture opens from the centre, behind a shock wave that bends the layer round its rim |
+| `scanTransition` | A bar of light crosses from the top; the bar is a glass rod that magnifies what it crosses |
+| `mosaicTransition` | Tiles turn edge on, one after the other along a diagonal, and are gone |
+| `exposureTransition` | Overexposed until nothing is left: the type burns out first |
+| `blindsTransition` | Venetian blinds: slats slide out one after the other |
+| `waterTransition` | Goes under water: it ripples and its colours part as it fades |
+
+Each one sizes itself from the layer, so the same transition serves a toast and a
+whole page. They are separate exports, and a bundler drops the ones you do not import.
+All but `dissolveTransition` are custom effects and need WebGPU.
+
+`Presence` takes one as its `enter` or `exit` ([motion](motion.md#enter-and-exit-with-presence)):
+
+```tsx
+<Presence id="toast" present={open} enter={slideIn} exit={{ effect: burnTransition, duration: 600 }}>
+  <Toast />
+</Presence>
+```
+
+### Your own transition
+
+A transition effect is a chain of 1–3 operations and a function that gives their
+parameters for a progress from 0 (the layer exactly as it is) to 1 (nothing left of
+it):
+
+```ts
+import { defineEffect, defineTransitionEffect } from "@underglass/react";
+
+const slideAway = defineTransitionEffect({
+  name: "slide-away",
+  operations: [{ kind: "custom", definition: defineEffect({
+    name: "slide-away", parameters: { amount: { min: 0, max: 1 } },
+    geometry: "displacement", bounds: "layer", capabilities: ["webgpu"],
+    wgsl: "return local + vec2f(parameters.x * extent.x, 0.0);",
+  }) }],
+  parameters: progress => [{ amount: progress }],
+});
+```
+
+- An operation is a built-in (`{ kind: "ripple" }`, `"chromatic"`, `"dissolve"`) or a
+  custom effect, in the order of every chain: sampling effects before colour effects.
+  `playing: true` runs the operation's own clock during the transition (a ripple that
+  keeps moving).
+- `parameters(progress)` returns one parameter set per operation and is called every
+  frame. The definition is checked at progress 0, 0.5 and 1 when you define it.
+- Make the chain an exact identity at 0 and draw nothing at 1: the layer must not
+  jump when the transition starts, and must be gone when it ends.
+
+### By hand
+
+`effectTransition` is built on `setEffects`. Use that directly when the effect is not
+a function of time, such as a shockwave you drive from a drag or from scrolling.
+Declare `interaction: "inert"` instead of `"decorative"`:
 
 ```tsx
 const inert = { bounds: "layer", interaction: "inert", media: "identity", fallback: "static" } as const;

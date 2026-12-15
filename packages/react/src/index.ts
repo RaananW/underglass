@@ -10,8 +10,11 @@ export { GPUHost, Surface, Box, NativeScroll, NativeOverlay, Presence, useSurfac
 export type { SurfaceProps, BoxProps, PresenceProps, MountCanvasOptions } from "./react.js";
 // Named re-exports of core, the same as `@underglass/vue`'s plus `canvasHostsMarkup` (prerendering);
 // `tests/unit/adapter-exports.unit.test.mjs` holds the two lists to each other.
-export { createCanvasHosts, canvasHostsMarkup, EnrollmentError, mountApplicationModule, defineEffect } from "@underglass/core";
+export { createCanvasHosts, canvasHostsMarkup, EnrollmentError, mountApplicationModule, defineEffect, defineTransitionEffect } from "@underglass/core";
+// The built-in transition effects: each is a pure definition, so a bundler drops the ones an application does not import.
+export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition } from "@underglass/core";
 export type {
+  TransitionEffect, TransitionOperation, EffectTransitionOptions, EffectMotion,
   CanvasController, CanvasHosts, EnrollmentOptions, EnrollmentErrorCode, Transform, TransformOrigin, Affine, Point,
   Layout, Appearance, LocalApplicationModule, AdmissionPolicy, AdmissionReasonCode, EnableOptions, LayerDefinition, RuntimeOptions, CanvasStatus, CanvasState, CanvasAdmissionState, CanvasLayerState, CanvasDiagnostics,
   AnimationPlayback, ReleaseOptions, CSSAnimationSource, CompiledAnimation, CompiledProgramSet, Ripple,

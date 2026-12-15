@@ -17,5 +17,5 @@ for (const dpr of [1, 2]) test(`plain DOM on the core runtime keeps GPU presenta
 // Plain DOM has no `Presence`: core offers `controller.transition`, and when content leaves is the application's own code.
 const noPresence = "Plain DOM has no Presence component; an application sequences controller.transition and its own DOM removal itself";
 frameworkCases({ path: "/vanilla.html", framework: "vanilla", directory, inapplicable: {
-  "presence-unmount": noPresence, "presence-unmount-layer": noPresence, "presence-flip": noPresence,
+  "presence-unmount": noPresence, "presence-unmount-layer": noPresence, "presence-flip": noPresence, "presence-effect": noPresence,
 } });

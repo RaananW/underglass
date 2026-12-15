@@ -12,7 +12,7 @@
  * in an odd generation, amber (rgb(250,170,20)) once renamed and grey (rgb(90,90,90)) while decorative, when the button
  * is replaced by a plain label.
  */
-import type { CanvasController, MotionDescriptor } from "@underglass/core";
+import { burnTransition, type CanvasController, type EffectMotion, type MotionDescriptor } from "@underglass/core";
 
 /** The app state each page reports next to the runtime state. */
 export interface FrameworkState {
@@ -111,9 +111,14 @@ export function changed(state: CaseLayerState, change: LayerChange): CaseLayerSt
 }
 /** Whether the page was opened with `?cases`. */
 export const withCases = new URLSearchParams(location.search).has("cases");
-/** Long motions, so a transition is still running whenever a case interrupts it. */
-export const presenceMotion: { enter: MotionDescriptor; exit: MotionDescriptor } = {
-  enter: { keyframes: [{ offset: 0, x: 40, opacity: 0 }, { offset: 1 }], timing: { duration: 3000 } },
-  exit: { keyframes: [{ offset: 0 }, { offset: 1, x: 40, opacity: 0 }], timing: { duration: 3000 } },
-};
+/**
+ * Long motions, so a transition is still running whenever a case interrupts it. With `?effects` in the URL the
+ * `Presence` layers enter and exit through an effect transition instead.
+ */
+export const presenceMotion: { enter: MotionDescriptor | EffectMotion; exit: MotionDescriptor | EffectMotion } = new URLSearchParams(location.search).has("effects")
+  ? { enter: { effect: burnTransition, duration: 3000 }, exit: { effect: burnTransition, duration: 3000 } }
+  : {
+    enter: { keyframes: [{ offset: 0, x: 40, opacity: 0 }, { offset: 1 }], timing: { duration: 3000 } },
+    exit: { keyframes: [{ offset: 0 }, { offset: 1, x: 40, opacity: 0 }], timing: { duration: 3000 } },
+  };
 declare global { interface Window { frameworkProbe: FrameworkProbe } }

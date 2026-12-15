@@ -18,8 +18,9 @@
  * structural changes a framework makes to a layer's identity: an element enrolled by ref (`useSurfaceRef`,
  * `controller.enroll`) or registered by the layer component (`Surface`, the module's `enroll`) unmounted and
  * remounted, replaced in one update by a new element with the same id (a `key` swap), renamed and made decorative;
- * a `Presence` unmounted mid-exit and flipped back mid-exit; and a second mount whose first render throws. The case
- * layers are described in `examples/playground/src/demo/framework-probe.ts`.
+ * a `Presence` unmounted mid-exit and flipped back mid-exit, and one that exits and enters through an effect
+ * transition (its page also takes `?effects`); and a second mount whose first render throws. The case layers are
+ * described in `examples/playground/src/demo/framework-probe.ts`.
  */
 import { test, expect } from "./current-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -409,6 +410,44 @@ const presenceCases = [{
     await panelResponds(page, directory, `${name}-panel`);
     return { exiting, entering, frames: await stayedOnGPU(page, "present flipped back") };
   },
+}, {
+  id: "presence-effect", presence: true, query: "effects",
+  title: "a Presence that exits and enters through an effect keeps its content inert meanwhile, shows nothing once it has gone and has its hits back",
+  async run({ page, directory, name }) {
+    expectColor(await caseColor(page, directory, `${name}-start`, "stage"), caseColors.stage, "before");
+    await recordFrames(page);
+    await presence(page, "stage", "hide");
+    await page.waitForTimeout(1000);
+    // Mid-exit the card is still mounted, on the GPU through its effect chain, and its button takes no click.
+    const exiting = await state(page);
+    expect(exiting.mode, exiting.reason).toBe("gpu");
+    expect(exiting.runtimeResources.transitionEffects).toBe(1);
+    expect(exiting.runtimeResources.declarativeMotions).toBe(0);
+    await expect(page.locator("#stage-card")).toHaveCount(1);
+    const point = await viewport(page, { x: caseLayers.stage.x + 20, y: caseLayers.stage.y + 18 });
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, point), "the hit under the inert button is the layer's boundary").toBe("stage");
+    await page.mouse.click(point.x, point.y);
+    await expect(page.locator("#stage-button")).toHaveText("stage 0");
+    await expect.poll(async () => (await cases(page)).completions.length, { timeout: 8000 }).toBe(1);
+    // The exit is over: the card is unmounted, nothing of it is on the canvas, and the layer holds no chain.
+    await expect(page.locator("#stage-card")).toHaveCount(0);
+    await settle(page);
+    expectColor(await caseColor(page, directory, `${name}-gone`, "stage"), caseColors.white, "the card is gone from the canvas");
+    await expect.poll(async () => (await state(page)).runtimeResources.transitionEffects).toBe(0);
+    await presence(page, "stage", "show");
+    await expect.poll(async () => (await cases(page)).completions.length, { timeout: 8000 }).toBe(2);
+    expect((await cases(page)).completions).toEqual([
+      { status: "completed", reason: "Finished", presence: "stage" }, { status: "completed", reason: "Finished", presence: "stage" }]);
+    await settle(page);
+    const after = await state(page);
+    expect(after.mode, after.reason).toBe("gpu");
+    expect(after.runtimeResources.transitionEffects).toBe(0);
+    expectColor(await caseColor(page, directory, `${name}-rest`, "stage"), caseColors.stage, "the new card at rest");
+    // The new card's native button is where the canvas shows it.
+    await clickCase(page, "stage", "stage 1");
+    await panelResponds(page, directory, `${name}-panel`);
+    return { frames: await stayedOnGPU(page, "Presence through an effect") };
+  },
 }];
 
 const firstRenderCase = {
@@ -467,7 +506,7 @@ export function frameworkCases({ path, framework, label = framework, directory, 
       page.on("console", message => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
       const report = { framework, label, case: entry.id };
       try {
-        await page.goto(`${path}${path.includes("?") ? "&" : "?"}cases`);
+        await page.goto(`${path}${path.includes("?") ? "&" : "?"}cases${entry.query ? `&${entry.query}` : ""}`);
         await page.waitForFunction(() => window.frameworkProbe);
         expect((await state(page)).framework).toBe(framework);
         if (entry.presence) expect(await page.evaluate(() => typeof window.frameworkProbe.presence), "the page has Presence").toBe("function");

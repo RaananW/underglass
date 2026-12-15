@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,"><title>Underglass effect transitions</title>
+</head>
+<body>
+  <h1>Effect transitions</h1>
+  <p>Three enrolled layers: a control panel that stays, a card that <code>effectTransition</code> takes away and brings
+    back, and a stage whose <code>Presence</code> enters and exits through an effect.</p>
+  <div id="frame"><canvas id="capture" hidden></canvas><canvas id="output" hidden></canvas><div id="ordinary"></div><div id="overlay"></div></div>
+  <pre id="status" role="status"></pre>
+  <script type="module" src="/src/demo/effect-transitions-demo.tsx"></script>
+</body>
+</html>
