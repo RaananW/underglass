@@ -10,7 +10,7 @@ import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import {
   CanvasRuntime, affine, pivot, compileStyle, canvasHostsMarkup, type CanvasController, type RuntimeOptions, type Transform, type TransformOrigin,
-  type Layout, type Appearance, type EnrollmentOptions, type MotionDescriptor, type TransitionResult,
+  type Layout, type Appearance, type EnrollmentOptions, type MotionDescriptor, type EffectMotion, type TransitionHandle, type TransitionResult,
 } from "@underglass/core";
 import { mountRoot } from "./first-render.js";
 
@@ -87,18 +87,27 @@ export interface PresenceProps {
   id: string;
   /** Whether the children should be mounted. Switching to false plays `exit` before unmounting. */
   present: boolean;
-  /** Motion played when `present` changes to true. Content that is present on first render does not enter-animate. */
-  enter: MotionDescriptor;
-  /** Motion played when the children are removed; they unmount once it finishes. */
-  exit: MotionDescriptor;
+  /**
+   * Motion, or effect transition (`{ effect, duration }`), played when `present` changes to true. Content that is
+   * present on first render does not enter-animate.
+   */
+  enter: MotionDescriptor | EffectMotion;
+  /** Motion, or effect transition, played when the children are removed; they unmount once it finishes. */
+  exit: MotionDescriptor | EffectMotion;
   children: ReactNode;
   /** Called with the result when an enter or exit ends; not called for a transition superseded by a newer one or by unmount. */
   onComplete?: (result: TransitionResult) => void;
 }
+const isEffectMotion = (motion: MotionDescriptor | EffectMotion): motion is EffectMotion => "effect" in motion;
+/** A motion by value, so an inline object is the same motion each render; an effect by its name and timing, not its shaders. */
+const motionKey = (motion: MotionDescriptor | EffectMotion) => isEffectMotion(motion)
+  ? `effect:${motion.effect.name}:${motion.duration}:${motion.delay ?? 0}:${motion.easing ?? ""}` : JSON.stringify(motion);
 /**
  * Mounts its children while `present`, and keeps them mounted until the exit transition on layer
  * `id` completes. `id` names an already-enrolled boundary that encloses `Presence` (for example a
- * `useSurfaceRef` element); `Presence` animates that boundary and does not enroll anything.
+ * `useSurfaceRef` element); `Presence` animates that boundary and does not enroll anything. An enter or exit is a
+ * motion (`controller.transition`) or an effect transition (`controller.effectTransition`, with the children inert
+ * while it runs).
  */
 export function Presence({ id, present, enter, exit, children, onComplete }: PresenceProps) {
   const runtime = useRuntime();
@@ -106,15 +115,19 @@ export function Presence({ id, present, enter, exit, children, onComplete }: Pre
   const previous = useRef(present);
   const pending = useRef(false);
   const generation = useRef(0);
-  const motion = useRef<ReturnType<CanvasRuntime["transition"]> | undefined>(undefined);
+  const motion = useRef<{ handle: TransitionHandle; effect: boolean } | undefined>(undefined);
+  // A completed exit effect: it holds the layer gone until the commit that removes the children.
+  const held = useRef<TransitionHandle | undefined>(undefined);
   // The handler of the last commit, never of a render React discarded; a transition's completion is a later
   // microtask, so a layout effect has always run by then.
   const completion = useRef(onComplete);
   useLayoutEffect(() => { completion.current = onComplete; });
   // The descriptors are compared by value so an inline object does not restart the effect each render.
-  const enterKey = JSON.stringify(enter), exitKey = JSON.stringify(exit);
+  const enterKey = motionKey(enter), exitKey = motionKey(exit);
   // Layout effect: the enter sample is applied before the newly retained children first paint.
   useLayoutEffect(() => {
+    // The children an exit effect took away are out of the DOM in this commit: the layer is itself again, empty.
+    if (!retained && held.current) { held.current.cancel(); held.current = undefined; }
     if (previous.current !== present) pending.current = true;
     if (!pending.current) return;
     previous.current = present;
@@ -122,13 +135,23 @@ export function Presence({ id, present, enter, exit, children, onComplete }: Pre
     pending.current = false;
     if (!retained) return;
     const version = ++generation.current;
-    const handle = runtime.transition(id, present ? enter : exit);
-    motion.current = handle;
+    const next = present ? enter : exit, effect = isEffectMotion(next);
+    // A motion continues a motion and an effect an effect; one of the other kind is ended first, in the same frame.
+    if (motion.current && motion.current.effect !== effect) motion.current.handle.cancel();
+    held.current?.cancel();
+    held.current = undefined;
+    const handle = isEffectMotion(next)
+      ? runtime.effectTransition(id, next.effect, { duration: next.duration, delay: next.delay, easing: next.easing, direction: present ? "in" : "out" })
+      : runtime.transition(id, next);
+    motion.current = { handle, effect };
     void handle.finished.then(result => {
-      if (motion.current === handle) motion.current = undefined;
+      if (motion.current?.handle === handle) motion.current = undefined;
       // A newer transition or an unmount superseded this one; ignore its completion.
       if (version !== generation.current) return;
-      if (!present) setRetained(false);
+      if (!present) {
+        if (effect && result.status === "completed") held.current = handle;
+        setRetained(false);
+      }
       completion.current?.(result);
     });
   }, [runtime, id, present, retained, enterKey, exitKey]);
@@ -141,7 +164,9 @@ export function Presence({ id, present, enter, exit, children, onComplete }: Pre
     generation.current++;
     const running = motion.current;
     motion.current = undefined;
-    if (running) { pending.current = true; running.cancel(); }
+    if (running) { pending.current = true; running.handle.cancel(); }
+    held.current?.cancel();
+    held.current = undefined;
   }, []);
   return retained ? <>{children}</> : null;
 }

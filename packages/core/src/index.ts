@@ -29,6 +29,9 @@ export type { CompiledAnimation, CompiledProgramSet, ShaderProgram, ShaderBindin
 export type { Ripple } from "./ripple.js";
 export { defineEffect } from "./effects.js";
 export type { ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult, MaterialDescriptor, MaterialHandle, CustomMaterial, ReliefMaterial, ObjectsMaterial, StageMaterial, InstrumentMaterial } from "./effects.js";
+export { defineTransitionEffect } from "./effect-transition.js";
+export type { TransitionEffect, TransitionOperation, EffectTransitionOptions, EffectMotion } from "./effect-transition.js";
+export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition } from "./transitions-pack.js";
 export type { InstrumentScene, InstrumentObject, InstrumentPart, InstrumentProfile, InstrumentPose, InstrumentRecipe, InstrumentEmitter, InstrumentCaster, InstrumentMeshProfile, InstrumentMeshSource } from "./instrument-scene.js";
 export type { ReliefScene, ReliefPrimitive, ReliefObject, ReliefMaterial as ReliefSceneMaterial } from "./relief.js";
 export type { SceneEmitter, ProtectedRects } from "./emitters.js";

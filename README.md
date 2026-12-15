@@ -220,6 +220,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for focused tests and browser setup.
 | `/integration.html` | Authored CSS, original-element refs, Radix Dialog, motion/presence |
 | `/integration.html?auto` or `/runtime.html?auto` | Compatibility option specimen; initial enable is explicit, normal updates reconcile without readmission |
 | `/effects.html` | Inert ripple/chromatic/dissolve/trusted color effects in one shared pass |
+| `/effect-transitions.html` | Effect transitions: every built-in transition on a card with a native button, and a `Presence` that enters and exits through one (`?stage=<name>`) |
 | `/probe.html`, `/recovery.html`, `/surface.html` | Historical feasibility and recovery specimens |
 
 ## What is supported, and what is not

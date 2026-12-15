@@ -56,7 +56,7 @@ export function parseTransform(value: string): Transform {
  * curve's `min`/`max` output (overshoot), found from the interior extrema of the y curve, so callers
  * can bound interpolated values. `at` extrapolates linearly outside 0..1 along the end tangents.
  */
-function easing(value: string) {
+export function easing(value: string) {
   const named: Record<string, string> = { ease: "cubic-bezier(0.25,0.1,0.25,1)", "ease-in": "cubic-bezier(0.42,0,1,1)",
     "ease-out": "cubic-bezier(0,0,0.58,1)", "ease-in-out": "cubic-bezier(0.42,0,0.58,1)" };
   if (value === "linear") return { at: (t: number) => t, min: 0, max: 1 };

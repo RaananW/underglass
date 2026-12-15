@@ -94,6 +94,41 @@ decoration and resolve active handles as `fallback`. Static fallback is not
 claimed to reproduce a shader with CSS. Unmount disposes enrollment handles.
 Normal native content invalidation stays enabled.
 
+## Effect transitions
+
+`effectTransition(id, effect, options)` runs a `defineTransitionEffect` definition on a
+layer over time. It adds no path of its own to the renderer: it installs the effect's
+chain with `setEffects` (`interaction: "inert"`, so everything above holds) and writes
+the chain's parameters once a frame, from one frame callback shared by every running
+transition, which asks for one draw of them all. While the shared clock runs (an
+operation with `playing`, an owned animation), its tick steps the transitions instead
+and its one draw shows both: a frame is drawn once.
+
+- **Progress.** 0 is the layer as it is, 1 nothing of it. `out` runs to 1, `in` to 0,
+  by `duration`, `delay` and `easing` (at most 60000 ms in all; the eased progress is
+  kept within 0..1). A run that replaces one of the same effect on the layer starts
+  from that run's progress; any other starts from the far end.
+- **The end.** `in` cancels its chain: the content is interactive again. `out` keeps
+  its chain at progress 1, with the content inert and the operations' clocks paused,
+  and asks for no more frames; the hold ends as any chain does (the handle's
+  `cancel`, a successor, release of the layer, a return to ordinary DOM). `finished`
+  has resolved `completed` by then and does not resolve again.
+- **Cancellation.** `finished` resolves `cancelled` with the chain's own reason when
+  the chain ends before the run does.
+- **Compilation.** A custom effect the layer's pass was not built with is compiled
+  as a successor while the frame before stays presented. The run's clock starts when
+  the pass has it, or after 2 s.
+- **Environment.** Reduced motion completes the run at once (the renderer draws no
+  effects then, so the layer shows as it is, inert after an `out`). A hidden
+  document pauses the run and resumes it with the same progress. In ordinary DOM
+  nothing is drawn of the chain. Without WebGPU a chain with a custom effect is not
+  installed; an identity chain holds the content inert for the same time.
+- **Definitions.** `defineTransitionEffect` validates the name, the operations and the
+  chains at progress 0, 0.5 and 1, and freezes the result; `effectTransition` takes
+  only such a definition. It cannot check the shaders: a chain must be an exact
+  identity at 0 and draw nothing at 1. The built-in definitions are proved to be so,
+  byte for byte, on the installed GPU (`tests/browser/effect-transitions.test.mjs`).
+
 ## Materials
 
 `setMaterial(id, descriptor)` installs a persistent, colour-only material on any
@@ -209,6 +244,12 @@ pipeline failures with usable DOM, retirement through device loss, StrictMode an
 successor compilation while GPU presents, transition effects on interactive layers,
 and a custom displacement (decoded pixels moved exactly, nothing drawn from outside
 the layer, inert content and hits on the layer's boundary).
+`tests/browser/effect-transitions.test.mjs` checks effect transitions: for every
+built-in transition, decoded pixels at progress 0 (identical to no effect), mid-run
+(the layer alone changes, in frames without captures or uploads) and progress 1
+(nothing drawn), then inert content and native hits during a run and a hold,
+continuation, refusals, reduced motion, a hidden document, ordinary DOM, and `Presence` in React; the
+shared adapter contract runs `Presence` through an effect in React and Vue.
 [CONTRIBUTING](../CONTRIBUTING.md) describes how to run it and the React 18 and 19
 matrices. GPU timestamps and driver memory are not measured, and screen readers, OS
 input methods, physical devices and real background throttling are not yet validated

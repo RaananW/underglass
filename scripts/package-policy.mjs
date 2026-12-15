@@ -13,8 +13,8 @@ const entries = ["index", "build", "worker", "worker-thread"].map(name => `dist/
 // emitting a declaration must be reflected here, or pack validation fails.
 const coreDeclarations = [
   "admission", "affine", "animation", "build", "clone-data", "compiled", "compiler", "composition", "css-animation",
-  "device-lifecycle", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "instrument-scene", "module", "motion",
-  "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "state", "swap-cover", "timeline", "viewport",
+  "device-lifecycle", "effect-transition", "effects", "capture-probe", "emitters", "engine-failure", "enrollment", "hosts", "index", "instrument", "instrument-assets", "instrument-glass", "instrument-gltf", "instrument-mesh", "instrument-pass", "instrument-post", "instrument-scene", "module", "motion",
+  "mount-boundary", "mutations", "native", "publication", "relief", "renderer", "ripple", "runtime", "stage", "state", "swap-cover", "timeline", "transitions-pack", "viewport",
   "worker", "worker-controller", "worker-thread", "worker-protocol",
 ];
 const reactDeclarations = ["build", "first-render", "index", "react", "worker", "worker-thread"];

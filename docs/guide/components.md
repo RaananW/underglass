@@ -100,7 +100,7 @@ interactive content `aria-hidden` to make it eligible.
 
 An interactive layer can carry a **transition effect** (`interaction: "inert"`) while
 it enters, leaves or lands: its content is inert for that time, then interactive again
-(see [Effects](effects.md#transition-effects-on-interactive-layers)). Keep the layer's
+(see [Effects](effects.md#effect-transitions)). Keep the layer's
 boundary element itself non-interactive (a wrapper, not a `<button>`).
 
 ### 7. Accessibility is the DOM's
