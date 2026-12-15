@@ -249,6 +249,11 @@ export interface SurfaceRendererOptions extends MountBoundaryOptions {
   /** Whether the document is hidden; drawing and paint requests are skipped while it is. */
   isPaused?(): boolean;
   /**
+   * Called in a paint once every layer whose content had changed is uploaded, before that paint draws: what the
+   * runtime decides here is in the first frame that shows the new pixels.
+   */
+  captured?(): void;
+  /**
    * Layer-count and captured-pixel limits (default 32 layers and 2,000,000 CSS pixels). The output bitmap is
    * additionally limited to four times the pixel budget.
    */
@@ -1783,6 +1788,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         admittedCustom = layers.map(customOf);
       }
       dirty.clear();
+      options.captured?.();
       const frames = metrics.gpuFrames;
       draw();
       if (metrics.gpuFrames > frames) completedPaints++;
@@ -2440,6 +2446,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (next.length !== current.length || next.some((layer, index) => layer.id !== current[index]!.id || layer.element !== current[index]!.element)) membershipPending = true;
       current = next; geometry();
     },
+    /** Whether GPU presents and layer `id`'s content changed since its texture was last uploaded: a paint is asked for. */
+    awaitsCapture: (id: string) => mode === "gpu" && dirty.has(id),
     acceptsCustom: (id: string, definition: ApplicationEffect) => {
       const shaders = admittedCustom[layers.findIndex(layer => layer.id === id)];
       return (definition.geometry === "displacement" ? shaders?.displacement : shaders?.effect) === definition;

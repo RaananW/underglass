@@ -182,9 +182,13 @@ gpu.effectTransition("card-8", irisTransition, { duration: 500, direction: "in" 
 ```
 
 - `direction: "out"` (the default) takes the layer away. Afterwards it **stays gone**,
-  with its content inert, until you remove the layer or what is in it, start another
-  transition on it, or call `handle.cancel()`. So remove it when `finished` resolves,
-  and nothing flashes back in between.
+  with its content inert, until you remove the layer, start another transition on it,
+  or call `handle.cancel()`. So remove it when `finished` resolves, and nothing
+  flashes back in between.
+- To keep the layer and take out only what is in it, remove the content and call
+  `handle.cancel()` in the same task, in either order. The layer then stays empty: it
+  is released in the frame that first shows it without the content. (`Presence` does
+  this for you.) Cancelled with its content unchanged, the layer shows again at once.
 - `direction: "in"` brings the layer in and ends with the layer as it is, interactive.
 - While it runs, the layer's content is inert, as for every effect on an interactive
   layer (below). The frames are GPU-only work: no capture, no upload, no recompile.
