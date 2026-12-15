@@ -11,7 +11,10 @@
  */
 import { PNG } from "pngjs";
 
-/** Starts a screencast that keeps every PNG frame; `stop()` returns them with their epoch-second timestamps. */
+/**
+ * Starts a screencast that keeps every PNG frame; `stop()` returns them with their timestamps (epoch milliseconds).
+ * `until(accepts, what)` waits for a recorded frame that `accepts`, and throws after `timeout` ms without one.
+ */
 export async function startRecording(page, { width, height, dpr }) {
   const cdp = await page.context().newCDPSession(page);
   const frames = [];
@@ -21,6 +24,14 @@ export async function startRecording(page, { width, height, dpr }) {
   });
   await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: Math.round(width * dpr), maxHeight: Math.round(height * dpr) });
   return {
+    async until(accepts, what, { timeout = 15000 } = {}) {
+      const deadline = Date.now() + timeout;
+      for (let next = 0; ; ) {
+        for (; next < frames.length; next++) if (accepts(frames[next])) return;
+        if (Date.now() > deadline) throw new Error(`No recorded frame within ${timeout} ms: ${what} (${frames.length} frames seen)`);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    },
     async stop() {
       await cdp.send("Page.stopScreencast").catch(() => {});
       await cdp.detach().catch(() => {});

@@ -180,9 +180,15 @@ test("a Spinner chases clockwise and a bar sweeps at their tempo tokens (as the 
     const frames = await watch(page, selector, 160);
     expect(await page.locator(selector).first().evaluate(lens => lens.getAnimations().length), `${id}: one CSS animation`).toBe(1);
     // The CSS follows the model: the lens lights at index / count of the lap and fades over the trail.
-    let worst = 0;
-    for (const frame of frames) for (let index = 0; index < count; index++) worst = Math.max(worst, Math.abs(frame.lit[index] - chaseLit(index, count, frame.time, lap, kind)));
-    expect(worst, `${id}: the stylesheet's chase follows the model`).toBeLessThan(0.02);
+    // At the instant a lens lights its value jumps from 0 to 1, and rounding decides which side a sample taken at that very
+    // instant reads, so a sample may match the model a thousandth of a millisecond either side of its time.
+    const EDGE = 0.001;
+    let worst = 0, where = "";
+    for (const frame of frames) for (let index = 0; index < count; index++) {
+      const off = Math.min(...[-EDGE, 0, EDGE].map(shift => Math.abs(frame.lit[index] - chaseLit(index, count, frame.time + shift, lap, kind))));
+      if (off > worst) { worst = off; where = `lens ${index} at ${frame.time} ms reads ${frame.lit[index]}`; }
+    }
+    expect(worst, `${id}: the stylesheet's chase follows the model (${where})`).toBeLessThan(0.02);
     // A lens flashes (rises to a head from dark) once a lap: rising edges per second per lens.
     const seconds = (frames.at(-1).at - frames[0].at) / 1000;
     let flashes = 0;
@@ -191,8 +197,16 @@ test("a Spinner chases clockwise and a bar sweeps at their tempo tokens (as the 
     expect(flashes / count / seconds, `${id}: flashes a second per lens`).toBeLessThanOrEqual(3);
     // Clockwise: a later lens is lit later in the lap, so the head moves from lens i to lens i + 1.
     const heads = frames.map(frame => frame.lit.indexOf(Math.max(...frame.lit)));
-    const steps = heads.slice(1).map((head, at) => (head - heads[at] + count) % count);
-    expect(Math.max(...steps), `${id}: the head only ever moves on (a frame may skip one lens)`).toBeLessThanOrEqual(2);
+    // It moves exactly as many lenses as the animation's clock has passed between two samples, however long a frame took (a
+    // page that has just opened can pause for several lenses).
+    const passed = (from, to) => Math.floor((to * count) / lap) - Math.floor((from * count) / lap);
+    const strays = heads.slice(1).flatMap((head, at) => {
+      const from = frames[at].time, to = frames[at + 1].time, step = (head - heads[at] + count) % count;
+      const least = passed(from + EDGE, to - EDGE), most = passed(from - EDGE, to + EDGE);
+      for (let lenses = least; lenses <= most; lenses++) if (((lenses % count) + count) % count === step) return [];
+      return [`${from} to ${to} ms: lens ${heads[at]} to ${head}`];
+    });
+    expect(strays, `${id}: the head moves on with the clock`).toEqual([]);
     expect(new Set(heads).size, `${id}: the head visits every lens`).toBe(count);
   }
   console.log(`chase: ${JSON.stringify(result)}`);
