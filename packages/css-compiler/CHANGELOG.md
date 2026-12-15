@@ -1,5 +1,17 @@
 # @underglass/css-compiler
 
+## 0.9.3
+
+### Patch Changes
+
+- 3c07c00: Fix the Vite plugin placing its compiled programs before `"use client"`, `"use server"` or a directive that follows a comment when a chunk uses them more than once, which turned the directive off.
+- Updated dependencies [5d7bd1a]
+- Updated dependencies [8451c40]
+- Updated dependencies [a77b384]
+- Updated dependencies [00dd465]
+- Updated dependencies [75fe26b]
+  - @underglass/core@0.9.3
+
 ## 0.9.2
 
 ### Patch Changes

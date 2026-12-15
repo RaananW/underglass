@@ -1,5 +1,13 @@
 # @underglass/ui
 
+## 0.9.3
+
+### Patch Changes
+
+- eaeea4b: Fix the first GPU scene of a Strata panel. When GPU turned on, a rocker, wall or slide switch could be drawn in the wrong place for up to half a second, because the panel was measured before its GPU styles applied. A panel with lights at the Relief or Objects level is also no longer marked as an Instrument panel, which could misplace a switch in it.
+- 74dae13: Fix `useStrataGpu` in React and Vue when the `parts` option is written inline. Every render took all panels off the GPU and attached them again; now they stay attached until the contents of `parts` change. In Vue, any change to a value that reactive options read did the same; now only a changed option attaches again.
+- 762acb2: Declare `react-dom` as an optional peer dependency. The React Menu, Popover, Tooltip and dialog components import it, which failed under strict installs such as Yarn Plug'n'Play.
+
 ## 0.9.2
 
 ### Patch Changes
