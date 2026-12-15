@@ -73,13 +73,24 @@ export const scoreFrames = (frames, startedAt, points) =>
   frames.filter(frame => frame.at >= startedAt - 100).map(frame => ({ at: Math.round(frame.at - startedAt), ...scoreFrame(frame, points) }));
 
 /**
+ * Starts recording and waits until a recorded frame shows the page's content. On a busy GPU the browser can present a page's
+ * own first paint late, as a white frame, whether or not GPU presentation is ever enabled. That frame says nothing about
+ * `enable()`, so an admission is recorded only from a page that is known to be on screen; every frame after that counts.
+ */
+export async function startContentRecording(page, spec, dpr, points) {
+  const recorder = await startRecording(page, { ...spec.viewport, dpr });
+  await recorder.until(frame => !blank([scoreFrame(frame, points)], spec).length, "the page's content before enable()");
+  return recorder;
+}
+
+/**
  * Records the frames from `enable()` until GPU has been active for a while. `prepare(page)` runs once the page is in DOM
  * presentation, before recording. Returns the scored frames, the enable result and the page state.
  */
 export async function recordEnable(page, spec, dpr, points, prepare) {
   if (spec.startsInGpu) { await spec.disable(page); await page.waitForTimeout(500); }
   await prepare?.(page);
-  const recorder = await startRecording(page, { ...spec.viewport, dpr });
+  const recorder = await startContentRecording(page, spec, dpr, points);
   await page.waitForTimeout(400);
   const startedAt = await page.evaluate(() => Date.now());
   const result = await spec.enable(page).catch(error => ({ enableError: String(error) }));

@@ -2,6 +2,7 @@
  * Hardening of the seamless first admission (issue #202; the main suite is `seamless-admission.test.mjs`):
  * - negative control: with the held DOM frame unavailable (no `document.startViewTransition`) the recorder sees blank frames,
  *   so the zero-blank-frame results are not an artefact of a weak recording;
+ * - a page that is painted late (a busy GPU while it loads) is recorded only once its content is on screen;
  * - cancellation between the swap and the first paint (`disable()`, `dispose()`, device loss): content-bearing frames
  *   throughout, the held frame ends at once, the DOM is interactive, resources are balanced;
  * - the hold has a hard bound even when nothing ends it;
@@ -13,8 +14,7 @@
 import { test, expect } from "../helpers/current-browser.mjs";
 import { evidenceDirectory } from "../helpers/evidence.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { startRecording } from "../helpers/frame-recorder.mjs";
-import { baselines, blank, describe, hash, open, recordEnable, scoreFrames, surface } from "../helpers/seamless-admission.mjs";
+import { baselines, blank, describe, hash, open, recordEnable, scoreFrames, startContentRecording, surface } from "../helpers/seamless-admission.mjs";
 
 const directory = evidenceDirectory("seamless-admission");
 
@@ -52,13 +52,37 @@ test("negative control: without the held DOM frame the recorder sees blank frame
   } finally { await context.close(); }
 });
 
+test("a recording starts once the page's content is on screen, and still sees a blank frame after that", async ({ browser }) => {
+  const { points } = await baselines(browser, surface, 1);
+  const { page, context } = await open(browser, surface, 1);
+  const show = visibility => page.evaluate(value => { document.documentElement.style.visibility = value; }, visibility);
+  try {
+    // A page not painted yet: white frames, as a stalled GPU presents them.
+    await show("hidden");
+    await page.waitForTimeout(200);
+    let started = false;
+    const starting = startContentRecording(page, surface, 1, points).then(recorder => { started = true; return recorder; });
+    await page.waitForTimeout(600);
+    expect(started, "white frames do not start the recording").toBe(false);
+    await show("");
+    const recorder = await starting;
+    await page.waitForTimeout(200);
+    const startedAt = await page.evaluate(() => Date.now());
+    await show("hidden"); await page.waitForTimeout(200);
+    await show(""); await page.waitForTimeout(200);
+    const scored = scoreFrames(await recorder.stop(), startedAt, points);
+    expect(blank(scored).length, `the blank frame after the start is seen: ${describe(scored)}`).toBeGreaterThan(0);
+    expect(blank(scored.slice(-1)), describe(scored)).toEqual([]);
+  } finally { await context.close(); }
+});
+
 for (const action of ["disable", "dispose", "device loss"]) {
   test(`${action} between the swap and the first paint: content throughout, hold ended at once, DOM interactive`, async ({ browser }) => {
     const { points } = await baselines(browser, surface, 1);
     const { page, context } = await open(browser, surface, 1);
     try {
       await swallowFirstPaint(page);
-      const recorder = await startRecording(page, { ...surface.viewport, dpr: 1 });
+      const recorder = await startContentRecording(page, surface, 1, points);
       await page.waitForTimeout(300);
       const startedAt = await page.evaluate(() => { window.attempt = window.surfaceProbe.enable().catch(error => ({ enableError: String(error) })); return Date.now(); });
       await admitting(page);
