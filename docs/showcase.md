@@ -744,8 +744,9 @@ about 40 fps, still the lowest of the examples.
 The showcase uses 0.5.0 since 2026-11-11. That release only makes the code smaller and
 moves worker messaging into an entry of its own, which the showcase doesn't use, so the
 table above was not re-measured for it. It uses 1.0.0 since 2026-12-15, which makes snapshots
-cheaper and fixes SVG and shadow-root content, and 1.0.1 since 2026-12-15, which holds
-`requestPaint()` until in-flight mutation snapshots finish; the table was not re-measured for those either.
+cheaper and fixes SVG and shadow-root content, and 1.1.0 since 2026-12-15, which holds
+`requestPaint()` until in-flight mutation snapshots finish (1.0.1) and cuts bulk sibling-selector
+work and style-cache memory; the table was not re-measured for those either.
 
 0.2.0 also drew Strata wrongly: no GPU relief on any component, square radios, a grey
 disabled field, markers in the tree, a table taller than its card and a wrapped icon
