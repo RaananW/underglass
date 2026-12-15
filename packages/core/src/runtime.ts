@@ -8,6 +8,7 @@
  */
 import { canonical, cssMatrix, DEFAULT_PERSPECTIVE, pivot, project, tilted, transformEquals, type Affine, type Point, type Projective, type Transform, type TransformOrigin } from "./affine.js";
 import { createSurfaceRenderer, type FrameSize, type SurfaceRendererOptions } from "./renderer.js";
+import type { CanvasState } from "./state.js";
 import type { Layout } from "./compiler.js";
 import type { MountBoundaryOptions } from "./mount-boundary.js";
 import { CONTAINER_STYLE } from "./hosts.js";
@@ -2436,8 +2437,8 @@ export class CanvasRuntime {
     } finally { this.moving = false; this.startClock(); }
     return { before, after: this.state() };
   }
-  /** Renderer state extended with runtime diagnostics: environment, admission, layers, resource ledgers and owners. */
-  state() {
+  /** A snapshot of the mode, its reason, the admission and the layers, with the renderer's diagnostics (`CanvasState`). */
+  state(): CanvasState {
     const renderer = this.renderer().state();
     return { ...renderer, metrics: { ...renderer.metrics, ...this.checks }, environment: { ...this.environment }, registryRevision: this.revision,
       admission: { policy: this.options.admissionPolicy ?? "explicit", intent: this.admissionIntent, reason: this.admissionReason,
