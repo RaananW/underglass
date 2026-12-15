@@ -1,5 +1,56 @@
 # @underglass/core
 
+## 1.1.0
+
+### Minor Changes
+
+- 268b670: Effect handover: one call takes a layer out through a transition effect while another comes in.
+  
+  - `controller.effectHandover(from, to, effect, { duration, delay?, easing?, offset? })` runs the two effect
+    transitions on one clock and returns one `{ finished, cancel }`. Both layers change in the same frames, a hidden tab
+    or a shader that still compiles holds both, and the frames capture and upload nothing, so a page or a card can be
+    swapped for another without sequencing two calls by hand.
+  - `effect` is one transition effect for both layers, or `{ out, in }` for each its own. `offset` starts the arriving
+    layer that many milliseconds after the leaving one (0 by default; negative starts it first).
+  - The layer that left ends gone and held, as after `effectTransition` with `direction: "out"`, so removing it when
+    `finished` resolves shows no frame of it in between; the layer that arrived ends as it is, interactive.
+  - `cancel` ends both runs and leaves each layer as it is. A handover in the other direction with the same effect
+    turns both layers round from where they are. A call that is refused for either layer changes neither.
+  - New types: `HandoverEffect` and `EffectHandoverOptions`, also exported from `@underglass/react` and
+    `@underglass/vue`.
+- bcea39c: Effect transitions: a layer with real controls can leave or arrive through an effect.
+  
+  - `controller.effectTransition(id, effect, { duration, delay?, easing?, direction? })` runs a transition effect on a
+    layer over time and returns `{ finished, cancel }`. The content is inert meanwhile and the frames capture and upload
+    nothing. `out` (the default) ends with the layer gone and holds it so until it is removed, so removing it when
+    `finished` resolves shows no frame of it in between; `in` ends with the layer as it is, interactive. A run of the
+    same effect continues a running one from where it is. Reduced motion completes at once, and a hidden tab pauses it.
+  - Eight transitions, each a separate export that a bundler drops when it is not imported: `dissolveTransition`,
+    `burnTransition`, `irisTransition`, `scanTransition`, `mosaicTransition`, `exposureTransition`,
+    `blindsTransition` and `waterTransition`. They size themselves from the layer.
+  - `defineTransitionEffect` defines your own from 1 to 3 operations and a function of the progress.
+  - `Presence` (React and Vue) takes `{ effect, duration, delay?, easing? }` as its `enter` or `exit`.
+- 21d65a2: Four more built-in transition effects for `controller.effectTransition` and `Presence`, each a separate export that a
+  bundler drops when it is not imported:
+  
+  - `pixelateTransition`: the layer breaks into blocks that grow, then drop out one after the other.
+  - `glitchTransition`: horizontal slices tear sideways, the colour channels part, and bands drop out.
+  - `genieTransition`: the layer is drawn into a funnel and poured through a point at the middle of its bottom edge.
+  - `foldTransition`: the layer folds up like a sheet of paper, into four panels that close on its top edge.
+  
+  Like the others they size themselves from the layer and need WebGPU.
+
+### Patch Changes
+
+- c0f8d3c: Update the rendering engine, Babylon Lite, to 1.45.0. Nothing changes for apps.
+- 88f247f: Fix one frame of the old content after an exit through an effect. `Presence` removes its children in a commit after
+  the exit effect has taken them away, and released the layer in that commit, while the layer's texture still held the
+  children until the browser had painted the layer without them: for one frame they were shown again, whole. Cancelling
+  the handle of a layer that has gone (a completed `out` of `effectTransition` or `effectHandover`) now takes effect
+  with the capture of content that changed in the same task, so the layer is released in the first frame that shows the
+  new content. With the content unchanged it is released when the task ends, and a running transition is cancelled at
+  once, as before.
+
 ## 1.0.0
 
 ### Major Changes
