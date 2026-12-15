@@ -165,6 +165,10 @@ that led to this design and its limits are in the
 Engine creation has no deadline. After 5 s `state().reason` reports a slow initialization, and the ordinary DOM
 stays presented until the engine arrives. Only `disable()` or `dispose()` ends a wait that never answers.
 
+The probe and the preparation of the first composition are slow in the same harmless way, so each is also only
+diagnosed when it takes over 1.5 s (`GPU admission slow`, `metrics.admission.slowSteps`). A step still unfinished after
+ten such periods counts as a stuck GPU and admission fails. `disable()`, `dispose()` and device loss end the wait sooner.
+
 ### Leaving GPU, and cleanup
 
 | Event | Result |

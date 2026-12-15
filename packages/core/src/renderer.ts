@@ -322,17 +322,17 @@ const SLOW_ENGINE_MS = 5000;
 // The renderer's other bounded waits. Each error message names its own constant, so the text stays what it was.
 /** A requested owning native paint must arrive within this time, or the renderer recovers to DOM. */
 const PAINT_TIMEOUT_MS = 1500;
-/** A successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM. */
+/** A successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM (during admission: `startupDeadline`). */
 const PREPARATION_TIMEOUT_MS = 1500;
 /**
  * The wait for GPU idle before retired resources are destroyed: after it the teardown returns and keeps waiting for
  * safe completion in the background (pending cleanup); a timeout is not treated as device loss.
  */
 const TEARDOWN_FENCE_MS = 1500;
-/** Each wait of functional admission (the probe's paint, geometry and hits) must finish within this time. */
-const ADMISSION_STEP_TIMEOUT_MS = 1500;
-/** The functional GPU readback of the probe must return within this time. */
-const READBACK_TIMEOUT_MS = 1500;
+/** A step of admission still running after this time is diagnosed as slow, and looked at again each time it passes (`startupDeadline`). */
+const SLOW_STEP_MS = 1500;
+/** How many times `SLOW_STEP_MS` may pass before a step of admission that is neither done nor cancelled counts as stuck (15 s). */
+const MAX_STEP_CHECKS = 10;
 /** `settle()` gives scheduled frames, lifecycle work, preparation and the requested paint this long to finish. */
 const SETTLE_TIMEOUT_MS = 3000;
 /** Custom or precompiled application shaders must compile within this time at admission. */
@@ -370,7 +370,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   const timing = () => ({ count: 0, totalMs: 0, minMs: null as number | null, maxMs: null as number | null });
   const layerMetrics: Record<string, { captures: number; pixelCopies: number; pixelReadbacks: number; uploads: number; inputCapturesSkipped: number; mutationsIgnored: number }> = Object.create(null);
   const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
-    admission: { engineMs: null as number | null, slowInits: 0, admittingMs: null as number | null, swapMs: null as number | null, cover: null as "view-transition" | "none" | null, attempts: 0, passes: 0, captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, gpuFrames: 0, gpuReadbacks: 0, geometryChecks: 0,
+    admission: { engineMs: null as number | null, slowInits: 0, slowSteps: 0, admittingMs: null as number | null, swapMs: null as number | null, cover: null as "view-transition" | "none" | null, attempts: 0, passes: 0, captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, gpuFrames: 0, gpuReadbacks: 0, geometryChecks: 0,
       last: undefined as { nativePixels: number[][]; gpuPixels: number[][]; geometry: ReturnType<typeof verifyProbeGeometry>; frameBounds: ReturnType<typeof verifyFrameBounds>; projective?: ReturnType<typeof verifyProjectiveHits> } | undefined },
     timings: { captureMs: timing(), uploadMs: timing(), frameWorkMs: timing(), frameTickMs: timing(), frameIntervalsMs: timing() },
     paintElements: [] as string[][], perLayer: layerMetrics, lightPassesDisposed: 0, uploadBytes: 0, gpuFrames: 0, geometryUpdates: 0, moves: 0, deviceLosses: [] as { reason: GPUDeviceLostReason; message: string; duringMotion: boolean; duringAdmission: boolean }[], fenceOutcomes: [] as IdleOutcome[], captureMs: [] as number[], uploadMs: [] as number[], frameWorkMs: [] as number[], frameTickMs: [] as number[], frameIntervalsMs: [] as number[] };
@@ -1662,16 +1662,23 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       queueCapture();
       return true;
     };
-    // Preparation (error scope and shader compilation) is limited to `PREPARATION_TIMEOUT_MS`; a timeout recovers to DOM. While an
+    // Preparation (error scope and shader compilation) is limited to `PREPARATION_TIMEOUT_MS`; a timeout recovers to DOM. During
+    // admission the ordinary DOM is still presented, so a slow compilation is waited for (`startupDeadline`). While an
     // instrument scene builds (registration to its first frame on the GPU), the GPU process is compiling its pipelines
     // one at a time, so the deadline starts when that build is done and counts core's own work (the compile policy,
     // `docs/archive/instrument-phase2.md`).
-    let preparationTimer: ReturnType<typeof setTimeout> | undefined;
+    let endPreparationDeadline: (() => void) | undefined;
     let preparationSettled = false;
     const preparationTimeout = new Promise<never>((_, reject) => {
       const start = () => {
         if (preparationSettled) return;
-        preparationTimer = setTimeout(() => reject(new Error(`Successor composition preparation timed out after ${PREPARATION_TIMEOUT_MS} ms`)), PREPARATION_TIMEOUT_MS);
+        const what = "Successor composition preparation";
+        if (prepare && initializing) {
+          endPreparationDeadline = startupDeadline(what, () => pending !== successor || !!admissionCancellation || !!lostInfo, reject);
+          return;
+        }
+        const timer = setTimeout(() => reject(new Error(`${what} timed out after ${PREPARATION_TIMEOUT_MS} ms`)), PREPARATION_TIMEOUT_MS);
+        endPreparationDeadline = () => clearTimeout(timer);
       };
       const controller = instrumentSlot.current;
       const gate = controller?.gate();
@@ -1700,7 +1707,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       console.error(error);
       if (pending === successor || active === successor) void recover(`GPU successor failure: ${String(error)}`).catch(reportFailure);
     })
-      .finally(() => { preparationSettled = true; clearTimeout(preparationTimer); if (preparation === prepared) preparation = undefined; });
+      .finally(() => { preparationSettled = true; endPreparationDeadline?.(); if (preparation === prepared) preparation = undefined; });
     preparation = prepared;
   }
   /**
@@ -1834,9 +1841,32 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       });
     }
     /**
+     * The deadline of one step of admission, while the ordinary DOM is presented. A busy machine or a cold GPU process is slow,
+     * which is neither a GPU error nor missing support: after `SLOW_STEP_MS` the step is only diagnosed, and admission goes on.
+     * `giveUp` is called when `cancelled` says the step is no longer wanted (looked at every `SLOW_STEP_MS`, so a cancelled
+     * admission first lets healthy GPU work finish) or after `MAX_STEP_CHECKS` looks. Looks are counted, not time, so a page that
+     * was frozen or suspended has not used up its wait. Returns the function that ends the deadline.
+     */
+    function startupDeadline(what: string, cancelled: () => boolean, giveUp: (error: Error) => void) {
+      let checks = 0;
+      const check = () => {
+        if (cancelled()) { giveUp(new Error(`${what} cancelled`)); return; }
+        if (++checks >= MAX_STEP_CHECKS) { giveUp(new Error(`${what} timed out after ${MAX_STEP_CHECKS * SLOW_STEP_MS} ms`)); return; }
+        if (checks === 1) {
+          metrics.admission.slowSteps++;
+          reason = `GPU admission slow (${what} over ${SLOW_STEP_MS} ms); ordinary DOM stays presented and admission continues.`;
+          console.warn(reason);
+          status();
+        }
+        timer = setTimeout(check, SLOW_STEP_MS);
+      };
+      let timer = setTimeout(check, SLOW_STEP_MS);
+      return () => clearTimeout(timer);
+    }
+    /**
      * Proves the GPU path end to end on a probe element before any real layer is shown: native upload, GPU
      * readback pixels, hit geometry, frame bounds and viewport clip. Releases the probe and its GPU resources
-     * after a confirmed fence. Throws on any mismatch or timeout (`ADMISSION_STEP_TIMEOUT_MS` per wait).
+     * after a confirmed fence. Throws on any mismatch, and when it is stuck (`startupDeadline`).
      */
     async function functionalAdmission() {
       if (!engine) throw new Error("Functional admission requires an engine");
@@ -1858,7 +1888,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       await createComposition("native-functional-admission");
       const abort = new AbortController();
       captureAbort = abort;
-      const deadline = setTimeout(() => abort.abort(new Error(`Functional admission timed out after ${ADMISSION_STEP_TIMEOUT_MS} ms`)), ADMISSION_STEP_TIMEOUT_MS);
+      // `abort` ends the paint wait at once. Work already on the GPU is let finish, so its waits end with the deadline instead.
+      const abandon = new AbortController();
+      const abandoned = new Promise<never>((_, reject) => { abandon.signal.addEventListener("abort", () => reject(abandon.signal.reason), { once: true }); });
+      abandoned.catch(() => undefined);
+      const endDeadline = startupDeadline("Functional admission", () => abort.signal.aborted, error => {
+        abort.abort(error);
+        abandon.abort(abort.signal.reason);
+      });
       try {
         resources.paintWaits++;
         try {
@@ -1918,17 +1955,13 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         probeReadback = pending;
         // A public screenshot request needs rendered frames even after presentation
         // cancellation. Drain it while hidden; never orphan a healthy queued copy.
-        const readbackFrames = new AbortController();
-        const readbackDeadline = setTimeout(() => readbackFrames.abort(new Error(`Functional GPU readback timed out after ${READBACK_TIMEOUT_MS} ms`)), READBACK_TIMEOUT_MS);
-        try {
-          while (!result && !failed) {
-            await admissionFrame(readbackFrames.signal);
-            if (!result && !failed) {
-              if (lostInfo) throw new Error("GPU device lost during functional readback");
-              renderFrame(engine, 16.67); metrics.admission.gpuFrames++;
-            }
+        while (!result && !failed) {
+          await admissionFrame(abandon.signal);
+          if (!result && !failed) {
+            if (lostInfo) throw new Error("GPU device lost during functional readback");
+            renderFrame(engine, 16.67); metrics.admission.gpuFrames++;
           }
-        } finally { clearTimeout(readbackDeadline); }
+        }
         abort.signal.throwIfAborted();
         if (failed) throw new Error(`Functional GPU readback failed: ${String(failure)}`);
         if (!result || result.width !== output.width || result.height !== output.height) throw new Error("Functional GPU readback dimensions disagree with output");
@@ -1949,7 +1982,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
           throw new Error(`Functional GPU viewport clip probe failed: the point outside the clip read ${JSON.stringify(clippedPixel)}, expected black (transparent, premultiplied)`);
         }
         metrics.admission.last = { nativePixels: [], gpuPixels, geometry: geometryResult, frameBounds: frameResult, projective: projectiveResult };
-        const { outcome } = await waitForTeardown(engine, observer?.lost, TEARDOWN_FENCE_MS, pending.completion);
+        const { outcome } = await Promise.race([waitForTeardown(engine, observer?.lost, MAX_STEP_CHECKS * SLOW_STEP_MS, pending.completion), abandoned]);
         sample(metrics.fenceOutcomes, outcome);
         metrics.fenceCount++;
         if (outcome.kind !== "completed" || lostInfo) throw new Error(`Functional probe cleanup fence did not complete: ${outcome.kind}`);
@@ -1964,7 +1997,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         probeReadback = undefined;
         metrics.admission.passes++;
       } finally {
-        clearTimeout(deadline);
+        endDeadline();
         if (captureAbort === abort) captureAbort = undefined;
       }
     }

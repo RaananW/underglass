@@ -543,6 +543,8 @@ test("functional probe admits an actually transparent application layer", async 
 // the queue is healthy. Resources stay owned (pending cleanup, one engine and one probe readback) and
 // enable()/dispose() are refused until the held request settles; the DOM stays usable meanwhile.
 test("functional readback timeout retains healthy probe resources until its public request settles", async ({ page }) => {
+  // A readback is waited for through ten looks of 1.5 s before the GPU counts as stuck.
+  test.setTimeout(90_000);
   await page.goto("/runtime.html?dom");
   await page.waitForFunction(() => window.runtimeProbe);
   await page.evaluate(() => {
@@ -564,7 +566,8 @@ test("functional readback timeout retains healthy probe resources until its publ
   await page.evaluate(() => window.admissionAttempt);
   const retained = await page.evaluate(() => window.runtimeProbe.state());
   expect(retained.mode).toBe("dom");
-  expect(retained.reason).toMatch(/timed out/);
+  expect(retained.reason).toMatch(/Functional admission timed out after 15000 ms/);
+  expect(retained.metrics.admission.slowSteps).toBe(1);
   expect(retained.resources.pendingCleanups).toBe(1);
   expect(retained.resources.probeReadbacks).toBe(1);
   expect(retained.resources.engines).toBe(1);
