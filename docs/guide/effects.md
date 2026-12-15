@@ -209,6 +209,10 @@ gpu.effectTransition("card-8", irisTransition, { duration: 500, direction: "in" 
 | `exposureTransition` | Overexposed until nothing is left: the type burns out first |
 | `blindsTransition` | Venetian blinds: slats slide out one after the other |
 | `waterTransition` | Goes under water: it ripples and its colours part as it fades |
+| `pixelateTransition` | Breaks into blocks that grow, then drop out one after the other |
+| `glitchTransition` | A broken signal: horizontal slices tear sideways, the colour channels part, and bands drop out |
+| `genieTransition` | Drawn into a funnel and poured through a point at the middle of its bottom edge |
+| `foldTransition` | Folds up like a sheet of paper: four panels close on its top edge, shaded as they tilt |
 
 Each one sizes itself from the layer, so the same transition serves a toast and a
 whole page. They are separate exports, and a bundler drops the ones you do not import.

@@ -28,7 +28,7 @@ async function save(name, data) {
   await writeFile(`${evidence}/${name}.json`, JSON.stringify(data, null, 2));
 }
 const KEEP = [20, 20, 200, 160], CARD = [250, 20, 160, 180], STAGE = [450, 20, 160, 180];
-const EFFECTS = ["dissolve", "burn", "iris", "scan", "mosaic", "exposure", "blinds", "water", "slide"];
+const EFFECTS = ["dissolve", "burn", "iris", "scan", "mosaic", "exposure", "blinds", "water", "pixelate", "glitch", "genie", "fold", "slide"];
 /**
  * Collects console warnings and errors and uncaught page errors, except Chrome's notice that WebGPU ignores
  * `powerPreference` on Windows (crbug.com/369219127), which every GPU page logs there.
