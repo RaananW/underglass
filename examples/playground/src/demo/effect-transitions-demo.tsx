@@ -10,6 +10,7 @@ import { createRoot, flushSync } from "./react-root";
 import {
   mountCanvasApp, Presence, useSurfaceRef, defineEffect, defineTransitionEffect,
   dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition,
+  pixelateTransition, glitchTransition, genieTransition, foldTransition,
   type CanvasController, type EffectTransitionOptions, type TransitionEffect, type TransitionHandle, type TransitionResult,
 } from "@underglass/react";
 import "./effect-transitions.css";
@@ -26,7 +27,8 @@ const slide = defineTransitionEffect({
 });
 const effects: Record<string, TransitionEffect> = {
   dissolve: dissolveTransition, burn: burnTransition, iris: irisTransition, scan: scanTransition, mosaic: mosaicTransition,
-  exposure: exposureTransition, blinds: blindsTransition, water: waterTransition, slide,
+  exposure: exposureTransition, blinds: blindsTransition, water: waterTransition,
+  pixelate: pixelateTransition, glitch: glitchTransition, genie: genieTransition, fold: foldTransition, slide,
 };
 // The stage's `Presence`: long enough for the test to look at the middle of an exit.
 const stageEffect = effects[params.get("stage") ?? "burn"]!;

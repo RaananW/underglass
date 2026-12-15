@@ -99,7 +99,8 @@ test("timing: direction, delay, easing within 0..1, and a run that continues fro
 
 test("every built-in transition is a valid chain over its whole progress and starts from an identity", () => {
   const names = Object.keys(pack).sort();
-  assert.deepEqual(names, ["blindsTransition", "burnTransition", "dissolveTransition", "exposureTransition", "irisTransition", "mosaicTransition", "scanTransition", "waterTransition"]);
+  assert.deepEqual(names, ["blindsTransition", "burnTransition", "dissolveTransition", "exposureTransition", "foldTransition", "genieTransition", "glitchTransition", "irisTransition", "mosaicTransition",
+    "pixelateTransition", "scanTransition", "waterTransition"]);
   const seen = new Set();
   for (const name of names) {
     const effect = pack[name];
@@ -136,7 +137,8 @@ test("built @underglass/core: an application bundles only the transitions it imp
     };
     const none = await bundled("none", 'import { defineEffect } from "CORE"; console.log(defineEffect);');
     const one = await bundled("one", 'import { burnTransition } from "CORE"; console.log(burnTransition);');
-    for (const marker of ["underglass-burn", "underglass-iris", "underglass-scan", "underglass-mosaic", "underglass-exposure", "underglass-blinds", "underglass-water-fade"]) {
+    for (const marker of ["underglass-burn", "underglass-iris", "underglass-scan", "underglass-mosaic", "underglass-exposure", "underglass-blinds", "underglass-water-fade",
+      "underglass-pixelate", "underglass-glitch", "underglass-genie", "underglass-fold"]) {
       assert.ok(!none.includes(marker), `an application without transitions does not bundle ${marker}`);
       assert.equal(one.includes(marker), marker === "underglass-burn", `an application with the burn bundles ${marker === "underglass-burn" ? "" : "no "}${marker}`);
     }

@@ -189,3 +189,111 @@ export const waterTransition = /* @__PURE__ */ defineTransitionEffect({
     return [{ amplitude: 12 * eased }, { displacement: 10 * eased }, { amount: progress }];
   },
 });
+
+/**
+ * The layer breaks into blocks that grow and then drop out: each coarse block (a third of the layer's shorter side,
+ * 16 to 96 px) holds a whole number of the growing ones, so a block is never cut, and a block that has dropped stays
+ * gone. One texture sample a pixel.
+ */
+export const pixelateTransition = /* @__PURE__ */ defineTransitionEffect({
+  name: "pixelate",
+  operations: [{ kind: "custom", definition: /* @__PURE__ */ defineEffect({
+    name: "underglass-pixelate", parameters: amount, geometry: "displacement", bounds: "layer", capabilities: webgpu,
+    wgsl: /* wgsl */ `
+      if (parameters.x <= 0.0) { return local; }
+      let tile = clamp(min(extent.x, extent.y) / 3.0, 16.0, 96.0);
+      let v = local - extent * 0.5;
+      let leaves = 0.6 + 0.38 * fract(sin(dot(floor(v / tile), vec2f(12.9898, 78.233))) * 43758.5453);
+      if (parameters.x >= leaves) { return vec2f(-65536.0); }
+      let grow = min(parameters.x / 0.7, 1.0);
+      let size = tile / clamp(round(1.0 / (grow * sqrt(grow))), 1.0, 512.0);
+      return clamp((floor(v / size) + 0.5) * size + extent * 0.5, vec2f(0.5), extent - vec2f(0.5));`,
+  }) }],
+  parameters: progress => [{ amount: progress }],
+});
+
+/**
+ * A broken signal: horizontal slices tear sideways, differently eighteen times over the run, the colour channels
+ * part, and the bands (a ninth of the layer's height, 6 to 44 px) drop out one after the other. Some bands break into
+ * three thin slices, others tear whole.
+ */
+export const glitchTransition = /* @__PURE__ */ defineTransitionEffect({
+  name: "glitch",
+  operations: [
+    { kind: "custom", definition: /* @__PURE__ */ defineEffect({
+      name: "underglass-glitch", parameters: amount, geometry: "displacement", bounds: "layer", capabilities: webgpu,
+      wgsl: /* wgsl */ `
+        if (parameters.x <= 0.0) { return local; }
+        let h = vec2f(12.9898, 78.233);
+        let row = local.y / clamp(extent.y / 9.0, 6.0, 44.0);
+        let band = floor(row);
+        if (parameters.x >= 0.3 + 0.68 * fract(sin(band * 12.9898) * 43758.5453)) { return vec2f(-65536.0); }
+        let tick = floor(parameters.x * 18.0);
+        let thin = step(0.55, fract(sin(dot(vec2f(band, tick), h)) * 43758.5453));
+        let slice = band + thin * floor(fract(row) * 3.0) / 3.0;
+        let jump = fract(sin(dot(vec2f(slice, tick + 7.0), h)) * 43758.5453);
+        let torn = step(0.7 - 0.5 * parameters.x, jump) * smoothstep(0.0, 0.12, parameters.x);
+        return vec2f(local.x + (fract(jump * 13.0) - 0.5) * extent.x * (0.2 + 0.6 * parameters.x) * torn, local.y);`,
+    }) },
+    { kind: "chromatic" },
+  ],
+  parameters: (progress): Record<string, number>[] => [
+    { amount: progress },
+    // The channels part in pulses, with the tears.
+    { displacement: 12 * Math.min(1, progress * 4) * (Math.floor(progress * 18) % 3 === 1 ? 1 : 0.4) },
+  ],
+});
+
+/**
+ * A genie going back into its lamp: the layer is drawn into a funnel that narrows to a point (6 px) at the middle of
+ * its bottom edge, and pours through it.
+ */
+export const genieTransition = /* @__PURE__ */ defineTransitionEffect({
+  name: "genie",
+  operations: [{ kind: "custom", definition: /* @__PURE__ */ defineEffect({
+    name: "underglass-genie", parameters: amount, geometry: "displacement", bounds: "layer", capabilities: webgpu,
+    wgsl: /* wgsl */ `
+      if (parameters.x <= 0.0) { return local; }
+      if (parameters.x >= 1.0) { return vec2f(-65536.0); }
+      let pinch = smoothstep(0.0, 0.45, parameters.x);
+      let pour = pow(max(parameters.x - 0.15, 0.0) / 0.85, 2.0);
+      let width = max(1.0 - pinch * smoothstep(0.0, 1.0, local.y / extent.y), min(6.0 / extent.x, 1.0));
+      let middle = extent.x * 0.5;
+      return vec2f(middle + (local.x - middle) / width, local.y - pour * (extent.y + 1.0));`,
+  }) }],
+  parameters: progress => [{ amount: progress }],
+});
+
+/**
+ * The fold's four panels concertina up to the layer's top edge: leaves the angle they have turned in `angle`, the
+ * position in the unfolded layer in `y`, whether the panel leans back from its lower edge in `odd` and how far from
+ * the viewer the pixel has gone in `away` (0..1).
+ */
+const creases = /* wgsl */ `
+      let angle = parameters.x * 1.5707963;
+      let rise = cos(angle);
+      let y = local.y / max(rise, 0.001);
+      let panel = y / (extent.y * 0.25);
+      let odd = floor(panel) - 2.0 * floor(floor(panel) * 0.5);
+      let away = mix(fract(panel), 1.0 - fract(panel), odd) * sin(angle);`;
+/** The layer folds up like a sheet of paper, into four panels that close on its top edge, lit from above as they tilt. */
+export const foldTransition = /* @__PURE__ */ defineTransitionEffect({
+  name: "fold",
+  operations: [
+    { kind: "custom", definition: /* @__PURE__ */ defineEffect({
+      name: "underglass-fold-crease", parameters: amount, geometry: "displacement", bounds: "layer", capabilities: webgpu,
+      wgsl: /* wgsl */ `
+        if (parameters.x <= 0.0) { return local; }${creases}
+        if (rise < 0.002 || y > extent.y) { return vec2f(-65536.0); }
+        let middle = extent.x * 0.5;
+        return vec2f(middle + (local.x - middle) * (1.0 + 0.16 * away), y);`,
+    }) },
+    { kind: "custom", definition: /* @__PURE__ */ defineEffect({
+      name: "underglass-fold", parameters: amount, geometry: "color", bounds: "layer", capabilities: webgpu,
+      wgsl: /* wgsl */ `${creases}
+        let shade = 1.0 - mix(0.06, 0.45, odd) * sin(angle) - 0.18 * away;
+        return vec4f(color.rgb * shade, color.a * (1.0 - smoothstep(0.85, 1.0, parameters.x)));`,
+    }) },
+  ],
+  parameters: progress => [{ amount: progress }, { amount: progress }],
+});

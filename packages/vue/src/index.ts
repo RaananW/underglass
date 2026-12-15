@@ -20,7 +20,7 @@ export {
   createCanvasHosts, EnrollmentError, mountApplicationModule, defineEffect, defineTransitionEffect,
 } from "@underglass/core";
 // The built-in transition effects: each is a pure definition, so a bundler drops the ones an application does not import.
-export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition } from "@underglass/core";
+export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition, pixelateTransition, glitchTransition, genieTransition, foldTransition } from "@underglass/core";
 export type {
   TransitionEffect, TransitionOperation, EffectTransitionOptions, EffectMotion,
   CanvasController, CanvasHosts, EnrollmentOptions, EnrollmentErrorCode, Transform, TransformOrigin, Affine, Point,
