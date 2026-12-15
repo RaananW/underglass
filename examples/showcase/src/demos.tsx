@@ -7,13 +7,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Surface } from "@underglass/react";
-import type { ExampleId } from "./catalog";
+import { fluidStage, type ExampleId } from "./catalog";
 import { loadExample, loadedExample } from "./examples";
 import { Backdrop, type BackdropTheme } from "./shared";
 import { ART, SceneProvider, useArt } from "./scene";
 
 // Which backdrop scenery each example gets (see `Backdrop` in `shared.tsx`).
-const themes: Record<ExampleId, BackdropTheme> = { layers: "postcard", motion: "deck", effects: "lab", presence: "notices", tasks: "tasks", pond: "pond", fluent: "fluent", compare: "compare", strata: "strata", instrument: "strata" };
+const themes: Record<ExampleId, BackdropTheme> = { layers: "postcard", motion: "deck", effects: "lab", presence: "notices", tasks: "tasks", pond: "pond", fluent: "fluent", compare: "compare", strata: "strata", instrument: "strata", transitions: "strata" };
 
 /**
  * One React root for every example. Switching examples swaps the enrolled
@@ -39,9 +39,9 @@ export function Demo({ id, onReady, onStage }: { id: ExampleId; onReady(change: 
   // own layers. The `key` on each example makes React reset its local state when you switch.
   return <SceneProvider>
     <StageForm id={selected} onStage={onStage} />
-    {/* The Instrument gallery and the home page's scene have a wall or sky of their own and a fluid stage: the
+    {/* An example with a fluid stage (the Instrument gallery, the transition effects) has a wall of its own: the
         fixed-size backdrop is not rendered. */}
-    {selected !== "instrument" && <Backdrop theme={themes[selected]} />}
+    {!fluidStage(selected) && <Backdrop theme={themes[selected]} />}
     <SceneArt />
     <Example key={selected} />
   </SceneProvider>;
