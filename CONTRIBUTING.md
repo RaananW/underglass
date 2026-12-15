@@ -119,7 +119,7 @@ user or autonomous continuation. The one-time cleanup was explicitly approved.
 ## Setup
 
 Use Node24 for repository validation; worker source tests require its module
-hooks. Validation used Node24.23.0/npm11.21.3.
+hooks. Validation used Node24.24.0/npm11.21.3.
 Install the exact lockfile versions:
 
 ```sh
