@@ -7,7 +7,7 @@ Underglass package. It is two documents:
   GPU presentation, is a deck with a change between each two. See
   [The home page](#the-home-page).
 - **The examples** (`examples.html`, `src/main.tsx`): the gallery at `/examples` and a
-  page for each of the ten live examples at `/examples/<id>`.
+  page for each of the eleven live examples at `/examples/<id>`.
 
 The engineering playground remains separate; raw reports, probes, test evidence and
 private fixtures are not served.
@@ -62,6 +62,7 @@ is loaded as a document of its own.
 | `examples/compare` GPU or CSS? | Six jobs done twice, side by side: the best CSS technique in the left pane (`compare-css`), Underglass in the right pane (the decorative art layer). Glowing tiles (box-shadow/border-radius keyframes vs a custom WGSL over one capture), ripple (SVG turbulence displacement vs the ripple effect), channel split (three filtered, screen-blended copies vs chromatic), burn away (SVG noise threshold mask vs a custom WGSL burn), recolouring 2,052 heat-map cells (one custom property and `color-mix()` per cell vs a custom WGSL colour map over a grey capture) and frosted glass, where CSS wins because Underglass shaders cannot blur. A meter shows main-thread rendering work per frame (the gap between `requestAnimationFrame` and a message posted from it) and the frame rate; **Animate** runs both sides, one side or neither. **Measure both** times each side alone (both paused, CSS only, then Underglass only in GPU mode; 0.5 s settling and 1.5 s of frames each) and shows each side's ms/frame, and the part above idle, under its pane. In ordinary DOM the right pane shows the raw capture without its shader. |
 | `examples/strata` Strata components | Every Tier A, B and C component of `@underglass/ui` ([Strata](ui-library/plan.md)), from its React bindings, on two Strata panels: an AppBar and a panel of Tabs over seven groups (actions, inputs, choices, content, feedback, navigation, structure). `useStrataGpu` presents both panels on the GPU. The bar's **Relief**, **Objects** and **Scene** switch and its theme select (light, dark, high contrast) set `data-strata-level` and `data-strata-theme` on the root, which the helper follows without re-enrolling. Dialog and Drawer render into the root as panels of their own; Tooltip, Toast, Popover and Menu are in the top layer, outside every layer. **Celebrate** bursts confetti at the Scene level. In ordinary DOM it is Strata's CSS presentation. |
 | `examples/instrument` Instrument gallery | Every Instrument component on main in its premium form, by the catalogue's groups, with its native element and anatomy page, and a synthesiser voice (five module panels: master, sound, output, pads and keys, modulation) whose controls are wired to each other. The groups are tabs (wave 1, 2 and 3, the everyday forms, the input forms), each split into panels that stay under the 16-material cap, which the notes tab counts from `StrataGpu.diagnostics`. The bar's **CSS**, **Relief**, **Objects** and **Instrument** switch, **Light** and **Dark**, **Premium**, **Studio**, **Hi-fi** and **Playful** (`data-strata-character` on the document element) and **Pointer light** (`pointer-light.ts`, a wrapper round the helper's controller that writes one emitter into every scene) change the presentation without re-enrolling; CSS (`css-level.ts`) presents the panels as plain layers. This example's stage is fluid (`stage-fluid`: its height is set from its panels) and reflows down to 320 px (at 320 px the intro is hidden: the stage may be at most 4,096 CSS px tall at DPR 2, the device's 8,192 px texture limit, and the synthesiser is the tallest page). The example raises the captured-pixel budget to 6M CSS px: an open dialog adds a scrim the size of the stage to the wall and the panels. On a phone (600 px or less) one content panel of a group is on the stage at a time, picked by the bar's **Panel** switch (the synthesiser keeps its master panel with it): a whole group in one column was up to 3,084 CSS px tall, past the largest texture at a phone's device pixel ratio, so GPU presentation was refused there |
+| `examples/transitions` Transition effects | The twelve [transition effects](guide/effects.md#effect-transitions) that ship in `@underglass/react`, run on one live card with a native text field, a switch and a counting button. Twelve keys pick the effect; **Take away** and **Bring back** run it as the card's exit and enter, **Play out and back** runs both, and a slider sets the duration (300 to 2400 ms). See [The transition effects example](#the-transition-effects-example). |
 
 Under the stage, a **Why the GPU here** panel (from `src/catalog.ts`) states what the
 GPU path does in that example and, next to it, what CSS alone would do, including where
@@ -76,8 +77,10 @@ camera** and the browser grants permission. Video only, no audio. Frames go from
 or sent anywhere, and the site has no backend. **Stop camera**, leaving the example or
 closing the tab stops every track. The panel says this before the camera is started.
 
-The examples share a 1040x700 stage, except the Instrument gallery, whose stage is
-fluid: as wide as the page and as tall as its content. A decorative backdrop and the decorative
+The examples share a 1040x700 stage, except the Instrument gallery and the transition
+effects, whose stage is fluid (`fluidStage` in `src/catalog.ts`): as wide as the page and
+as tall as its content. A fluid stage has a wall of its own, so the backdrop is not
+rendered there. A decorative backdrop and the decorative
 `showcase-art` layer persist across examples (only their layout/content change).
 The art layer always carries the aurora definition, at identity strength unless
 the shader lab asks for more, because custom WGSL is compiled per layer during
@@ -91,6 +94,73 @@ and on the GPU. Rotating surfaces avoid `overflow: hidden` on the enrolled
 element (a clipped GPU layer must stay axis-aligned); clipping happens on
 descendants. Descendant CSS transitions/animations are allowed: they repaint
 native content and do not block declarative motion or revoke GPU.
+
+### The transition effects example
+
+`src/effect-transitions.tsx` writes no shader: it imports the twelve presets and hands the
+picked one to `Presence` as `{ effect, duration }`, for the exit and for the enter.
+
+- Three elements are layers: a decorative wall, the card's **slot** (`tx-card`) and the
+  controls. The card is inside the slot, in the `Presence`. The slot has a fixed height and
+  24 px of padding: it keeps its size while the card is gone, so the stage is not laid out
+  again, and the card's shadow is inside the layer, which is what an effect is drawn in.
+- The card is unmounted while it is gone. Its state (the text, the switch, the count) is
+  kept above the `Presence`, so it comes back with what was typed.
+- The controls are a layer of their own, so they keep working while the card carries an
+  effect (a layer with an effect takes no input). Picking another effect part way applies
+  to the next run; **Bring back** during an exit turns the card round where it is.
+- The runtime refuses an effect while GPU presentation starts or ends, and `Presence` starts
+  its transition in a layout effect, where a refusal would take the React tree down. So a
+  press in that moment starts nothing and the status line says to try again.
+- The controls and the card are Strata components (`@underglass/ui/react`) in the dark
+  theme, with Strata's CSS presentation as plain layers: no material, so a frame of a run is
+  the effect alone.
+- With GPU presentation the panel's and the card's own CSS transitions are off
+  (`.is-gpu .tx-controls *`). A CSS transition inside a layer is a capture and an upload of
+  the whole layer for every frame it lasts, and a key's press ran one for a third of a
+  second into the card's effect: 12 to 14 captures of the panel for each press, measured,
+  against 2 or 3 without them. In ordinary DOM the keys keep their transitions.
+- In ordinary DOM, and without WebGPU, nothing of an effect is drawn: the card stays as it
+  is, inert, for the duration, and then goes. With reduced motion a transition completes at
+  once, on the GPU too.
+- The stage reflows: the slot beside the controls where there is room, above them on a
+  phone (the card first, so that a run is in view over the keys).
+
+`npm run test:showcase` picks a preset (genie) and runs it at the longest duration, in
+ordinary DOM and with GPU presentation. In both, the card's content takes no input
+part way, the card is unmounted at the end of the exit and its place is the wall alone,
+and after the enter the typed text is there and a real click lands on the card's
+button. With GPU presentation it also checks that the mode stays `gpu` throughout, that
+the chain on the card's layer is the preset's one custom operation, that the card is not
+captured between two looks 0.4 s apart in the middle of the run, that the picture part
+way differs from the card at rest, and that the card is drawn afterwards as it was
+before. In ordinary DOM the picture part way is the card as it is. It also runs
+**Play out and back** with another preset, leaves the example part way through an
+exit, taps a preset out and in at a phone's width (390 px: both layers inside the
+screen, nothing to scroll sideways), checks that reduced motion completes an exit at
+once, and that with `navigator.gpu` hidden the card still goes and comes back.
+
+**Frame cost, measured as CPU time.** On an emulated phone (a 412 by 915 window at two
+device pixels per pixel, CPU throttled 4x, headless Canary 161.0.8219.0, the production
+build, a quiet machine), with the card's layer 372 by 304 CSS px: three exits and three
+enters of each preset at 900 ms, about 55 frames each. Means per preset:
+
+| | Lowest | Highest |
+| --- | --- | --- |
+| The runtime's frame callback | 0.08 ms (fold) | 0.15 ms (pixelate); 0.51 ms for water, whose ripple runs on the shared clock |
+| Submitting the frame's draw | 0.51 ms (water) | 0.94 ms (dissolve) |
+| All main-thread work, per frame | 2.24 ms (glitch) | 2.65 ms (dissolve) |
+
+- No gap between two frames was over 18 ms in any run, the first use of each preset
+  included (its shader compiles then).
+- A run captures the card's layer twice on the way out (as it turns inert, and as the
+  card is unmounted) and three times on the way in, and the panel about three times
+  (the pressed key, the status line). The first run of a preset also captured the wall
+  and the art layer once. In all, five to seven captures a run, none of them per frame.
+- Before the panel's CSS transitions were turned off, the same measurement gave 3.7 to
+  7.6 ms of main-thread work per frame and 15 to 18 captures a run.
+- Not measured: the time a phone's GPU takes for the fragment shaders, a real phone, and
+  the example on the polyfill.
 
 ```sh
 npm run dev:showcase       # builds the library first; localhost:5190/underglass/
@@ -689,7 +759,8 @@ Playwright's WebKit refused admission (no `Element.moveBefore`) and its Firefox 
 no WebGPU adapter, so neither was measured; a real Firefox build has both and is
 untested. `npm run test:showcase` runs the layers, Fluent and Strata scenarios on the
 polyfill in Canary with HTML-in-Canvas switched off; for Strata it checks the relief
-and a real click on a gallery tab.
+and a real click on a gallery tab. The transition effects example is not run on the
+polyfill.
 
 ## Deployment
 

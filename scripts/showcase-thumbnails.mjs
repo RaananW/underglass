@@ -24,6 +24,18 @@ const poses = {
     for (let sent = 0; sent < 2; sent++) { await page.locator(".stage button").filter({ hasText: /send|notify/i }).first().click(); await page.waitForTimeout(500); }
     await page.waitForTimeout(900);
   },
+  // Part way through the longest exit, the card pouring away. In a narrower window the fluid stage is one column, the card over
+  // the keys, which fills the picture; two columns are twice as wide as it and would be cut off on both sides.
+  transitions: async page => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.evaluate(() => window.showcase.controller.settle());
+    await page.waitForTimeout(500);
+    await page.locator("#tx-effect-genie").click();
+    await page.locator("#tx-duration").focus();
+    await page.keyboard.press("End");
+    await page.locator("#tx-toggle").click();
+    await page.waitForTimeout(700);
+  },
 };
 
 const browser = await chromium.launch(browserLaunchOptions({ native: true }));
@@ -33,6 +45,7 @@ try {
   const scaler = await browser.newPage({ deviceScaleFactor: 1, viewport: { width, height } });
   for (const example of examples) {
     if (only.length && !only.includes(example.id)) continue;
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${site}examples/${example.id}`);
     // The example as a current browser shows it: GPU-presented where this browser has it.
     const gpu = await page.waitForFunction(() => window.showcase?.state().mode === "gpu", null, { timeout: 25_000 }).then(() => true, () => false);

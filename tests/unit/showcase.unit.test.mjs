@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { showcaseBase } from "../../examples/showcase/site-policy.mjs";
-import { route, examples, examplePath, exampleFromPath, groups, neighbours, pageMeta, site, thumbnail, thumbnailSize } from "../../examples/showcase/src/catalog.ts";
+import { route, examples, examplePath, exampleFromPath, fluidStage, groups, neighbours, pageMeta, site, thumbnail, thumbnailSize } from "../../examples/showcase/src/catalog.ts";
 import { headTags, noscriptBody, sitemap, robots, notFoundPage, structuredData, defaultImage } from "../../examples/showcase/seo.ts";
 import { inlineCss } from "../../examples/showcase/inline-css.ts";
 
@@ -51,9 +51,11 @@ test("the gallery shows every example once, each with its two pictures, and the 
       assert.ok(bytes.length < (small ? 30_000 : 80_000), `${address} is ${bytes.length} bytes`);
     }
   }
+  // Two examples have a fluid stage; the others share the fixed one.
+  assert.deepEqual(order.filter(fluidStage), ["instrument", "transitions"]);
   // Previous and next follow the catalog and wrap at its ends.
-  assert.deepEqual([neighbours("layers").previous.id, neighbours("layers").next.id], ["instrument", "motion"]);
-  assert.deepEqual([neighbours("instrument").previous.id, neighbours("instrument").next.id], ["strata", "layers"]);
+  assert.deepEqual([neighbours("layers").previous.id, neighbours("layers").next.id], ["transitions", "motion"]);
+  assert.deepEqual([neighbours("transitions").previous.id, neighbours("transitions").next.id], ["instrument", "layers"]);
 });
 test("every page has its own title, description, canonical URL and structured data", () => {
   // The home page, the examples' index (no id) and every example's page.

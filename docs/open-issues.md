@@ -223,6 +223,15 @@ same day and ran in the first suite only, headless and headful, in Canary 161.0.
   takes for their fragment shaders (noise in `burn` and `dissolve`, two operations in `iris`, `scan`, `mosaic` and
   `fold`, three texture samples a pixel in `glitch`, three operations in `water`) is not measured, and neither is a
   layer the size of a screen. Closure: frame times on a real phone, per transition, on a full-screen layer.
+- **The showcase's example is measured the same way.** `examples/transitions` runs the twelve on a 372x304 layer;
+  its frame cost on an emulated phone is in [showcase.md](showcase.md#the-transition-effects-example): CPU time only,
+  headless, no real phone, and not on the polyfill.
+- **`Presence` with an effect can throw while GPU presentation starts or ends.** The runtime refuses `setEffects`
+  during admission ("Effects require idle DOM or admitted GPU without pending lifecycle work"), and `Presence` calls
+  `effectTransition` from a layout effect with nothing to catch it, so a change of `present` in that moment would
+  reach React as an uncaught error. Read from the code, and the refusal itself confirmed in Canary 161.0.8219.0; the
+  showcase's example asks `state()` first and starts nothing meanwhile. Closure: `Presence` (React and Vue) defers or
+  completes the transition instead, with a browser test.
 - **A hidden tab is a synthetic one.** The pause is tested with a `document.hidden` getter and its event, not with
   real background throttling (VAL-004).
 - **The built-in shaders are proved on one GPU.** Identity at progress 0 and nothing at progress 1 are byte-exact on

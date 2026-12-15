@@ -395,8 +395,8 @@ export function Stage({ base, assets = base }: { base: string; assets?: string }
       <p className="links"><a href={`${docs}/guide/getting-started`}>Read the guide</a><a href={`${docs}/reference/api`}>API reference</a>
         <a href={site.repository}>Source on GitHub</a><a href={site.npm}>npm</a></p>
       <h3 id="examples-title">Live examples</h3>
-      {/* The gallery's first group, with its pictures; the rest is one link away. */}
-      <ul className="examples" aria-labelledby="examples-title">{groups[0].ids.map(id =>
+      {/* The first three of the gallery's first group, with their pictures; the rest is one link away. */}
+      <ul className="examples" aria-labelledby="examples-title">{groups[0].ids.slice(0, 3).map(id =>
         <li key={id}><a href={`${base}examples/${id}`}><img src={thumbnail(id, assets, true)} alt="" width={thumbnailSize.small.width} height={thumbnailSize.small.height} decoding="async" />
           <span>{exampleOf(id).number}</span>{exampleOf(id).title}</a></li>)}</ul>
       <p className="links"><a href={`${base}examples`}>All {examples.length} examples</a></p>

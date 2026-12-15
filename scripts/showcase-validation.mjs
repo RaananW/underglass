@@ -1,7 +1,7 @@
 /**
  * End-to-end validation of the public showcase (`examples/showcase`) as it would be published: builds it in
  * an isolated copy of the repository, checks the output files, serves the build under the `/underglass/`
- * base path and drives the gallery in a real browser in a DOM lane and a native (GPU) lane, then runs the
+ * base path and drives the gallery and its examples in a real browser in a DOM lane and a native (GPU) lane, then runs the
  * opt-in polyfill (`src/polyfill.ts`) in a polyfill lane with HTML-in-Canvas switched off.
  *
  * Invoked as `npm run test:showcase`. Environment: `CANVAS_BROWSER_EXECUTABLE` (default Chrome Canary) and
@@ -1376,8 +1376,8 @@ try {
         assert.equal(found.title, "Examples");
         assert.equal(await gallery.title(), "Live HTML-in-Canvas examples | Underglass");
         assert.deepEqual(found.groups, ["Start here", "Real controls at work", "Lit component libraries"]);
-        assert.equal(found.cards.length, 10);
-        assert.equal(new Set(found.cards).size, 10, "Every example has one card");
+        assert.equal(found.cards.length, 11);
+        assert.equal(new Set(found.cards).size, 11, "Every example has one card");
         assert.ok(found.cards.every(href => /^\/underglass\/examples\/[\w-]+$/.test(href)), JSON.stringify(found.cards));
         assert.ok(found.pictures.every(width => width > 0), `Every card has its picture: ${JSON.stringify(found.pictures)}`);
         assert.ok(found.firstCard < 700, `The first card is in the first screen: ${found.firstCard}`);
@@ -1580,6 +1580,183 @@ try {
       assert.ok(instrumentLayers(record.instrument.back).includes("instrument-wall"), "the wall is a layer again");
       assert.equal(await instrument.evaluate(() => document.querySelector(".stage").classList.contains("stage-fluid")), true);
       await instrumentContext.close();
+      // Transition effects: the twelve built-in transitions on a live card, through `Presence`. A preset is picked and
+      // run: the card is gone at the end of the exit and unmounted, and after the enter it is the original controls
+      // again, with what was typed and a real click landing on its button. In the native lane GPU stays on, the effect's
+      // chain is on the card's layer while it runs, the card is not captured between two looks at the middle of a run,
+      // and the GPU draws the effect, then nothing of the card, then the card as it was. In the DOM lane nothing of the
+      // effect is drawn: the card stays as it is for the duration and then goes.
+      const transitionsContext = await laneContext({ viewport: { width: 1280, height: 1100 }, deviceScaleFactor: 1 });
+      const transitions = await transitionsContext.newPage();
+      transitions.on("pageerror", error => errors.push(String(error)));
+      await transitions.goto(`${url}examples/transitions`);
+      await transitions.waitForFunction(() => window.showcase);
+      await transitions.locator("#tx-controls").waitFor();
+      await transitions.locator(".stage").scrollIntoViewIfNeeded();
+      if (lane === "native") await autoAdmission(transitions);
+      /** Drives the example on `page`: its mode (asserted to be the lane's), a rest of the card, and a look at its slot. */
+      const transitionRun = page => {
+        const mode = async label => {
+          const current = await page.evaluate(() => window.showcase.state());
+          assert.equal(current.mode, lane === "native" ? "gpu" : "dom", `transitions ${label}: ${current.reason}`);
+          return current;
+        };
+        const rest = async phase => { await page.locator(`#tx-status[data-phase="${phase}"]`).waitFor({ timeout: 15000 }); await page.evaluate(() => window.showcase.controller.settle()); };
+        // The slot as it is on screen: the output canvas's pixels there with GPU on, the elements' own in ordinary DOM.
+        const slot = async name => {
+          const box = await page.locator("#tx-card").boundingBox();
+          return PNG.sync.read(await page.screenshot({ clip: box, path: join(run, `${lane}-transitions-${name}.png`) }));
+        };
+        return { mode, rest, slot };
+      };
+      // How many pixels of two pictures of the slot differ by more than a tenth of full scale in a channel.
+      const slotDifference = (first, second) => {
+        assert.deepEqual([first.width, first.height], [second.width, second.height]);
+        let changed = 0;
+        for (let offset = 0; offset < first.data.length; offset += 4) if ([0, 1, 2].some(channel => Math.abs(first.data[offset + channel] - second.data[offset + channel]) > 25)) changed++;
+        return changed;
+      };
+      {
+        const { mode, rest, slot } = transitionRun(transitions);
+        record.transitions = { initial: await mode("opened") };
+        assert.deepEqual(record.transitions.initial.layers.map(layer => layer.id).filter(id => id.startsWith("tx-")), ["tx-wall", "tx-card", "tx-controls"]);
+        assert.equal(await transitions.evaluate(() => document.querySelector(".stage").classList.contains("stage-fluid")), true);
+        assert.equal(await transitions.locator(".tx-effects button").count(), 12, "one key for each built-in transition");
+        await transitions.locator("#tx-note").fill("Kept through it");
+        // Focus leaves the card, so the pictures of it show no focus ring; the longest duration leaves time to look at a run.
+        await transitions.locator("#tx-effect-genie").click();
+        assert.equal(await transitions.locator("#tx-effect-genie").getAttribute("aria-pressed"), "true");
+        await transitions.locator("#tx-duration").focus();
+        await transitions.keyboard.press("End");
+        await transitions.locator("#tx-controls").getByText("2400 ms each way.").waitFor();
+        await transitions.mouse.move(2, 2);
+        await transitions.evaluate(() => window.showcase.controller.settle());
+        await transitions.waitForTimeout(250);
+        const resting = await slot("here");
+        // The card's captures so far, read together with where the run is.
+        const cardCaptures = () => transitions.evaluate(() => ({ captures: window.showcase.state().metrics.perLayer["tx-card"]?.captures ?? 0, phase: document.getElementById("tx-status").dataset.phase }));
+        // The exit: `Take away` is pressed, and the middle of the 2.4 s run is looked at twice, 0.4 s apart.
+        await transitions.locator("#tx-toggle").click();
+        await transitions.locator('#tx-status[data-phase="leaving"]').waitFor();
+        await transitions.waitForTimeout(600);
+        const early = await cardCaptures();
+        await transitions.waitForTimeout(400);
+        const late = await cardCaptures();
+        assert.deepEqual([early.phase, late.phase], ["leaving", "leaving"], "both looks are inside the run");
+        const running = await mode("the exit runs");
+        const chain = running.decorativeEffects.find(effect => effect.id === "tx-card");
+        assert.equal(chain?.interaction, "inert", "the card's layer carries the transition's chain, with its content inert");
+        assert.equal(await transitions.locator("#tx-press").evaluate(button => { const box = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return hit === button || button.contains(hit); }), false, "the card takes no input while the effect runs");
+        const middle = await slot("leaving");
+        if (lane === "native") {
+          assert.deepEqual(chain.effects.map(effect => effect.kind), ["custom"], "genie is one custom displacement");
+          assert.equal(late.captures, early.captures, "the card is not captured while its effect runs");
+          assert.ok(slotDifference(resting, middle) > 2000, "the GPU draws the effect on the card");
+        } else assert.ok(slotDifference(resting, middle) < 50, "in ordinary DOM nothing of the effect is drawn");
+        await rest("gone");
+        assert.equal(await transitions.locator(".tx-card").count(), 0, "the card is unmounted at the end of the exit");
+        await transitions.locator("#tx-status").getByText("Gone through Genie (completed · Finished). The card is unmounted.").waitFor();
+        record.transitions.gone = await mode("the card is gone");
+        assert.deepEqual(record.transitions.gone.decorativeEffects.filter(effect => effect.id === "tx-card"), [], "the chain ends with the card");
+        // Nothing of the card is left: where it stood (the slot less its 24 px of padding) is the wall, one colour.
+        await transitions.waitForTimeout(250);
+        const empty = await slot("gone");
+        const at = (x, y) => (y * empty.width + x) * 4, wall = [...empty.data.subarray(at(empty.width >> 1, empty.height >> 1), at(empty.width >> 1, empty.height >> 1) + 3)];
+        let painted = 0;
+        for (let y = 24; y < empty.height - 24; y++) for (let x = 24; x < empty.width - 24; x++) if ([0, 1, 2].some(channel => Math.abs(empty.data[at(x, y) + channel] - wall[channel]) > 6)) painted++;
+        assert.equal(painted, 0, "the slot shows only the wall while the card is gone");
+        assert.ok(slotDifference(resting, empty) > 20000, "the card was in the slot before");
+        // The enter: the card comes back as the original controls, with what was typed, and takes a real click.
+        await transitions.locator("#tx-toggle").click();
+        await rest("here");
+        record.transitions.back = await mode("the card is back");
+        assert.equal(await transitions.locator("#tx-note").inputValue(), "Kept through it");
+        await transitions.waitForTimeout(250);
+        assert.ok(slotDifference(resting, await slot("back")) < 50, "the card is drawn as it was");
+        const press = await transitions.locator("#tx-press").boundingBox();
+        const pressCentre = [press.x + press.width / 2, press.y + press.height / 2];
+        assert.equal(await transitions.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.id, pressCentre), "tx-press");
+        await transitions.mouse.click(...pressCentre);
+        await transitions.locator("#tx-presses").filter({ hasText: "Pressed 1 time" }).waitFor();
+        // Play out and back is the exit, a pause and the enter, by itself; another preset, at the shortest duration.
+        await transitions.locator("#tx-effect-burn").click();
+        await transitions.locator("#tx-duration").focus();
+        await transitions.keyboard.press("Home");
+        await transitions.locator("#tx-controls").getByText("300 ms each way.").waitFor();
+        await transitions.locator("#tx-play").click();
+        await transitions.locator("#tx-status").getByText("Back through Burn (completed · Finished). It takes input again.").waitFor({ timeout: 15000 });
+        await transitions.locator("#tx-press").click();
+        await transitions.locator("#tx-presses").filter({ hasText: "Pressed 2 times" }).waitFor();
+        record.transitions.played = await mode("played out and back");
+        // Leaving the example part way through an exit ends the run with it, and the next example is presented as the lane's.
+        await transitions.locator("#tx-toggle").click();
+        await transitions.getByLabel("Example", { exact: true }).selectOption("layers");
+        await transitions.locator("#studio-title").waitFor();
+        await transitions.evaluate(() => window.showcase.controller.settle());
+        record.transitions.left = await mode("switched to layers");
+        assert.deepEqual(record.transitions.left.layers.map(layer => layer.id).filter(id => id.startsWith("tx-")), []);
+        assert.equal(await transitions.evaluate(() => document.querySelector(".stage").classList.contains("stage-fluid")), false);
+      }
+      await transitionsContext.close();
+      // On a phone the example fits the screen's width: the card's slot above the controls, nothing to scroll sideways,
+      // and a tap runs a preset out and in.
+      const transitionsPhone = await laneContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      {
+        const phone = await transitionsPhone.newPage();
+        phone.on("pageerror", error => errors.push(String(error)));
+        await phone.goto(`${url}examples/transitions`);
+        await phone.waitForFunction(() => window.showcase);
+        await phone.locator("#tx-controls").waitFor();
+        await phone.locator(".stage").scrollIntoViewIfNeeded();
+        if (lane === "native") await autoAdmission(phone);
+        const { mode, rest } = transitionRun(phone);
+        await mode("on a phone");
+        record.transitionsPhone = await phone.evaluate(() => { const box = id => { const rect = document.getElementById(id).getBoundingClientRect(); return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top + scrollY) }; };
+          return { viewport: innerWidth, width: document.documentElement.scrollWidth, stage: Math.round(document.querySelector(".stage").getBoundingClientRect().width), card: box("tx-card"), controls: box("tx-controls") }; });
+        assert.ok(record.transitionsPhone.width <= record.transitionsPhone.viewport, `no sideways scroll: ${JSON.stringify(record.transitionsPhone)}`);
+        for (const part of [record.transitionsPhone.card, record.transitionsPhone.controls]) assert.ok(part.left >= 0 && part.right <= record.transitionsPhone.viewport, `a layer is inside the screen: ${JSON.stringify(record.transitionsPhone)}`);
+        assert.ok(record.transitionsPhone.controls.top > record.transitionsPhone.card.top, "the controls are under the card");
+        await phone.locator("#tx-effect-fold").tap();
+        await phone.locator("#tx-toggle").tap();
+        await rest("gone");
+        assert.equal(await phone.locator(".tx-card").count(), 0);
+        await mode("gone, on a phone");
+        await phone.locator("#tx-toggle").tap();
+        await rest("here");
+        await phone.locator("#tx-press").tap();
+        await phone.locator("#tx-presses").filter({ hasText: "Pressed 1 time" }).waitFor();
+        await mode("back, on a phone");
+        await phone.screenshot({ path: join(run, `${lane}-transitions-phone.png`) });
+      }
+      await transitionsPhone.close();
+      // With reduced motion a transition completes at once: the card is gone well inside the 900 ms it would take.
+      const transitionsCalm = await laneContext({ viewport: { width: 1280, height: 1100 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+      {
+        const calm = await transitionsCalm.newPage();
+        calm.on("pageerror", error => errors.push(String(error)));
+        await calm.goto(`${url}examples/transitions`);
+        await calm.waitForFunction(() => window.showcase);
+        await calm.locator("#tx-controls").waitFor();
+        await calm.locator(".stage").scrollIntoViewIfNeeded();
+        if (lane === "native") await autoAdmission(calm);
+        const { mode } = transitionRun(calm);
+        await calm.locator("#tx-effect-iris").click();
+        const took = await calm.evaluate(() => new Promise(done => {
+          const status = document.getElementById("tx-status"), started = performance.now();
+          new MutationObserver(() => { if (status.dataset.phase === "gone") done(performance.now() - started); }).observe(status, { attributes: true });
+          document.getElementById("tx-toggle").click();
+        }));
+        assert.ok(took < 400, `reduced motion completes at once: ${took} ms`);
+        await calm.locator("#tx-status").getByText("Gone through Iris (completed · Reduced motion). The card is unmounted.").waitFor();
+        assert.equal(await calm.locator(".tx-card").count(), 0);
+        await calm.locator("#tx-toggle").click();
+        await calm.locator('#tx-status[data-phase="here"]').waitFor();
+        await calm.locator("#tx-press").click();
+        await calm.locator("#tx-presses").filter({ hasText: "Pressed 1 time" }).waitFor();
+        record.transitionsReduced = { took, mode: (await mode("with reduced motion")).mode };
+      }
+      await transitionsCalm.close();
       // With `navigator.gpu` hidden, enabling GPU must fall back to DOM with a GPU reason and keep the user's input.
       if (lane === "dom") {
         const unsupported = await browser.newContext({ viewport: { width: 1280, height: 1100 } });
@@ -1594,6 +1771,22 @@ try {
         assert.equal(record.syntheticUnsupported.mode, "dom");
         assert.match(record.syntheticUnsupported.reason, /WebGPU|GPU/i);
         assert.equal(await fallback.locator("#studio-title").inputValue(), "Retained fallback");
+        // Without WebGPU the transition effects still take the card away and bring it back: nothing is drawn of a custom
+        // effect, the card goes at the end of the exit and returns as the original controls.
+        await fallback.getByLabel("Example", { exact: true }).selectOption("transitions");
+        await fallback.locator("#tx-controls").waitFor();
+        await fallback.locator("#tx-note").fill("No WebGPU");
+        await fallback.locator("#tx-effect-glitch").click();
+        await fallback.locator("#tx-toggle").click();
+        await fallback.locator('#tx-status[data-phase="gone"]').waitFor({ timeout: 15000 });
+        assert.equal(await fallback.locator(".tx-card").count(), 0, "without WebGPU the card still goes");
+        await fallback.locator("#tx-toggle").click();
+        await fallback.locator('#tx-status[data-phase="here"]').waitFor({ timeout: 15000 });
+        assert.equal(await fallback.locator("#tx-note").inputValue(), "No WebGPU");
+        await fallback.locator("#tx-press").click();
+        await fallback.locator("#tx-presses").filter({ hasText: "Pressed 1 time" }).waitFor();
+        record.transitionsUnsupported = await fallback.evaluate(() => window.showcase.state());
+        assert.equal(record.transitionsUnsupported.mode, "dom");
         await unsupported.close();
       }
       assert.deepEqual(errors, []);

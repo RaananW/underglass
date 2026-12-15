@@ -642,3 +642,35 @@ footer a:hover { color: var(--text); }
   .stage-fluid .ug-panel { padding: 12px; }
 }
 .ig-note { margin: 0; color: var(--strata-colour-muted); font-size: var(--strata-font-size-small, 13px); }
+
+/* ---------- 11 Transition effects ---------- */
+/* On the fluid stage (above): the card's slot and the controls are its two grid items, side by side where there is room and one under
+   the other on a phone. The slot keeps its size while the card is gone, so the stage is not laid out again; its padding leaves room
+   for the card's shadow inside the layer, which is what an effect is drawn in. */
+.stage-fluid .tx-wall { position: absolute; inset: 0; background: var(--strata-colour-stage); }
+.stage-fluid .tx-slot, .stage-fluid .tx-controls { position: relative; margin: 0; min-width: 0; }
+.stage-fluid .tx-slot { box-sizing: border-box; height: 344px; padding: 24px; align-self: center; }
+.stage-fluid .tx-slot .tx-card { box-sizing: border-box; height: 100%; padding: 20px; display: flex; flex-direction: column; gap: var(--strata-gap-group, 16px); overflow: hidden; }
+.tx-card > h3 { margin: 0; }
+.tx-band { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px; border-radius: 10px; color: white;
+  background: linear-gradient(105deg, #ff5a36, #ff5fa2 48%, #6d4aff); font: 650 15px/1.2 var(--display); letter-spacing: .02em; }
+.tx-band b { font-size: 26px; letter-spacing: -.02em; }
+.tx-row { justify-content: space-between; }
+.tx-row output { flex: 1; min-width: 0; color: var(--strata-colour-muted); font-size: var(--strata-font-size-small, 13px); }
+.stage-fluid .tx-controls { display: flex; flex-direction: column; gap: var(--strata-gap-group, 16px); }
+.tx-controls > h3, .tx-controls p { margin: 0; }
+.tx-effects { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--strata-gap-control, 8px); }
+.tx-effects .ug-toggle-button { min-width: 0; padding-inline: 4px; }
+.tx-does, .tx-hint { color: var(--strata-colour-muted); font-size: var(--strata-font-size-small, 13px); line-height: 1.5; }
+.tx-does { min-height: 3em; }
+.tx-status { display: block; min-height: 3em; font-size: var(--strata-font-size-small, 13px); line-height: 1.5; }
+/* With GPU presentation, a CSS transition inside a layer is a capture and an upload of that whole layer for every frame it lasts. A
+   key of the panel would run its own (the press, the hover) for a third of a second while the card's effect runs: about twelve captures
+   of the panel a press. So on the GPU a state change here is one capture; in ordinary DOM the keys keep their transitions. */
+.is-gpu .tx-controls *, .is-gpu .tx-controls *::before, .is-gpu .tx-controls *::after,
+.is-gpu .tx-slot *, .is-gpu .tx-slot *::before, .is-gpu .tx-slot *::after { transition: none; }
+@media (max-width: 600px) {
+  .stage-fluid .tx-slot { height: 304px; padding: 12px; }
+  .stage-fluid .tx-slot .tx-card { padding: 14px; gap: 12px; }
+  .tx-effects { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

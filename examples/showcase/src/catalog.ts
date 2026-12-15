@@ -136,19 +136,36 @@ export const examples = [
       ],
       css: "The CSS presentation is the honest baseline: the same tokens draw gradients, inset and drop shadows, so a knob still reads as a knob. CSS cannot light a neighbouring face from a lamp, reflect the faceplate in a metal cap, or turn a mesh on a spring.",
     } },
+  { id: "transitions", number: "11", title: "Transition effects", category: "Transitions",
+    summary: "Twelve built-in transition effects on one live card: burn, iris, genie, fold and more take it away and bring it back, with its controls and what you typed.",
+    detail: "Pick an effect and play it. The card is a layer with a text field, a switch and a counting button. Presence runs the effect as the card's exit and as its enter, so the card is unmounted while it is gone and comes back with what you typed. While an effect runs the card takes no input; the controls beside it are another layer and keep working.",
+    gpu: {
+      headline: "A layer leaves through a shader and comes back as the same controls.",
+      points: [
+        "Each effect is a chain of one to three per-pixel operations on the card's rendered pixels. Its parameters follow the progress every frame, and the card is not captured again while it runs.",
+        "Burn, iris, scan, mosaic, exposure, blinds, water, pixelate, glitch, genie and fold are WGSL that ships in @underglass/react; dissolve is the built-in noise mask. Each sizes itself from the layer, so the same twelve serve a toast and a whole page.",
+        "The card is inert only while an effect runs. After its enter it is the original React subtree again, with native hit testing.",
+      ],
+      css: "CSS can fade, slide, scale and clip a card away, and a gradient mask can wipe it. It cannot burn it along a noise front, pour it through a point or tear it into slices: those mask or move single pixels of rendered HTML. In ordinary DOM, and with reduced motion, nothing of the effect is drawn: the card goes and comes back.",
+    } },
 ] as const satisfies readonly { id: string; gpu: GPUReason; [key: string]: unknown }[];
 
 /** The id of one catalog example, such as `"layers"` or `"pond"`. */
 export type ExampleId = typeof examples[number]["id"];
 /**
  * The gallery's groups (`/examples`), in page order, each with its examples in catalog order. Every example is in
- * exactly one (`tests/unit/showcase.unit.test.mjs`). The first group is what the home page shows too.
+ * exactly one (`tests/unit/showcase.unit.test.mjs`). The home page shows the first three of the first group.
  */
 export const groups = [
-  { id: "start", title: "Start here", note: "What the GPU adds to a live page, and one honest look at where CSS is enough.", ids: ["motion", "effects", "compare"] },
+  { id: "start", title: "Start here", note: "What the GPU adds to a live page, and one honest look at where CSS is enough.", ids: ["motion", "effects", "compare", "transitions"] },
   { id: "apps", title: "Real controls at work", note: "Forms, lists and a camera feed: ordinary React state under a GPU presentation.", ids: ["layers", "presence", "tasks", "pond", "fluent"] },
   { id: "libraries", title: "Lit component libraries", note: "Strata, the component library built on Underglass, from flat CSS to machined parts.", ids: ["strata", "instrument"] },
 ] as const satisfies readonly { id: string; title: string; note: string; ids: readonly ExampleId[] }[];
+/**
+ * Whether an example's stage is fluid (`.stage-fluid`): as wide as the page and as tall as its content, so it reflows to a
+ * phone's width. The others share the fixed 1040x700 stage, which scrolls sideways on a small screen.
+ */
+export const fluidStage = (id: ExampleId) => id === "instrument" || id === "transitions";
 /** The example with `id`. */
 export const exampleOf = (id: ExampleId) => examples.find(example => example.id === id)!;
 /** The examples before and after `id` in catalog order; the first follows the last. */

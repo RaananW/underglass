@@ -13,7 +13,7 @@ import { createRoot } from "react-dom/client";
 import { version as reactDOMVersion } from "react-dom";
 import type { CanvasController } from "@underglass/react";
 import { loadExample } from "./examples";
-import { examplePath, examplesPath, exampleFromPath, examples, exampleOf, groups, neighbours, pageMeta, previews as previewNames, route, site, thumbnail, thumbnailSize, type ExampleId } from "./catalog";
+import { examplePath, examplesPath, exampleFromPath, examples, exampleOf, fluidStage, groups, neighbours, pageMeta, previews as previewNames, route, site, thumbnail, thumbnailSize, type ExampleId } from "./catalog";
 import { detectSupport, explain, flags, type Support } from "./support";
 import { analyticsEnabled, startAnalytics, track, trackSupport, type Api } from "./analytics";
 import { installPolyfill, polyfillExcluded, polyfillLinks, polyfillOffers, polyfillPossible, removePolyfill } from "./polyfill";
@@ -161,7 +161,7 @@ function Studio({ opening }: { opening: ExampleId }) {
   // The stage's form follows the example on it, not the URL: `Demo` reports it in the commit that swaps the example in, so
   // the example that stays on stage while the next one loads keeps its own stage (`.stage-fluid` lays out the Instrument
   // gallery's wall). The class is written here rather than rendered, so a render of this page never changes it.
-  const onStage = useCallback((id: ExampleId) => { frame.current?.classList.toggle("stage-fluid", id === "instrument"); }, []);
+  const onStage = useCallback((id: ExampleId) => { frame.current?.classList.toggle("stage-fluid", fluidStage(id)); }, []);
   // The example on stage, and the ones before and after it in the catalog.
   const current = exampleOf(selected), { previous, next } = neighbours(selected);
   useEffect(() => {
@@ -353,9 +353,9 @@ function Studio({ opening }: { opening: ExampleId }) {
       </div>
       <div className="stage-frame" id="stage-frame">
         <div className="stage-chrome" aria-hidden="true"><i /><i /><i /><span>{gpu ? polyfilled ? "webgpu · html-in-canvas polyfill" : "webgpu · shared compositor" : "ordinary dom"}</span>
-          {selected !== "instrument" && <span className="scroll-hint">scroll sideways &#8594;</span>}</div>
+          {!fluidStage(selected) && <span className="scroll-hint">scroll sideways &#8594;</span>}</div>
         <div className="stage-scroll" role="region" aria-label="Live example canvas; scroll horizontally on small screens" tabIndex={0}>
-          <div className={opening === "instrument" ? "stage stage-fluid" : "stage"} ref={frame} /></div>
+          <div className={fluidStage(opening) ? "stage stage-fluid" : "stage"} ref={frame} /></div>
       </div>
       <div className="status-row">
         {modePill}
@@ -385,7 +385,7 @@ function Studio({ opening }: { opening: ExampleId }) {
           <p>{current.gpu.css}</p>
         </div>
       </section>
-      <p className="stage-note">Same original controls in DOM and GPU. {selected === "instrument" ? "This example reflows to the width of your screen." : "On smaller screens, scroll the stage sideways."} Nothing you type or film leaves your browser.</p>
+      <p className="stage-note">Same original controls in DOM and GPU. {fluidStage(selected) ? "This example reflows to the width of your screen." : "On smaller screens, scroll the stage sideways."} Nothing you type or film leaves your browser.</p>
       <nav className="studio-next" aria-label="More examples">
         <ExampleCard id={next.id} label="Next example" onClick={event => follow(event, next.id)} />
         <a className="all-examples" href={pageURL()}>All {examples.length} examples <span aria-hidden="true">&#8594;</span></a>
