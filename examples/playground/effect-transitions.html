@@ -6,8 +6,9 @@
 </head>
 <body>
   <h1>Effect transitions</h1>
-  <p>Three enrolled layers: a control panel that stays, a card that <code>effectTransition</code> takes away and brings
-    back, and a stage whose <code>Presence</code> enters and exits through an effect.</p>
+  <p>Four enrolled layers: a control panel that stays, a card that <code>effectTransition</code> takes away and brings
+    back, a stage whose <code>Presence</code> enters and exits through an effect, and a next card that
+    <code>effectHandover</code> brings in while the card goes out.</p>
   <div id="frame"><canvas id="capture" hidden></canvas><canvas id="output" hidden></canvas><div id="ordinary"></div><div id="overlay"></div></div>
   <pre id="status" role="status"></pre>
   <script type="module" src="/src/demo/effect-transitions-demo.tsx"></script>

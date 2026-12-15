@@ -10,8 +10,12 @@ button, input { font: inherit; }
 .transition-layer { position: absolute; top: 20px; width: 160px; height: 180px; }
 #card { left: 250px; }
 #stage { left: 450px; }
+#next { left: 250px; top: 220px; }
+/* `?stacked`: the next card lies exactly over the card, as the page that takes another's place does. */
+#next.stacked { top: 20px; }
 .transition-card { width: 160px; height: 180px; box-sizing: border-box; padding: 12px; }
 #card-face { background: rgb(20,200,90); color: black; }
 #stage-card { background: rgb(150,40,200); color: white; }
+#next-face { background: rgb(240,180,30); color: black; }
 .transition-card button { margin-top: 8px; }
 .transition-card input { width: 116px; }

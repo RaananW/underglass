@@ -2,9 +2,9 @@
  * Effect transitions: a layer leaving or arriving through an effect chain. A `TransitionEffect` (from
  * `defineTransitionEffect`) names the chain's operations and gives their parameters for a progress of 0 (the layer
  * untouched) to 1 (nothing left of it); `controller.effectTransition` runs one over time on a layer, with the layer's
- * content inert meanwhile. This module holds the public types, the definition's validation and the pure parts of a
- * run (the chain at a progress, the timing); the runtime owns the frames. The built-in definitions are in
- * `transitions-pack.ts`.
+ * content inert meanwhile, and `controller.effectHandover` runs two on one clock: one layer out, another in. This
+ * module holds the public types, the definition's validation and the pure parts of a run (the chain at a progress,
+ * the timing); the runtime owns the frames. The built-in definitions are in `transitions-pack.ts`.
  */
 import { validateEffects, type ApplicationEffect, type EffectDescriptor } from "./effects.js";
 import { easing } from "./timeline.js";
@@ -41,6 +41,28 @@ export interface EffectTransitionOptions {
    * with the layer as it is, interactive.
    */
   direction?: "out" | "in";
+}
+/**
+ * The effect of `controller.effectHandover`: one for both layers, or one for the layer that leaves (`out`) and one
+ * for the layer that arrives (`in`).
+ */
+export type HandoverEffect = TransitionEffect | { readonly out: TransitionEffect; readonly in: TransitionEffect };
+/**
+ * Timing of `controller.effectHandover`. Times are milliseconds; `duration` plus `delay` plus the size of `offset` is
+ * at most 60000.
+ */
+export interface EffectHandoverOptions {
+  /** How long each of the two layers takes. */
+  duration: number;
+  /** Time before either layer moves; the arriving layer is not drawn meanwhile. */
+  delay?: number;
+  /** `linear` (the default), a named CSS easing or `cubic-bezier(...)`, for both layers. */
+  easing?: string;
+  /**
+   * How long after the leaving layer starts the arriving one does. 0 (the default) moves both together; `duration`
+   * brings the one in when the other has gone; in between they overlap. Negative starts the arriving layer first.
+   */
+  offset?: number;
 }
 /** An effect transition as an enter or exit of `Presence`: the effect and its timing. `Presence` sets the direction. */
 export interface EffectMotion extends Omit<EffectTransitionOptions, "direction"> {
@@ -112,5 +134,26 @@ export function transitionTiming(effect: TransitionEffect, options: EffectTransi
     duration, delay, direction, target,
     progress: (from: number, elapsed: number) => from + (target - from) * clamp(curve.at(clamp((elapsed - delay) / duration))),
     ended: (elapsed: number) => elapsed - delay >= duration,
+  };
+}
+/** The timing of one run of an effect transition, from `transitionTiming`. */
+export type TransitionTiming = ReturnType<typeof transitionTiming>;
+/**
+ * Validates the arguments of an effect handover and returns the effect and timing of its two runs, which share one
+ * clock: the layer that leaves (`out`) and the one that arrives (`in`), the later of them delayed by `offset`.
+ */
+export function handoverTimings(effect: HandoverEffect, options: EffectHandoverOptions) {
+  const single = transitionEffects.has(effect as TransitionEffect);
+  const pair = single ? { out: effect as TransitionEffect, in: effect as TransitionEffect } : effect as { out: TransitionEffect; in: TransitionEffect };
+  if (!pair || (!single && Object.keys(pair).sort().join() !== "in,out") || !transitionEffects.has(pair.out) || !transitionEffects.has(pair.in)) {
+    throw new Error("Effect handovers require an effect from defineTransitionEffect, or { out, in } of them");
+  }
+  if (!options || Object.keys(options).some(key => !["duration", "delay", "easing", "offset"].includes(key))) throw new Error("Unsupported effect handover option");
+  const { duration, delay = 0, easing, offset = 0 } = options;
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(delay) || delay < 0 || !Number.isFinite(offset)
+    || duration + delay + Math.abs(offset) > 60000) throw new Error("Effect handovers require a duration above 0 and a finite offset, at most 60000ms including delay and offset");
+  return {
+    out: { effect: pair.out, timing: transitionTiming(pair.out, { duration, delay: delay + Math.max(0, -offset), easing, direction: "out" }) },
+    in: { effect: pair.in, timing: transitionTiming(pair.in, { duration, delay: delay + Math.max(0, offset), easing, direction: "in" }) },
   };
 }

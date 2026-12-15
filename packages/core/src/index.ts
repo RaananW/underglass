@@ -29,6 +29,7 @@ export type { CompiledAnimation, CompiledProgramSet, ShaderProgram, ShaderBindin
 export type { Ripple } from "./ripple.js";
 export { defineEffect } from "./effects.js";
 export type { ApplicationEffect, ParameterRange, EffectDescriptor, EffectTime, EffectHandle, EffectResult, MaterialDescriptor, MaterialHandle, CustomMaterial, ReliefMaterial, ObjectsMaterial, StageMaterial, InstrumentMaterial } from "./effects.js";
+export type { HandoverEffect, EffectHandoverOptions } from "./effect-transition.js";
 export { defineTransitionEffect } from "./effect-transition.js";
 export type { TransitionEffect, TransitionOperation, EffectTransitionOptions, EffectMotion } from "./effect-transition.js";
 export { dissolveTransition, burnTransition, irisTransition, scanTransition, mosaicTransition, exposureTransition, blindsTransition, waterTransition, pixelateTransition, glitchTransition, genieTransition, foldTransition } from "./transitions-pack.js";

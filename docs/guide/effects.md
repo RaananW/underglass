@@ -226,6 +226,49 @@ All but `dissolveTransition` are custom effects and need WebGPU.
 </Presence>
 ```
 
+### From one layer to another
+
+`effectHandover` takes one layer out while another comes in, as one call with one
+handle. Use it to swap a page for the next one, or one card for another:
+
+```tsx
+import { burnTransition, irisTransition } from "@underglass/react";
+
+// "page-home" is on screen and "page-settings" is mounted: hand over, then remove the old page
+await gpu.effectHandover("page-home", "page-settings", burnTransition, { duration: 600 }).finished;
+removePage("home");
+
+// each layer its own transition, the new card 150 ms after the old one starts to go
+gpu.effectHandover("card-1", "card-2", { out: burnTransition, in: irisTransition }, { duration: 500, offset: 150 });
+```
+
+- Both layers run on **one clock**. They change in the same frames, each drawn once,
+  and a hidden tab or a shader that still compiles holds both, so they cannot drift
+  apart. The frames are the same GPU-only work as for one transition.
+- The effect is one transition for both layers, or `{ out, in }` for each its own.
+- Each layer takes `duration`. `offset` starts the arriving layer that many
+  milliseconds after the leaving one: `0` (the default) moves them together,
+  `offset: duration` brings the one in when the other has gone, and anything in
+  between overlaps them. A negative offset starts the arriving layer first. The
+  arriving layer is not drawn before its start. `duration`, `delay` and the size of
+  `offset` are at most 60000 together; `easing` applies to both.
+- Each layer ends as after its own transition. The one that left **stays gone**, with
+  its content inert, until you remove it, so remove it when `finished` resolves. The
+  one that arrived is as it is, interactive. Until it is removed, the layer that left
+  still takes the clicks on its own area, which matters when it lies over the other.
+- `handle.cancel()` ends both: each layer shows as it is, interactive, including one
+  that had already gone. If one of them ends by itself (you removed it, or gave it
+  another effect), the other goes on to its own end.
+- `finished` resolves when both have ended: `completed` when both completed,
+  otherwise `cancelled` with the reason of the first that was.
+- Handing over in the other direction with the same effect while a handover runs
+  turns both layers round from where they are.
+- Both layers must be enrolled when you call it, and they must be two layers. A call
+  that is refused for either layer changes neither.
+- Ordinary DOM, reduced motion and a hidden tab behave as for one transition: with
+  reduced motion the handover completes at once, with the one layer inert and the
+  other interactive.
+
 ### Your own transition
 
 A transition effect is a chain of 1–3 operations and a function that gives their
