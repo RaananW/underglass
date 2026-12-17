@@ -17,6 +17,7 @@ Start here if you are using Underglass or writing components for it.
 8. [Browsers without HTML-in-Canvas](guide/polyfill.md): GPU mode through the opt-in polyfill, and what it costs.
 9. [Other frameworks and plain DOM](guide/frameworks.md): the core runtime without React, and writing an adapter.
 10. [Prerendering and hydration](guide/server-rendering.md): HTML rendered ahead of time, hydrated in place.
+11. [Astro](guide/astro.md): an Underglass application in a `client:only` React island.
 
 ## Reference
 

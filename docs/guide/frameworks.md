@@ -5,7 +5,7 @@ the GPU engine, the mount boundary, layers, motion and effects. It imports no UI
 framework. `@underglass/react` and `@underglass/vue` are thin adapters over it.
 Anything that can put elements in a `<div>` can use the core: plain DOM, a framework
 adapter, or an Astro island that uses one of them (with a `client:only` directive,
-since GPU presentation runs only in the browser).
+since GPU presentation runs only in the browser: see [Astro](astro.md)).
 
 Everything in [Concepts](concepts.md) still holds. Layers are original elements, the
 GPU draws them, and native hit testing, focus and input stay on those elements.

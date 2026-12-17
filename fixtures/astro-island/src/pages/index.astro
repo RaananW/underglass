@@ -1,0 +1,22 @@
+---
+/**
+ * Underglass in an Astro page. The stage frame is plain server-rendered HTML, outside every React root, as
+ * `createCanvasHosts` requires. The island renders only its own controls (an Enable GPU button and the mode); it
+ * mounts the Underglass application into the frame from an effect, in the browser only (`client:only`).
+ */
+import UnderglassIsland from "../UnderglassIsland.jsx";
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,"><title>Underglass in an Astro island</title>
+</head>
+<body style="margin: 0; font-family: system-ui, sans-serif">
+  <main style="padding: 16px">
+    <h1 style="margin: 0 0 12px; font-size: 20px">Underglass in an Astro island</h1>
+    <div id="stage" style="position: relative; width: 640px; height: 320px; background: #ece9f5"></div>
+    <UnderglassIsland client:only="react" frame="stage" />
+  </main>
+</body>
+</html>

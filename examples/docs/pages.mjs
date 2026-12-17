@@ -36,6 +36,7 @@ export const sidebar = [
     ["guide/polyfill.md", "guide/polyfill"],
     ["guide/frameworks.md", "guide/frameworks"],
     ["guide/server-rendering.md", "guide/server-rendering"],
+    ["guide/astro.md", "guide/astro"],
   ] },
   { label: "Reference", pages: [
     ["api.md", "reference/api"],
