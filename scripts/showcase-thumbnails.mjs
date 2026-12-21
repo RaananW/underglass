@@ -45,7 +45,9 @@ try {
   const scaler = await browser.newPage({ deviceScaleFactor: 1, viewport: { width, height } });
   for (const example of examples) {
     if (only.length && !only.includes(example.id)) continue;
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // Fit the entire fluid desktop or editor in the card, including the controls at both edges.
+    const viewportWidth = example.id === "glass" ? 1040 : example.id === "photo" ? 1098 : 1280;
+    await page.setViewportSize({ width: viewportWidth, height: 900 });
     await page.goto(`${site}examples/${example.id}`);
     // The example as a current browser shows it: GPU-presented where this browser has it.
     const gpu = await page.waitForFunction(() => window.showcase?.state().mode === "gpu", null, { timeout: 25_000 }).then(() => true, () => false);

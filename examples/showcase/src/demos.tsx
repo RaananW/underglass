@@ -7,13 +7,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Surface } from "@underglass/react";
-import { fluidStage, type ExampleId } from "./catalog";
+import type { ExampleId } from "./catalog";
 import { loadExample, loadedExample } from "./examples";
 import { Backdrop, type BackdropTheme } from "./shared";
 import { ART, SceneProvider, useArt } from "./scene";
 
 // Which backdrop scenery each example gets (see `Backdrop` in `shared.tsx`).
-const themes: Record<ExampleId, BackdropTheme> = { layers: "postcard", motion: "deck", effects: "lab", presence: "notices", tasks: "tasks", pond: "pond", fluent: "fluent", compare: "compare", strata: "strata", instrument: "strata", transitions: "strata" };
+const themes: Partial<Record<ExampleId, BackdropTheme>> = { layers: "postcard", motion: "deck", effects: "lab", presence: "notices", tasks: "tasks", pond: "pond", fluent: "fluent", compare: "compare", strata: "strata" };
 
 /**
  * One React root for every example. Switching examples swaps the enrolled
@@ -35,13 +35,12 @@ export function Demo({ id, onReady, onStage }: { id: ExampleId; onReady(change: 
     });
   }, [onReady]);
   const Example = loadedExample(selected)!;
+  const theme = themes[selected];
   // Paint order is DOM order: the backdrop first, then the persistent art layer, then the example's
   // own layers. The `key` on each example makes React reset its local state when you switch.
   return <SceneProvider>
     <StageForm id={selected} onStage={onStage} />
-    {/* An example with a fluid stage (the Instrument gallery, the transition effects) has a wall of its own: the
-        fixed-size backdrop is not rendered. */}
-    {!fluidStage(selected) && <Backdrop theme={themes[selected]} />}
+    {theme && <Backdrop theme={theme} />}
     <SceneArt />
     <Example key={selected} />
   </SceneProvider>;
@@ -63,6 +62,6 @@ function StageForm({ id, onStage }: { id: ExampleId; onStage(id: ExampleId): voi
 // postcard landscape's position), so it stays enrolled under a stable id.
 function SceneArt() {
   const art = useArt();
-  return <Surface id={ART} decorative layout={art?.layout ?? { x: 378, y: 330, width: 350, height: 346, overflow: "hidden" }}
+  return <Surface id={ART} decorative className={art?.className} layout={art?.layout ?? { x: 378, y: 330, width: 350, height: 346, overflow: "hidden" }}
     appearance={art?.appearance}>{art?.content}</Surface>;
 }

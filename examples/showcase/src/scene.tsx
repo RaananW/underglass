@@ -46,7 +46,7 @@ export function residentChain(): EffectDescriptor[] {
 }
 
 /** What an example publishes for the art layer: its box, optional appearance and React content. */
-export interface ArtSpec { layout: Layout; appearance?: Appearance; content: ReactNode }
+export interface ArtSpec { layout: Layout; appearance?: Appearance; className?: string; content: ReactNode }
 /**
  * Outcome of `setChain`. `ok` is false when the runtime refused the chain (see `error`).
  * `customDropped` means `setEffects` refused the custom operation, so the chain was applied without it. The
@@ -64,10 +64,9 @@ const SceneContext = createContext<Scene | null>(null);
 const ArtContext = createContext<ArtSpec | undefined>(undefined);
 
 /**
- * Owns the one decorative art layer that persists across examples. Custom WGSL
- * is compiled per layer during fresh GPU admission, so the art layer always
- * carries the aurora definition (at identity strength unless the shader lab
- * asks for more). Ordinary DOM ends effect handles as "fallback"; the chain is
+ * Owns the one decorative art layer that persists across examples. The default
+ * chain carries the aurora definition at identity strength. Ordinary DOM ends
+ * effect handles as "fallback"; the chain is
  * then re-attached so the next explicit admission compiles it again.
  */
 export function SceneProvider({ children }: { children: ReactNode }) {
@@ -122,7 +121,12 @@ export function SceneProvider({ children }: { children: ReactNode }) {
   }, [attach]);
   const scene = useMemo<Scene>(() => ({
     publish: setArt, mode: () => controller.state().mode,
-    setChain: chain => { desired.current = chain; return attach(chain); },
+    setChain: chain => {
+      // Child cleanups restore the default chain on a switch, but not after the whole scene has retired.
+      if (!alive.current) return { ok: false, customDropped: false, error: "Scene disposed" };
+      desired.current = chain;
+      return attach(chain);
+    },
   }), [attach, controller]);
   return <SceneContext.Provider value={scene}><ArtContext.Provider value={art}>{children}</ArtContext.Provider></SceneContext.Provider>;
 }

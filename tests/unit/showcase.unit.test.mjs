@@ -52,11 +52,10 @@ test("the gallery shows every example once, each with its two pictures, and the 
       assert.ok(bytes.length < (small ? 30_000 : 80_000), `${address} is ${bytes.length} bytes`);
     }
   }
-  // Two examples have a fluid stage; the others share the fixed one.
-  assert.deepEqual(order.filter(fluidStage), ["instrument", "transitions"]);
+  assert.deepEqual(order.filter(fluidStage), ["instrument", "transitions", "glass", "photo"]);
   // Previous and next follow the catalog and wrap at its ends.
-  assert.deepEqual([neighbours("layers").previous.id, neighbours("layers").next.id], ["transitions", "motion"]);
-  assert.deepEqual([neighbours("transitions").previous.id, neighbours("transitions").next.id], ["instrument", "layers"]);
+  assert.deepEqual([neighbours("layers").previous.id, neighbours("layers").next.id], ["photo", "motion"]);
+  assert.deepEqual([neighbours("photo").previous.id, neighbours("photo").next.id], ["glass", "layers"]);
 });
 test("every page has its own title, description, canonical URL and structured data", () => {
   // The home page, the examples' index (no id) and every example's page.

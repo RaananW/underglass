@@ -148,6 +148,28 @@ export const examples = [
       ],
       css: "CSS can fade, slide, scale and clip a card away, and a gradient mask can wipe it. It cannot burn it along a noise front, pour it through a point or tear it into slices: those mask or move single pixels of rendered HTML. In ordinary DOM, and with reduced motion, nothing of the effect is drawn: the card goes and comes back.",
     } },
+  { id: "glass", number: "12", title: "Liquid Glass", topic: "Draggable React windows in WebGPU", category: "Desktop",
+    summary: "Drag two translucent React windows across a mountain sunset. WebGPU bends the wallpaper under the glass while your notes and sliders stay native.",
+    detail: "Drag either title bar or focus it and use the arrow keys. Write a field note, change the sky and move the sun. The pointer casts a reflection across the desktop.",
+    gpu: {
+      headline: "Bend the desktop, not the controls.",
+      points: [
+        "A displacement shader refracts the wallpaper around each rounded window edge. A second operation adds a reflection that follows the pointer.",
+        "The windows move as separate layers. Their text, selection and native hit regions move together, outside the distortion.",
+      ],
+      css: "Translucent panels work in CSS. Here the glass also changes where the compositor samples the wallpaper. In DOM mode and with reduced motion the windows still move, without refraction or the moving light.",
+    } },
+  { id: "photo", number: "13", title: "Photo editor", topic: "Live React photo filters in WebGPU", category: "Photography",
+    summary: "Try 24 live photo filters in React. Adjust strength, exposure and contrast, compare with the original and save a PNG. Your photo stays on this device.",
+    detail: "Pick a film, colour, monochrome or duotone look. Start with St. Mary Lake or open your own photo. Compare the edit with the original and save a local copy.",
+    gpu: {
+      headline: "One image, 24 colour grades, no round trip to a server.",
+      points: [
+        "One WGSL colour function grades the photo. The filter index and three slider values are shader parameters, so moving a slider doesn't require a new photo texture.",
+        "The original file stays untouched. The native controls and filter thumbnails are a separate layer, and only Save PNG processes the full image for download.",
+      ],
+      css: "CSS filters can adjust contrast and saturation. These looks also map shadows and highlights to different colours. An SVG colour matrix provides the same grades in DOM mode and with reduced motion.",
+    } },
 ] as const satisfies readonly { id: string; gpu: GPUReason; [key: string]: unknown }[];
 
 /** The id of one catalog example, such as `"layers"` or `"pond"`. */
@@ -157,15 +179,15 @@ export type ExampleId = typeof examples[number]["id"];
  * exactly one (`tests/unit/showcase.unit.test.mjs`). The home page shows the first three of the first group.
  */
 export const groups = [
-  { id: "start", title: "Start here", note: "What the GPU adds to a live page, and one honest look at where CSS is enough.", ids: ["motion", "effects", "compare", "transitions"] },
-  { id: "apps", title: "Real controls at work", note: "Forms, lists and a camera feed: ordinary React state under a GPU presentation.", ids: ["layers", "presence", "tasks", "pond", "fluent"] },
-  { id: "libraries", title: "Lit component libraries", note: "Strata, the component library built on Underglass, from flat CSS to machined parts.", ids: ["strata", "instrument"] },
+  { id: "start", title: "Start here", note: "What the GPU adds to a live page, and one honest look at where CSS is enough.", ids: ["motion", "effects", "compare"] },
+  { id: "apps", title: "Real controls at work", note: "From a text field to a photo editor, the controls are ordinary React.", ids: ["layers", "presence", "tasks", "pond", "transitions", "glass", "photo"] },
+  { id: "libraries", title: "Component libraries", note: "Stock Fluent UI components and two faces of Strata, the component library built on Underglass.", ids: ["fluent", "strata", "instrument"] },
 ] as const satisfies readonly { id: string; title: string; note: string; ids: readonly ExampleId[] }[];
 /**
  * Whether an example's stage is fluid (`.stage-fluid`): as wide as the page and as tall as its content, so it reflows to a
  * phone's width. The others share the fixed 1040x700 stage, which scrolls sideways on a small screen.
  */
-export const fluidStage = (id: ExampleId) => id === "instrument" || id === "transitions";
+export const fluidStage = (id: ExampleId) => id === "instrument" || id === "transitions" || id === "glass" || id === "photo";
 /** The example with `id`. */
 export const exampleOf = (id: ExampleId) => examples.find(example => example.id === id)!;
 /** The examples before and after `id` in catalog order; the first follows the last. */

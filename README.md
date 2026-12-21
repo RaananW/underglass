@@ -114,9 +114,10 @@ npm run dev            # playground at http://127.0.0.1:5173/ (plain DOM landing
 npm run dev:showcase   # React example gallery
 ```
 
-The [showcase](docs/showcase.md) is the public gallery: eleven live examples, from native
-forms, motion, shader effects and the built-in transition effects to stock Fluent UI
-components, a GPU-versus-CSS comparison and the Strata and Instrument component galleries. **GPU demos require
+The [showcase](docs/showcase.md) is the public gallery: thirteen live examples, including
+[Liquid Glass](https://underglass.dev/examples/glass), a [photo editor with 24 filters](https://underglass.dev/examples/photo),
+native forms, shader transitions, stock Fluent UI components, a GPU-versus-CSS
+comparison and the Strata and Instrument component galleries. **GPU demos require
 Chrome or Edge 157 or later**; ordinary DOM mode works in any browser. It deploys to
 <https://underglass.dev/> on Vercel, and to GitHub Pages at
 <https://raananw.github.io/underglass/>, from `main`.
