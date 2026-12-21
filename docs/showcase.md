@@ -588,10 +588,12 @@ For AI agents and other tools that read Markdown, `sync.mjs` also writes into
   (`/docs/guide/concepts.md`, `/docs/index.md` for the home page). Each HTML page names it
   in a `<link rel="alternate" type="text/markdown">`;
 - [`llms.txt`](https://llmstxt.org) at `/docs/llms.txt` and, copied by the build, at
-  `/llms.txt`: React and Vue quick starts, native and polyfill requirements, and
-  a link to every page's Markdown copy with its description;
+  `/llms.txt`: a summary and a link to every page's Markdown copy with its description;
 - `llms-full.txt`: the Guide and Reference pages in one file. The Strata pages are left out;
   at about 700 KB they are four times the rest, more than an agent reads in one fetch.
+
+The `llms.txt` summary includes React and Vue quick starts and explains when to
+use native HTML-in-Canvas, the optional polyfill or ordinary DOM.
 
 ```sh
 npm run dev:docs       # localhost:5192/docs
