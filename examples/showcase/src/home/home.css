@@ -59,7 +59,7 @@ code { font-family: var(--mono); font-size: .92em; }
 
 /* ---------- The background ---------- */
 /* Fixed in the window, behind everything, the same in ordinary DOM and on the GPU (the output canvas is transparent
-   where no layer is): two pools of light, a faint grid that fades toward the text, and two lens rings that travel down
+   where no layer is): two pools of light, a faint grid that fades toward the text, and a lens that travels down
    the right side as the page scrolls (`--travel`, 0 to 1). */
 .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --travel: 0;
   background:
@@ -68,9 +68,25 @@ code { font-family: var(--mono); font-size: .92em; }
 .backdrop::before { content: ""; position: absolute; inset: 0;
   background: linear-gradient(rgb(255 255 255 / 4.5%) 1px, transparent 1px) 0 0 / 100% 64px, linear-gradient(90deg, rgb(255 255 255 / 4.5%) 1px, transparent 1px) 0 0 / 64px 100%;
   mask-image: radial-gradient(90% 80% at 100% 55%, #000 0%, transparent 78%); -webkit-mask-image: radial-gradient(90% 80% at 100% 55%, #000 0%, transparent 78%); }
-.backdrop i { position: absolute; right: -14vmax; top: calc(-22vmax + var(--travel) * 64vh); width: 62vmax; height: 62vmax; border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 7%); box-shadow: inset 0 0 120px rgb(96 132 255 / 5%); }
-.backdrop i + i { right: -2vmax; top: calc(-10vmax + var(--travel) * 64vh); width: 38vmax; height: 38vmax; border-color: rgb(255 90 54 / 16%); box-shadow: none; }
+.lens { position: absolute; --size: min(38vw, 68vh, 740px); width: var(--size); aspect-ratio: 1;
+  right: -2vw; top: calc(18vh - var(--size) / 2 + var(--travel) * 64vh); border-radius: 50%;
+  background: linear-gradient(132deg, transparent 18%, #b2d5ff0d 30%, transparent 31% 35%, #b2d5ff08 36%, transparent 46%),
+    radial-gradient(circle at 72% 26%, #1b2c50, #10182d 44%, #0a0d15 72%, #251919);
+  box-shadow: inset 0 0 12px #a6ceff40, inset 0 0 40px #668bff22, 0 0 60px #4a70de14; }
+.lens::before { content: ""; position: absolute; inset: -30%; border: 1px solid #ffffff10; border-radius: 50%; }
+.lens svg { display: block; width: 100%; color: #b5d1ff20; }
+.lens .rim { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 20deg, #809bc5, #233353 25%, #ff754b 46%, #ffcfb2 52%, #814032 57%, #373f53 66%, #d4e7ff 79%, #364260 88%, #809bc5);
+  mask-image: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); }
+#lens-glint { position: fixed; top: -160px; left: -160px; width: 320px; height: 320px; opacity: 0;
+  background: radial-gradient(closest-side, white, transparent); }
+@media (max-width: 920px) {
+  .lens { --size: min(68vw, 46vh); right: -28vw; opacity: .52; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lens { --travel: 0; }
+  #lens-glint { display: none; }
+}
 
 /* ---------- Header, side scale, footer ---------- */
 .top { position: absolute; z-index: 3; inset: 0 0 auto 0; display: flex; align-items: center; justify-content: space-between; gap: 24px;

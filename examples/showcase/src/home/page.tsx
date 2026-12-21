@@ -204,12 +204,22 @@ export function Header({ base }: { base: string }) {
     </header>
   </>;
 }
-/**
- * The page's background: fixed in the window behind everything, in both presentations. Two pools of light, a faint
- * grid and two lens rings, which travel down the page as it scrolls (`flow.ts` sets `--travel`).
- */
+/** Bow the grid lines out from the centre of the lens. Only the build renders this, never the scroll handler. */
 export function Backdrop() {
-  return <div id="backdrop" className="backdrop" aria-hidden="true"><i /><i /></div>;
+  const lines = [];
+  for (let x = -192; x <= 192; x += 64) {
+    const y = Math.sqrt(240 ** 2 - x ** 2);
+    lines.push(`M${x} ${-y} Q${x * 1.35} 0 ${x} ${y}`);
+  }
+  return <div id="backdrop" className="backdrop" aria-hidden="true">
+    <div className="lens">
+      <svg viewBox="-240 -240 480 480" fill="none" stroke="currentColor">
+        <path id="lens-grid" d={lines.join(" ")} />
+        <use href="#lens-grid" transform="rotate(90)" />
+      </svg>
+      <div className="rim"><i id="lens-glint" /></div>
+    </div>
+  </div>;
 }
 /** The side scale: one numbered mark per section. */
 export function Rail() {
@@ -225,6 +235,7 @@ export function Footer() {
       <h2 id="learn-title">Learn HTML-in-Canvas</h2>
       <div className="links">
         <a href={`${site.docs}/guide/html-in-canvas`}>How the browser API works</a>
+        <a href={`${site.docs}/guide/html-in-canvas#html-in-canvas-vs-html2canvas`}>HTML-in-Canvas vs html2canvas</a>
         <a href={`${site.docs}/guide/getting-started`}>HTML-in-Canvas in React</a>
         <a href={`${site.docs}/guide/frameworks#vue`}>Vue 3 example</a>
         <a href={`${site.docs}/guide/polyfill`}>Browser support and polyfill</a>

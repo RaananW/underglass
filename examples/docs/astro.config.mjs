@@ -20,6 +20,7 @@ export default defineConfig({
     social: [{ icon: "github", label: "GitHub", href: repository }],
     editLink: { baseUrl: `${repository}/edit/main/docs/` },
     customCss: ["./src/styles/theme.css"],
+    components: { MarkdownContent: "./src/MarkdownContent.astro" },
     // The site's 404 page is the showcase's root `404.html`.
     disable404Route: true,
     // Vercel builds (`VERCEL=1`) load Vercel Web Analytics like the showcase (docs/showcase.md#analytics): page

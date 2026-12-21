@@ -1,0 +1,7 @@
+---
+import MarkdownContent from "@astrojs/starlight/components/MarkdownContent.astro";
+import Profile from "./Profile.astro";
+---
+
+{Astro.locals.starlightRoute.entry.id === "guide/getting-started" && <Profile />}
+<MarkdownContent><slot /></MarkdownContent>
