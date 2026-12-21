@@ -213,6 +213,9 @@ try {
     assert.match(served, /<meta property="og:image" content="https:\/\/underglass\.dev\/og\.jpg">/);
     assert.match(served, /"@type":"SoftwareSourceCode"/);
     assert.match(served, /<h1 id="cover-title">Real React controls\./);
+    for (const guide of ["getting-started", "html-in-canvas", "polyfill", "frameworks#vue", "effects"]) {
+      assert.ok(served.includes(`href="https://underglass.dev/docs/guide/${guide}"`), `prerendered guide link: ${guide}`);
+    }
     for (const id of sectionIds) assert.match(served, new RegExp(`<section class="slide-text slide-${id}" id="${id}"`), id);
     for (const host of ["output", "ordinary", "overlay"]) assert.match(served, new RegExp(`data-underglass-host="${host}"`), host);
     assert.match(served, /href="\/underglass\/examples\/instrument"/);

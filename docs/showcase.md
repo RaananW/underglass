@@ -598,6 +598,9 @@ For AI agents and other tools that read Markdown, `sync.mjs` also writes into
 - `llms-full.txt`: the Guide and Reference pages in one file. The Strata pages are left out;
   at about 700 KB they are four times the rest, more than an agent reads in one fetch.
 
+The `llms.txt` summary includes React and Vue quick starts and explains when to
+use native HTML-in-Canvas, the optional polyfill or ordinary DOM.
+
 ```sh
 npm run dev:docs       # localhost:5192/docs
 npm run build:docs     # examples/docs/dist only
@@ -607,7 +610,8 @@ npm run build:site     # showcase, then docs, copied to examples/showcase/dist/d
 
 `scripts/assemble-site.mjs`, the last step of `build:site`, refuses symlinks, local paths,
 private keys and source-map references in the docs build, fails on any link to a missing
-`/docs` page, heading or file (in the HTML pages and in the Markdown files), and then copies
+`/docs` page, heading or file (in the docs HTML and Markdown and the showcase home
+page's canonical guide links), and then copies
 the docs build into the showcase output and `llms.txt` to its root. It also adds every URL
 of the documentation's sitemap to the root `sitemap.xml`, after checking that each one is a
 built page, and gives the docs home as `/docs`, its canonical URL (Starlight's sitemap says
@@ -615,6 +619,21 @@ built page, and gives the docs home as `/docs`, its canonical URL (Starlight's s
 publish another file, add it to `pages.mjs`; a new component page is picked up by itself.
 `tests/unit/docs-site.unit.test.mjs` checks the page rules and that the Instrument
 gallery's anatomy-page links name headings that exist.
+
+### Measuring discovery after publication
+
+Before a change, record a baseline for the last 28 days. After the updated pages
+have been crawled, compare an equally long period for the same URLs and queries:
+
+- In Google Search Console, inspect the canonical guide URLs and submitted sitemap.
+  Compare impressions, clicks and click-through rate by landing page for non-branded
+  terms such as `html-in-canvas react`, `drawElementImage` and `html-in-canvas polyfill`.
+  Check [Search generative AI inclusion](https://support.google.com/webmasters/answer/16908024).
+- In [Bing Webmaster Tools](https://www.bing.com/webmasters/help/?topicid=9f8e7d6c),
+  compare cited pages and grounding queries. Citations aren't visits or rankings.
+- In Vercel, compare referrals and visits to the guides and examples. Check for
+  unexpected challenges or failed requests from [verified search crawlers](https://developers.openai.com/api/docs/bots);
+  `robots.txt` alone cannot rule out a firewall block.
 
 ## Analytics
 

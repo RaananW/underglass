@@ -82,6 +82,10 @@ function check(name, href, samePage) {
 for (const [name, html] of pages) {
   for (const [, href] of html.matchAll(/\shref="([^"]+)"/g)) check(name, href.replace(/&amp;/g, "&"), name);
 }
+const home = await readFile(join(showcase, "index.html"), "utf8");
+for (const [, href] of home.matchAll(/\shref="([^"]+)"/g)) {
+  if (href.startsWith(`${origin}/`)) check("showcase home", href.slice(origin.length));
+}
 for (const [name, content] of markdown) {
   for (const [, href] of content.matchAll(/\]\((\S+?)\)/g)) check(name, href.startsWith(`${origin}/`) ? href.slice(origin.length) : href);
 }

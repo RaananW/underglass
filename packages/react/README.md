@@ -1,18 +1,20 @@
-# Underglass for React
+# HTML-in-Canvas for React with Underglass
 
-`@underglass/react` is the React adapter of Underglass, an ESM library with React 18.3 or
-React 19 peers, over the framework-neutral `@underglass/core` runtime (which owns the GPU
-engine and depends on public Babylon Lite). It follows semantic versioning ([what that covers](https://github.com/RaananW/underglass/blob/main/docs/api.md#versioning-and-stability)); known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
+`@underglass/react` uses HTML-in-Canvas and WebGPU to animate the original controls in your React app.
+Inputs, focus and clicks stay native. The ESM adapter needs matching React and React DOM
+versions (`^18.3.1` or `^19.0.0`) and brings the framework-neutral `@underglass/core` runtime
+with it. It follows semantic versioning ([what that covers](https://underglass.dev/docs/reference/api#versioning-and-stability)); known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md).
 
-Live examples: [underglass.dev](https://underglass.dev/) · Source, guide and API: [github.com/RaananW/underglass](https://github.com/RaananW/underglass)
+[React tutorial](https://underglass.dev/docs/guide/getting-started) · [Live examples](https://underglass.dev/examples) · [API reference](https://underglass.dev/docs/reference/api) · [Source](https://github.com/RaananW/underglass)
 
 ```sh
 npm install @underglass/react react react-dom
 ```
 
-The [getting-started guide](https://github.com/RaananW/underglass/blob/main/docs/guide/getting-started.md)
-walks through a first app, and the [API reference](https://github.com/RaananW/underglass/blob/main/docs/api.md)
-lists every export.
+Without native HTML-in-Canvas the app stays in ordinary DOM by default. On browsers with
+WebGPU and `Element.moveBefore`, you can opt into
+[`@underglass/html-in-canvas-polyfill`](https://underglass.dev/docs/guide/polyfill)
+before enabling GPU mode. It adds capture latency and is not required for DOM fallback.
 
 Import supported runtime APIs from `@underglass/react`; it re-exports the core
 types and helpers React applications need. The separate

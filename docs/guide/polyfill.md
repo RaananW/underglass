@@ -1,12 +1,25 @@
-# Browsers without HTML-in-Canvas
+# HTML-in-Canvas polyfill and browser support
 
-Underglass presents through the browser's HTML-in-Canvas API, which Chrome and Edge
-ship without flags from version 157. In other browsers, and in older Chrome and Edge,
-your app runs in ordinary DOM,
-which is complete and correct. If you want GPU mode there too, the
-[HTML-in-Canvas polyfill](https://github.com/RaananW/html-in-canvas-polyfill)
-(`@underglass/html-in-canvas-polyfill`) can stand in for the API. This page explains
-what that gives you and what it costs.
+Use `@underglass/html-in-canvas-polyfill` when native HTML-in-Canvas is missing. Compare browser support, GPU requirements and capture latency.
+
+**You don't need a polyfill to keep the app usable.** The same controls work in
+ordinary DOM. The [polyfill](https://github.com/RaananW/html-in-canvas-polyfill)
+is a separate, engine-independent implementation of the browser API. It can also
+be used without React, Vue or Underglass.
+
+## Which browsers can run Underglass?
+
+| Browser capabilities | What to use |
+| --- | --- |
+| Native HTML-in-Canvas (Chrome and Edge 157+) and WebGPU | Call `enable()` directly. The browser does the capture. |
+| No native capture, but WebGPU and `Element.moveBefore` (including some older Chromium builds) | Try the opt-in polyfill before `enable()`. Allow for slower updates and test hit regions. |
+| Missing WebGPU or `Element.moveBefore`, or the functional check fails | Use ordinary DOM. Installing the polyfill cannot supply those two APIs. |
+
+**Safari and Firefox:** support for the standalone polyfill is not the same as
+support for the Underglass compositor. Safari without `moveBefore` stays in DOM;
+the Firefox GPU path with the polyfill has not been qualified here.
+See [native API support](html-in-canvas.md#browser-support) and
+[what the runtime checks](concepts.md#admission-and-fallback).
 
 ## What the polyfill is
 
@@ -20,7 +33,8 @@ it: you decide whether to load it.
 
 ## Using it with Underglass
 
-Install it next to Underglass and install it before you call `enable()`:
+Add the [npm package](https://www.npmjs.com/package/@underglass/html-in-canvas-polyfill)
+next to [the React adapter](getting-started.md) or [the Vue adapter](frameworks.md#vue):
 
 ```sh
 npm install @underglass/html-in-canvas-polyfill
@@ -29,8 +43,9 @@ npm install @underglass/html-in-canvas-polyfill
 ```ts
 import { install } from "@underglass/html-in-canvas-polyfill";
 
-const status = install(); // { native, polyfilled, version, limitations }
-await controller.enable();
+install();
+const state = await controller.enable();
+console.log(state.mode, state.htmlInCanvas, state.reason);
 ```
 
 `import "@underglass/html-in-canvas-polyfill/auto"` installs it as a side effect
@@ -96,15 +111,14 @@ polyfill keeps the elements Underglass moves into the canvas; you don't need its
   your elements, so compare your app on the polyfill with its DOM mode before you
   rely on it. 0.3.0 also places `position: fixed` content inside a drawn element
   against the canvas, as native HTML-in-Canvas does, rather than the viewport.
-- **Browsers.** Underglass needs WebGPU and `Element.moveBefore`, which the polyfill
-  does not provide. Chrome and Edge before 157 have both.
-  Safari has no `moveBefore` yet, so admission refuses there. Firefox has both but
-  has not been tested.
 
 ## Say when it is in use
 
 GPU mode on the polyfill looks like the real thing but behaves differently, so tell
-your users when it is active. `install()` returns `polyfilled`, and
+your users when it is active. `controller.state().htmlInCanvas` reports which
+implementation admission last tested (`"native"`, `"polyfill"` or `null` before
+the first check). Check `mode` too: testing a polyfill does not mean GPU mode
+succeeded. `install()` returns `polyfilled`, and
 `window.HTMLInCanvasPolyfill.getStatus()` reports it later. The showcase offers the
 polyfill only after a press, labels the mode as **GPU active · polyfill**, and
 records polyfilled runs apart from native ones in its analytics.

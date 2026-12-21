@@ -22,7 +22,7 @@ export const base = "/docs/";
 export const repository = "https://github.com/RaananW/underglass";
 
 /** What Underglass is, in one sentence: the summary line of `llms.txt`. */
-export const summary = "Underglass is a GPU-first React framework: it draws your original React DOM into one shared WebGPU compositor with Chrome's HTML-in-Canvas API, while inputs, focus and clicks stay native.";
+export const summary = "Underglass uses HTML-in-Canvas and WebGPU to draw the original DOM controls of React and Vue apps. Inputs, focus and clicks stay native.";
 
 /** The sidebar: each group lists `docs/`-relative sources and the route each one gets. */
 export const sidebar = [
@@ -198,15 +198,19 @@ export function llmsIndex(map, pages) {
     "",
     `> ${summary}`,
     "",
-    "Install `@underglass/react` (React 18.3 or 19), or `@underglass/vue` for Vue 3.5; both bring the framework-neutral runtime `@underglass/core`. GPU mode needs HTML-in-Canvas, which Chrome and Edge ship from version 157, and every other browser runs the same app as ordinary DOM.",
+    `React: \`npm install @underglass/react\` with matching React and React DOM (^18.3.1 or ^19.0.0). [Build a controlled form](${site}/docs/guide/getting-started) or [try the live example](${site}/examples/layers).`,
     "",
-    `Each link below is the Markdown copy of a page at ${site}${url("")}. The Guide and Reference pages are also in one file, [llms-full.txt](${site}${base}llms-full.txt) (${Math.round(Buffer.byteLength(llmsFull(map, pages)) / 1024)} KB).`,
+    `Vue: \`npm install @underglass/vue\` with Vue ^3.5.0. [Mount a Vue app](${site}/docs/guide/frameworks#vue). Both adapters include the framework-neutral runtime \`@underglass/core\`.`,
+    "",
+    `GPU mode needs WebGPU and HTML-in-Canvas (native in Chrome and Edge 157+). Ordinary DOM is the default fallback. Without native capture, browsers with WebGPU and Element.moveBefore can try the optional [HTML-in-Canvas polyfill](${site}/docs/guide/polyfill): \`npm install @underglass/html-in-canvas-polyfill\`. Import \`@underglass/html-in-canvas-polyfill/auto\` before enable(). Capture can lag by several frames.`,
+    "",
+    `The documentation links below point to Markdown copies of pages at ${site}${url("")}. The Guide and Reference pages are also in one file, [llms-full.txt](${site}${base}llms-full.txt) (${Math.round(Buffer.byteLength(llmsFull(map, pages)) / 1024)} KB).`,
     "",
     ...llmsSections(map).flatMap(([label, routes]) => [`## ${label}`, "", ...routes.map(entry), ""]),
     ...exampleIndex(),
     "## Optional",
     "",
-    `- [Live examples](${site}/): the showcase, which needs JavaScript, and Chrome or Edge 157 or later for GPU mode`,
+    `- [Live examples](${site}/examples): switch between ordinary DOM and GPU presentation; interaction requires JavaScript`,
     `- [Source code](${repository}): the repository; the examples are in \`examples/showcase\``,
     "",
   ].join("\n");

@@ -1,63 +1,50 @@
-# Getting started
+# HTML-in-Canvas in React: a practical guide
 
-Underglass lets a React app keep its ordinary DOM controls while Chrome's HTML-in-Canvas
-API draws them through WebGPU. You write normal React: inputs, buttons, forms, text. Underglass
-places parts of that tree in **layers** that the GPU can move, rotate, fade and run
-shader effects on, while every click, keystroke and focus change still goes to the
-original elements.
+Use HTML-in-Canvas in React to animate a form with WebGPU. Keep the original input, its focus and React state, with ordinary DOM fallback.
 
-In a browser without HTML-in-Canvas the same app runs as plain DOM, with no code
-changes. New to the API itself? [What is HTML-in-Canvas?](html-in-canvas.md) explains it
-with a few lines of plain 2D and WebGPU code.
+[Try the live form](https://underglass.dev/#dom). Change the name, then press the button.
+The greeting updates because you typed into a real controlled input. On a wide screen
+with GPU mode available, switch between GPU and DOM in the header. Your name and the
+press count stay put.
 
-## Requirements
-
-- React 18 or 19.
-- For GPU mode: **Chrome or Edge 157 or later**, which ship HTML-in-Canvas without
-  flags. An older build can turn it on with
-  `chrome://flags/#canvas-draw-element` and
-  `chrome://flags/#enable-experimental-web-platform-features`, or by launching with:
-
-  ```sh
-  --enable-blink-features=CanvasDrawElement,ElementCanvasTransform --enable-experimental-web-platform-features
-  ```
-
-  Every other browser gets ordinary DOM, unless you opt in to the
-  [HTML-in-Canvas polyfill](polyfill.md).
+Give `@underglass/react` a place to mount, wrap the controls you want to move together
+in a `Surface`, then call `enable()`. You don't draw inputs or forward pointer events
+yourself. Without native support, use ordinary DOM or the [optional polyfill](polyfill.md).
 
 ## Install
 
-To see it running first, open the starter in your browser:
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/RaananW/underglass/tree/main/examples/starter)
-Or copy it with `npx degit RaananW/underglass/examples/starter my-app`.
+In a project with matching `react` and `react-dom` versions (`^18.3.1` or `^19.0.0`):
 
 ```sh
 npm install @underglass/react
 ```
 
-`@underglass/react` brings the framework-neutral runtime `@underglass/core` with it, pinned to the exact
-version it was released with; React 18.3 or 19 is a peer dependency. For Vue use `@underglass/vue`, for
-the Strata components `@underglass/ui`, and for the build-time CSS compiler `@underglass/css-compiler`.
+The adapter brings `@underglass/core` with it. Starting from scratch?
+[Open the React starter in StackBlitz](https://stackblitz.com/github/RaananW/underglass/tree/main/examples/starter)
+or copy it with `npx degit RaananW/underglass/examples/starter my-app`. The starter
+adds a ripple shader behind the controls. For Vue, use [the Vue 3 adapter](frameworks.md#vue).
 
-To try unreleased changes, build the tarballs from this repository and install those instead:
+<details>
+<summary>Try the React starter here (StackBlitz)</summary>
 
-```sh
-npm ci --ignore-scripts
-npm run pack:library            # writes underglass-core-<version>.tgz and underglass-react-<version>.tgz
-cd ../your-app && npm install ../underglass/underglass-core-*.tgz ../underglass/underglass-react-*.tgz
-```
+Type into the card and press its button. The count changes while the card moves.
+Check the status below it: the background ripples only in GPU mode.
+
+<iframe title="Interactive Underglass React starter on StackBlitz" loading="lazy" width="100%" height="620" src="https://stackblitz.com/github/RaananW/underglass/tree/main/examples/starter?embed=1&amp;ctl=1&amp;view=preview"></iframe>
+</details>
 
 ## Your first layer
 
-Underglass needs one sized element **outside every React root**. It adds three hosts
-inside it: the output canvas, the host for ordinary DOM, and an overlay host for
-dialogs and popovers. The element may also sit inside a shadow root, for example in
-a web component or on a page that mounts its demos in shadow DOM; put the app's
-styles in that shadow root.
+Put a sized element **outside every React root** in `index.html`. In an existing app,
+make it a sibling of the app's root, not a child rendered by that app. For a shadow
+root, put the app's styles in the same shadow root as the stage.
 
 ```html
-<div id="stage" style="position: relative; width: 800px; height: 500px"></div>
+<div id="stage" style="position: relative; width: 320px; height: 220px"></div>
 ```
+
+In your client entry (`main.tsx`), mount once. Edit the name, then press **Wiggle**:
+the whole card rotates, but the value still belongs to `Profile`.
 
 ```tsx
 import { useState } from "react";
@@ -68,10 +55,11 @@ function Profile() {
   const [name, setName] = useState("Ada");
   return (
     <Surface id="profile" origin="center"
-      layout={{ x: 40, y: 40, width: 280, height: 160, padding: 16, direction: "column", gap: 8 }}
+      layout={{ x: 20, y: 30, width: 280, height: 160, padding: 16, direction: "column", gap: 8 }}
       appearance={{ background: "white", color: "#1d1b26", radius: 16 }}>
       <label htmlFor="name">Name</label>
       <input id="name" value={name} onChange={event => setName(event.target.value)} />
+      <output>Hello, {name}!</output>
       <button onClick={() => gpu.transition("profile", {
         keyframes: [{ offset: 0 }, { offset: 0.5, rotation: 8, scaleX: 1.05, scaleY: 1.05 }, { offset: 1 }],
         timing: { duration: 600 },
@@ -85,25 +73,116 @@ const controller = mountCanvasApp({
   ...hosts,
   onStatusChange: status => console.log(status.mode, status.reason),
 }, <Profile />);
-```
 
-The app starts in **ordinary DOM**: it works everywhere immediately. GPU mode is
-always an explicit choice:
-
-```tsx
 const state = await controller.enable();
 if (state.mode !== "gpu") console.info("Staying in DOM:", state.reason);
 ```
 
-`enable()` never throws for missing browser support. It runs a functional check
-(**admission**) and resolves to `"gpu"`, or to `"dom"` with a reason. Call
-`controller.disable()` to return to DOM and `controller.dispose()` to unmount.
+`createCanvasHosts` adds the canvas, ordinary DOM host and overlay host. The app starts
+in ordinary DOM. `enable()` checks that the browser can draw and hit a real element
+before switching to WebGPU. Missing support returns `mode: "dom"` with a reason, not
+an exception. Call `controller.disable()` to return to DOM and `controller.dispose()`
+when you remove the app.
 
-> The output canvas must be **visible on screen** for admission: the check draws
-> and clicks a tiny probe inside it. Enable from a button in or near the stage, or
-> let the runtime wait for the stage: `enable({ whenVisible: true })` admits once
-> enough of it is in the viewport, and waits again if it leaves while the probe
-> runs. `disable()` and `dispose()` end the wait.
+## How does React stay interactive?
+
+Typing calls the same `onChange` in either mode. React commits the new value and
+greeting to the DOM. In GPU mode the browser records the changed layer at paint time
+and Underglass refreshes its texture. A rotation alone can reuse that texture: one
+matrix moves both the picture and the browser's hit region. React doesn't need a
+state update on each animation frame.
+
+Switching modes moves the same root; it doesn't remount `Profile`. Changing its React
+`key` or removing it still resets state as usual. See [how clicks follow a moving
+control](../articles/real-controls-drawn-by-webgpu.md) for the geometry and its limits.
+
+## Do I need WebGPU or Underglass?
+
+No, not for [HTML-in-Canvas itself](html-in-canvas.md). Choose the smallest tool that
+does the job:
+
+| Goal | Approach |
+| --- | --- |
+| Move or fade a form | Start with CSS transforms and opacity. No canvas needed. |
+| Draw one React subtree into a 2D scene | Use refs and `drawElementImage()` in the canvas's `paint` event. The browser updates hit geometry by default. |
+| Combine live layers and shaders | With raw WebGPU, manage textures and call `updateElementGeometry()` yourself. Underglass handles both and keeps the DOM fallback. |
+
+### How do I call drawElementImage() from React?
+
+In a browser with native support, this **JSX** example draws a button 24 pixels
+from the canvas edge. React handles the click. `drawable=""` sets the HTML attribute
+on the child; `paint` is a browser event, so subscribe through a ref, not a React
+render callback.
+
+```jsx
+import { useEffect, useRef, useState } from "react";
+
+function Counter() {
+  const canvas = useRef(null);
+  const button = useRef(null);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const node = canvas.current;
+    const ctx = node.getContext("2d");
+    function draw() {
+      ctx.reset();
+      ctx.drawElementImage(button.current, 24, 12);
+    }
+    node.addEventListener("paint", draw);
+    node.requestPaint();
+    return () => node.removeEventListener("paint", draw);
+  }, []);
+  return (
+    <canvas ref={canvas} content="drawable" width={240} height={64}>
+      <button ref={button} drawable="" onClick={() => setCount(n => n + 1)}>
+        Pressed {count} times
+      </button>
+    </canvas>
+  );
+}
+```
+
+This fixed-size example assumes a working API. Don't put the only copy of a control
+inside an unsupported canvas: render ordinary DOM instead. See the [2D example](html-in-canvas.md#a-first-example)
+for sizing the backing store on high-DPI displays.
+
+## Requirements
+
+- **React:** matching React and React DOM `^18.3.1` or `^19.0.0`.
+- **Native GPU mode:** WebGPU and HTML-in-Canvas. Chrome and Edge ship HTML-in-Canvas
+  without flags from version 157. On older builds that implement the proposal, try
+  `chrome://flags/#canvas-draw-element` and
+  `chrome://flags/#enable-experimental-web-platform-features`, or launch with:
+
+  ```sh
+  --enable-blink-features=CanvasDrawElement,ElementCanvasTransform --enable-experimental-web-platform-features
+  ```
+- **No native HTML-in-Canvas:** keep ordinary DOM, or opt into the
+  [HTML-in-Canvas polyfill](polyfill.md) if the browser has WebGPU and `Element.moveBefore`.
+  Install `@underglass/html-in-canvas-polyfill` separately and add
+  `import "@underglass/html-in-canvas-polyfill/auto";` to the client entry before enabling
+  GPU mode. Expect extra capture latency; check `controller.state().htmlInCanvas`
+  to tell which implementation was tested.
+
+### Why am I still in DOM mode?
+
+The canvas must be **visible on screen** for admission: the check draws and clicks a tiny
+probe. Enable from a button near the stage or use `enable({ whenVisible: true })` to
+wait for enough of the stage to enter the viewport. It waits again if the stage leaves
+while the probe runs. `disable()` and `dispose()` end the wait.
+
+Check `controller.state().reason` against [the troubleshooting table](troubleshooting.md).
+The wiggle works in both modes, so seeing motion alone doesn't prove GPU presentation.
+
+### Trying an unreleased build
+
+From the repository root, build the tarballs and install both in your app:
+
+```sh
+npm ci --ignore-scripts
+npm run pack:library
+cd ../your-app && npm install ../underglass/underglass-core-*.tgz ../underglass/underglass-react-*.tgz
+```
 
 ## What to read next
 
