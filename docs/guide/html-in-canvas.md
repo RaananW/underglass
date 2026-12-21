@@ -1,15 +1,19 @@
 # What is HTML-in-Canvas?
 
-HTML-in-Canvas is a web API that lets a canvas draw live, laid-out HTML and tells the browser where you drew it,
-so clicks, focus and screen readers still work.
+HTML-in-Canvas is a web API that lets a canvas draw browser-rendered HTML while keeping the original elements.
+When drawing and geometry agree, pointer hits and focus can follow the drawing, and the original elements retain
+their accessibility semantics.
 
 It is a [WICG proposal](https://github.com/WICG/html-in-canvas) that Chrome and Edge ship without flags from
 version 157. This page explains what the API does, shows it in a few lines of 2D and WebGPU code, lists what it
 leaves out and what it leaves to you, and shows where Underglass, a React and Vue framework built on it, fits in. It
-describes the proposal at commit
+uses the native examples written against proposal commit
 [`5d9d970`](https://github.com/WICG/html-in-canvas/commit/5d9d970ebc06d1903aa0f4b99ac78655b9922804)
 (2026-10-30). I tested the examples on Chrome 158.0.8127.88 and Canary 160.0.8195.8, headless and in a window:
-both draw their pixels, and a click on the drawn input focuses the real one.
+both draw their pixels, and a click on the drawn input focuses the real one. The
+[December 4 draft](https://github.com/WICG/html-in-canvas/tree/dc97a5982adc7df0e09ac96323198abc21d485f0)
+still describes automatic geometry for 2D drawing and explicit geometry for 3D drawing; that draft is not
+a new browser test result.
 
 ## Why it exists
 
@@ -25,6 +29,20 @@ The proposal names these use cases:
   offer.
 - **HTML in a 3D scene:** rich 2D content on surfaces of a 3D world.
 - **Media export:** HTML content as images or video.
+
+## HTML-in-Canvas vs html2canvas
+
+Use [html2canvas](https://html2canvas.hertzen.com/documentation) when you need a one-off image, such as a
+downloadable receipt. It reads the DOM and reconstructs its appearance using the CSS properties it supports;
+it does not take a native screenshot. For example, `const canvas = await html2canvas(receipt)` gives you a
+bitmap to export with `canvas.toBlob()`. The receipt stays interactive in the page, not in the exported bitmap.
+Check the library's CSS and cross-origin image limits before promising that the image matches the page.
+
+Use HTML-in-Canvas when the drawn content itself needs to stay live. A form in a canvas-based editor should
+still take input after it moves, without maintaining a second form. The browser records updated paint for the
+original form, and its geometry tells the browser where to send pointer input. You manage redraws and geometry
+as shown below. The API can also produce stills, but it does not bypass the
+[read-back restrictions](#what-the-browser-leaves-out) or make native drawing available in every browser.
 
 ## How it works
 
@@ -79,6 +97,12 @@ type and the text appears in the next frame.
 ```
 
 The 2D drawing coordinates are canvas pixels, which this example makes device pixels.
+
+Start with this path if all you need is native HTML drawing, for example to position multi-line labels in a
+[canvas pie chart](https://wicg.github.io/html-in-canvas/Examples/pie-chart.html). You don't need WebGPU or a
+framework for that. Before adopting it, check that changing the input updates the canvas and that clicking
+the *drawn* input focuses the original `form.querySelector("input")`. A bitmap check alone won't detect a
+broken hit target. Keep a working ordinary DOM path for browsers that cannot draw the element.
 
 ## Drawing into WebGPU
 
@@ -149,14 +173,26 @@ Content under a `content="drawable"` canvas is in the accessibility tree like re
 are part of the snapshot, so they draw with the element. Remove or hide content you no longer draw; it is still in
 the document.
 
+Preserving the original DOM does not make an application accessible by itself. In the
+[Postcard studio](https://underglass.dev/examples/layers), try editing the postcard with the keyboard in DOM and GPU
+mode. For your own form, check that each input has a name, Tab order makes sense, the
+[focus indicator](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) stays visible after moving or
+clipping a layer, and a pointer click on the drawing focuses the same control that Tab reaches. Test zoom and
+forced colors, and use an actual screen reader to check announcements and focus return from dialogs.
+
+Underglass's [verification record](../archive/verification.md) covers bounded automated checks for original-control
+interaction, keyboard use and accessible names. Those results are not a screen-reader audit or evidence about
+real OS IME candidate windows; both checks remain [open](../open-issues.md#unperformed-validation).
+
 ## Browser support
 
 - **Chrome and Edge 157 and later** ship the API without flags. [Chrome Platform
   Status](https://chromestatus.com/feature/5172548013916160) lists desktop, Android and WebView.
 - **Older Chrome and Edge builds** turn it on with flags; [Getting started](getting-started.md#requirements) lists
   them.
-- **Other browsers** do not support it yet. There, the
-  [HTML-in-Canvas polyfill](polyfill.md) can stand in for the API, at a cost that its page explains.
+- **Without native support**, keep ordinary DOM as the baseline. The optional
+  [`@underglass/html-in-canvas-polyfill`](polyfill.md) can stand in on compatible older Chromium builds, with
+  different capture costs and limitations. It does not provide blanket browser support.
 
 A property check tells you the API exists, not that it works in this window:
 

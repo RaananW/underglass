@@ -30,6 +30,7 @@ Start here if you are using Underglass or writing components for it.
 ## Articles
 
 - [Real React controls, drawn by WebGPU: keeping every click on the right element](articles/real-controls-drawn-by-webgpu.md): how Underglass keeps hit-testing, focus and React's tree honest while the GPU draws real controls, what broke, what it costs and where it stops.
+- [Choosing a renderer: CSS, React Three Fiber, React Konva or Underglass?](articles/choosing-a-renderer.md): when to use CSS, View Transitions, a scene renderer or live GPU presentation for HTML.
 
 ## Contributing
 
