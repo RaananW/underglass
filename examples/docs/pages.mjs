@@ -14,6 +14,7 @@
  * `<link rel="alternate" type="text/markdown">`.
  */
 import { posix } from "node:path";
+import { exampleMarkdownPath, examples, exampleTitle } from "../showcase/src/catalog.ts";
 
 /** The canonical origin and the base path the site is served under (underglass.dev/docs). */
 export const site = "https://underglass.dev";
@@ -177,6 +178,11 @@ function llmsSections(map) {
  */
 const fullSections = new Set(["Guide", "Reference"]);
 
+function exampleIndex() {
+  return ["## Example tutorials", "", ...examples.map(({ id, summary }) =>
+    `- [${exampleTitle(id)}](${site}/${exampleMarkdownPath(id)}): ${summary}`), ""];
+}
+
 /**
  * `llms.txt` (https://llmstxt.org): the summary, then a link to each page's Markdown copy with its description.
  * `pages` maps each route to what `readPage` returned for it.
@@ -196,6 +202,7 @@ export function llmsIndex(map, pages) {
     `Each link below is the Markdown copy of a page at ${site}${url("")}. The Guide and Reference pages are also in one file, [llms-full.txt](${site}${base}llms-full.txt) (${Math.round(Buffer.byteLength(llmsFull(map, pages)) / 1024)} KB).`,
     "",
     ...llmsSections(map).flatMap(([label, routes]) => [`## ${label}`, "", ...routes.map(entry), ""]),
+    ...exampleIndex(),
     "## Optional",
     "",
     `- [Live examples](${site}/): the showcase, which needs JavaScript, and Chrome or Edge 157 or later for GPU mode`,

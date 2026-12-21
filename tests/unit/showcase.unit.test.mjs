@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { showcaseBase } from "../../examples/showcase/site-policy.mjs";
-import { route, examples, examplePath, exampleFromPath, fluidStage, groups, neighbours, pageMeta, site, thumbnail, thumbnailSize } from "../../examples/showcase/src/catalog.ts";
-import { headTags, noscriptBody, sitemap, robots, notFoundPage, structuredData, defaultImage } from "../../examples/showcase/seo.ts";
+import { route, examples, examplePath, exampleMarkdownPath, exampleTitle, exampleFromPath, fluidStage, groups, neighbours, pageMeta, site, thumbnail, thumbnailSize } from "../../examples/showcase/src/catalog.ts";
+import { headTags, exampleBody, sitemap, robots, notFoundPage, structuredData, defaultImage } from "../../examples/showcase/seo.ts";
+import { tutorialMarkdown } from "../../examples/showcase/src/tutorials.ts";
 import { inlineCss } from "../../examples/showcase/inline-css.ts";
 
 test("showcase project base is deterministic and rejects unsafe URL shapes", () => {
@@ -76,10 +77,6 @@ test("every page has its own title, description, canonical URL and structured da
     const json = /<script type="application\/ld\+json">(.*)<\/script>/.exec(head)[1];
     assert.ok(!json.includes("<"));
     assert.deepEqual(JSON.parse(json), structuredData(id));
-    // The home page's content is in its HTML (prerendered). Without JavaScript a page of the studio still links to every example.
-    if (id === "home") continue;
-    const body = noscriptBody(id, "/underglass/");
-    for (const example of examples) assert.ok(body.includes(`href="/underglass/examples/${example.id}"`));
   }
   // Attribute text is escaped.
   assert.ok(headTags("compare", defaultImage).includes("GPU or CSS?"));
@@ -91,6 +88,34 @@ test("every page has its own title, description, canonical URL and structured da
   assert.deepEqual(structuredData("motion")["@graph"][1].itemListElement.map(item => item.name), ["Underglass", "Examples", "Card deck"]);
   assert.equal(robots(), `User-agent: *\nAllow: /\n\nSitemap: ${site.origin}/sitemap.xml\n`);
   assert.match(notFoundPage("/"), /<meta name="robots" content="noindex">/);
+});
+test("initial HTML and Markdown teach every example and link to its resources", async () => {
+  const gallery = exampleBody(undefined, "/underglass/");
+  for (const { id, title, topic } of examples) {
+    assert.ok(gallery.includes(`href="/underglass/${examplePath(id)}"`));
+    assert.ok(pageMeta(id).title.includes(title) && pageMeta(id).title.includes(topic));
+    const markdown = tutorialMarkdown(id);
+    assert.ok(markdown.startsWith(`# ${exampleTitle(id)}\n`));
+    const snippet = /^```(\w+)\n([\s\S]+?)\n```$/m.exec(markdown);
+    assert.ok(snippet, `${id}: short fenced example code`);
+    const source = /\/blob\/main\/(examples\/showcase\/src\/[^)]+)\)/.exec(markdown);
+    assert.ok(source, `${id}: link to specific example source`);
+    await readFile(source[1], "utf8");
+    assert.match(markdown, /\]\(https:\/\/underglass\.dev\/docs\/(?:guide|strata)\//);
+    assert.match(markdown, /@underglass\/html-in-canvas-polyfill.*\/docs\/guide\/polyfill/);
+    assert.ok(markdown.includes(`${site.origin}/${examplePath(id)})`));
+    assert.ok(markdown.includes(`${site.origin}/thumbs/${id}.jpg)`));
+    for (const base of ["/", "/underglass/"]) {
+      const body = exampleBody(id, base);
+      assert.doesNotMatch(body, /<noscript/);
+      assert.ok(body.includes(`<h1 id="example-tutorial-title">${exampleTitle(id)}</h1>`));
+      assert.ok(body.includes(`src="${base}thumbs/${id}.jpg"`));
+      assert.ok(body.includes(`<code class="language-${snippet[1]}">${snippet[2]
+        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;")}</code>`));
+      assert.ok(body.includes(`href="${base}${exampleMarkdownPath(id)}"`));
+      assert.ok(headTags(id, defaultImage, base).includes(`type="text/markdown" href="${base}${exampleMarkdownPath(id)}"`));
+    }
+  }
 });
 test("Pages workflow deploys only main, uses immutable pins and confines deployment permissions", async () => {
   // Normalise CRLF so the multi-line regular expressions below also match on Windows checkouts.

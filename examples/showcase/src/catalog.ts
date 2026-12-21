@@ -17,7 +17,7 @@ export interface GPUReason { headline: string; points: readonly string[]; css: s
  * for `ExampleId`, and `satisfies` checks that each entry has a complete `gpu` explanation.
  */
 export const examples = [
-  { id: "layers", number: "01", title: "Postcard studio", category: "Native controls",
+  { id: "layers", number: "01", title: "Postcard studio", topic: "Native React forms in WebGPU", category: "Native controls",
     summary: "Design a postcard with real inputs, radio swatches and stamps. One native React form edits the GPU-presented card, with a riso print effect.",
     detail: "Type, pick a palette and a stamp, then save. Five surfaces share one compositor; the form, the card and the outbox are the original React controls in both DOM and GPU.",
     gpu: {
@@ -28,7 +28,7 @@ export const examples = [
       ],
       css: "CSS filters can blur, tint or rotate hues, but none moves one colour channel independently of the others. An SVG filter chain can approximate it, but it isn't programmable per pixel and gets expensive on large areas that keep changing.",
     } },
-  { id: "motion", number: "02", title: "Card deck", category: "Motion",
+  { id: "motion", number: "02", title: "Card deck", topic: "React layer animation in WebGPU", category: "Motion",
     summary: "Deal, stack, fan and shuffle four layer cards with staggered GPU motion. Like a card mid-flight: its button stays native.",
     detail: "Each arrangement is one declarative transition group, pivoted around card centres. React does not re-render to move a card; with reduced motion the cards go straight to their places.",
     gpu: {
@@ -40,7 +40,7 @@ export const examples = [
       ],
       css: "Honestly, CSS moves cards just as smoothly: transform and opacity already run on the compositor. What CSS can't do is bend the table's rendered pixels. The nearest equivalent is an animated SVG displacement filter, which is slow across an area this size.",
     } },
-  { id: "effects", number: "03", title: "Shader lab", category: "Effects",
+  { id: "effects", number: "03", title: "Shader lab", topic: "WGSL effects on live HTML", category: "Effects",
     summary: "Chain ripple, chromatic, dissolve and a custom WGSL aurora on decorative artwork, with native sliders for every parameter.",
     detail: "Effects touch only the inert, aria-hidden artwork layer. Ordinary DOM keeps the static original artwork and every control; GPU mode runs the chain in the shared compositor.",
     gpu: {
@@ -52,7 +52,7 @@ export const examples = [
       ],
       css: "CSS filters are a fixed menu (blur, brightness, hue-rotate…) applied to a whole element. You can't run your own per-pixel code on rendered HTML, and ripple, chromatic split and noise dissolve don't exist as CSS filters.",
     } },
-  { id: "presence", number: "04", title: "Notification stack", category: "Presence",
+  { id: "presence", number: "04", title: "Notification stack", topic: "React enter and exit animation", category: "Presence",
     summary: "Send notifications that slide in and out with Presence while their Dismiss buttons remain ordinary React buttons, and each arrival ripples the phone.",
     detail: "Each slot is a stable surface whose React subtree is retained through its exit motion, then removed. Completion results land in the log. Nothing is cloned to fake an exit.",
     gpu: {
@@ -63,7 +63,7 @@ export const examples = [
       ],
       css: "Sliding toasts in and out is easy in CSS. Presence's job here is keeping a React subtree mounted through its exit without clones. The GPU part is the pulse, which CSS can't do to rendered content.",
     } },
-  { id: "tasks", number: "05", title: "Small tasks, real controls", category: "Applications",
+  { id: "tasks", number: "05", title: "Small tasks, real controls", topic: "A React to-do app in WebGPU", category: "Applications",
     summary: "Try the maintained task app: create, search and edit local tasks with native inputs and a detail view, while the poster beside it ripples on each change.",
     detail: "This is the existing task component, not a duplicate. Tasks live in memory only; switching examples resets their local state.",
     gpu: {
@@ -74,7 +74,7 @@ export const examples = [
       ],
       css: "In ordinary DOM the app works identically, which is the point: GPU presentation is additive. The ripple has no CSS equivalent.",
     } },
-  { id: "pond", number: "06", title: "Webcam pond", category: "Experimental",
+  { id: "pond", number: "06", title: "Webcam pond", topic: "WebGPU water refraction on HTML", category: "Experimental",
     summary: "See yourself reflected in a koi pond. The koi are plain HTML spans, refracted by GPU water. Feed them from a native lily pad.",
     detail: "Optional camera, on your device only: nothing is recorded or sent anywhere. The pond floor, your text, the fish and the reflection are ordinary HTML in one decorative layer; ripple refraction and a custom WGSL water shader run over it on the GPU.",
     gpu: {
@@ -87,7 +87,7 @@ export const examples = [
       ],
       css: "CSS can show a mirrored, semi-transparent video. It can't refract it: there is no way to displace the rendered pixels of video, text and animated elements together in a wave, or to light them with caustics. backdrop-filter offers blur and colour, not distortion.",
     } },
-  { id: "fluent", number: "07", title: "Fluent release board", category: "Applications",
+  { id: "fluent", number: "07", title: "Fluent release board", topic: "Fluent UI v9 in WebGPU", category: "Applications",
     summary: "Stock Fluent UI v9 components that burn away, materialise and take a hit on the GPU, and still work as real controls. Throw cards between lanes on springs.",
     detail: "Every control is an unmodified Fluent UI v9 component. Archive a card and the live card burns away; add one and it materialises; open one and its editor, a full Fluent form, grows out of it. During each effect the layer's content is inert, so no click lands on displaced pixels; afterwards it is the same interactive component. Fluent's menus, dropdowns and dialog render in the adapter's overlay host.",
     gpu: {
@@ -100,7 +100,7 @@ export const examples = [
       ],
       css: "CSS can fade, scale and move a component, and View Transitions can morph between snapshots, but nothing in CSS burns, refracts or splits the channels of live, rendered controls. An animated mask-image with a noise texture comes closest to a dissolve, without the glowing edge or displacement, and View Transition snapshots are frozen pictures. Here the effect runs on the real component's current pixels.",
     } },
-  { id: "compare", number: "08", title: "GPU or CSS?", category: "Comparison",
+  { id: "compare", number: "08", title: "GPU or CSS?", topic: "Comparing WebGPU and CSS animation", category: "Comparison",
     summary: "Six jobs done twice, side by side: the best CSS technique on the left, Underglass on the right, with a frame meter. One of them is a job where CSS wins.",
     detail: "Pick a comparison, then animate one side at a time and watch the meter. The left pane is CSS: keyframes, SVG filters, color-mix() and backdrop-filter. The right pane is Underglass: one capture of the same HTML and a shader. In ordinary DOM the right pane shows that raw capture.",
     gpu: {
@@ -112,7 +112,7 @@ export const examples = [
       ],
       css: "Animate transform and opacity with CSS whenever you can: the browser composites them, often off the main thread, with no capture. Reach for Underglass when the effect needs per-pixel work CSS doesn't have, or when many elements change only in how they look.",
     } },
-  { id: "strata", number: "09", title: "Strata components", category: "Design system",
+  { id: "strata", number: "09", title: "Strata components", topic: "A 3D React component library", category: "Design system",
     summary: "Every Strata component, from buttons to tables, dialogs and toasts, in one design language that CSS draws flat and the GPU lights in 3D.",
     detail: "Switch tabs to see each group, then pick a level and a theme in the bar. The components are @underglass/ui's React bindings: ordinary DOM with the Strata stylesheet, presented on the GPU by useStrataGpu when GPU mode is on.",
     gpu: {
@@ -124,7 +124,7 @@ export const examples = [
       ],
       css: "Strata's CSS presentation is the honest baseline, and close to Relief: gradients, inset and drop shadows from the same light tokens. It is what you see without Underglass, with forced colours or with GPU off. CSS can't shade a face per pixel, draw a key that travels into a bezel with a contact shadow, or light controls from an environment.",
     } },
-  { id: "instrument", number: "10", title: "Instrument gallery", category: "Design system",
+  { id: "instrument", number: "10", title: "Instrument gallery", topic: "WebGPU knobs, switches and faders", category: "Design system",
     summary: "Every Instrument component as hardware: knobs, faders, switches, lamps, meters, a jog wheel and a patch bay, plus a synthesiser voice wired like the real thing.",
     detail: "Pick a presentation level, a theme and a character, carry the pointer as a light, and browse the catalogue by group. The Synthesiser tab is a whole panel of real controls wired to each other: the knobs and faders set the meter, a patch jack opens the filter and lights its LED, the wheel loads a patch. The controls are native inputs, selects, meters and buttons.",
     gpu: {
@@ -136,7 +136,7 @@ export const examples = [
       ],
       css: "The CSS presentation is the honest baseline: the same tokens draw gradients, inset and drop shadows, so a knob still reads as a knob. CSS cannot light a neighbouring face from a lamp, reflect the faceplate in a metal cap, or turn a mesh on a spring.",
     } },
-  { id: "transitions", number: "11", title: "Transition effects", category: "Transitions",
+  { id: "transitions", number: "11", title: "Transition effects", topic: "React shader enter and exit effects", category: "Transitions",
     summary: "Twelve built-in transition effects on one live card: burn, iris, genie, fold and more take it away and bring it back, with its controls and what you typed.",
     detail: "Pick an effect and play it. The card is a layer with a text field, a switch and a counting button. Presence runs the effect as the card's exit and as its enter, so the card is unmounted while it is gone and comes back with what you typed. While an effect runs the card takes no input; the controls beside it are another layer and keep working.",
     gpu: {
@@ -186,6 +186,11 @@ export function route(hash: string): ExampleId {
 }
 /** An example's page path, relative to the site base: `examples/motion`. */
 export function examplePath(id: ExampleId) { return `examples/${id}`; }
+export const exampleMarkdownPath = (id: ExampleId) => `${examplePath(id)}.md`;
+export const exampleTitle = (id: ExampleId) => {
+  const { title, topic } = exampleOf(id);
+  return `${title}${title.endsWith("?") ? "" : ":"} ${topic}`;
+};
 /**
  * Maps a pathname under `base` (`/underglass/examples/motion`, with an optional `.html` or trailing
  * slash) to its example id. The examples' index (`examples`), other paths and unknown ids give `undefined`.
@@ -228,5 +233,5 @@ export function pageMeta(id?: ExampleId | "home") {
   if (!id) return { title: "Live HTML-in-Canvas examples | Underglass", path: examplesPath,
     description: `${examples.length} live HTML-in-Canvas examples: real React controls drawn by one WebGPU compositor, each with a switch between GPU presentation and ordinary DOM.` };
   const example = examples.find(entry => entry.id === id)!;
-  return { title: `${example.title} | Underglass HTML-in-Canvas examples`, description: example.summary, path: examplePath(id) };
+  return { title: `${exampleTitle(id)} | Underglass`, description: example.summary, path: examplePath(id) };
 }

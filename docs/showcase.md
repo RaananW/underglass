@@ -516,10 +516,15 @@ head), `examples/<id>.html` for each example, and the examples' index twice, as
 that redirects to the directory and on one that tries the path with `.html`. Each
 page has its own title, description and canonical URL (from `pageMeta` in
 `src/catalog.ts`), Open Graph and Twitter card tags and JSON-LD (the site and the
-software on the home page, a page with breadcrumbs for the examples). The studio's
-pages have a `<noscript>` summary that links every page; the home page's content is
-in its HTML. The plugin also writes `sitemap.xml`, `robots.txt` and a `noindex` `404.html`. In development the plugin serves
-`examples.html` for every path under `/examples`. Canonical, sitemap and social URLs always
+software on the home page, a page with breadcrumbs for the examples). Each example
+uses its creative name and technique in the title. Its initial HTML includes a preview,
+instructions, a short code excerpt, browser and fallback information, and links to
+the guide and source. The live studio renders that same tutorial below the stage
+and updates it when the picker changes examples. The gallery links to every example
+without JavaScript. The same tutorial data (`src/tutorials.ts`) produces a Markdown
+copy at `<base>examples/<id>.md`, linked from the HTML head and tutorial.
+The plugin also writes `sitemap.xml`, `robots.txt` and a `noindex` `404.html`. In development the plugin serves
+the same tutorials and Markdown under `/examples`. Canonical, sitemap and social URLs always
 name `https://underglass.dev`, so the GitHub Pages copy points search engines at the
 canonical site. An example with a GPU preview uses it as its social card; the others,
 and the home page, use `public/og.jpg` (1200x630). `scripts/showcase-social-images.mjs`
@@ -588,7 +593,8 @@ For AI agents and other tools that read Markdown, `sync.mjs` also writes into
   (`/docs/guide/concepts.md`, `/docs/index.md` for the home page). Each HTML page names it
   in a `<link rel="alternate" type="text/markdown">`;
 - [`llms.txt`](https://llmstxt.org) at `/docs/llms.txt` and, copied by the build, at
-  `/llms.txt`: a summary and a link to every page's Markdown copy with its description;
+  `/llms.txt`: a summary and a link to every page's Markdown copy with its description,
+  including the showcase example tutorials;
 - `llms-full.txt`: the Guide and Reference pages in one file. The Strata pages are left out;
   at about 700 KB they are four times the rest, more than an agent reads in one fetch.
 

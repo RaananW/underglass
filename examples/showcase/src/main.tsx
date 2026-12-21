@@ -13,7 +13,8 @@ import { createRoot } from "react-dom/client";
 import { version as reactDOMVersion } from "react-dom";
 import type { CanvasController } from "@underglass/react";
 import { loadExample } from "./examples";
-import { examplePath, examplesPath, exampleFromPath, examples, exampleOf, fluidStage, groups, neighbours, pageMeta, previews as previewNames, route, site, thumbnail, thumbnailSize, type ExampleId } from "./catalog";
+import { exampleMarkdownPath, examplePath, examplesPath, exampleFromPath, examples, exampleOf, fluidStage, groups, neighbours, pageMeta, previews as previewNames, route, site, thumbnail, thumbnailSize, type ExampleId } from "./catalog";
+import { Tutorial } from "./tutorial";
 import { detectSupport, explain, flags, type Support } from "./support";
 import { analyticsEnabled, startAnalytics, track, trackSupport, type Api } from "./analytics";
 import { installPolyfill, polyfillExcluded, polyfillLinks, polyfillOffers, polyfillPossible, removePolyfill } from "./polyfill";
@@ -42,6 +43,14 @@ function applyHead(id?: ExampleId) {
   document.title = meta.title;
   document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description);
   document.querySelector('link[rel="canonical"]')?.setAttribute("href", `${site.origin}/${meta.path}`);
+  const alternate = document.querySelector<HTMLLinkElement>('link[rel="alternate"][type="text/markdown"]');
+  if (id) {
+    const link = alternate ?? document.createElement("link");
+    link.rel = "alternate";
+    link.type = "text/markdown";
+    link.href = `${base}${exampleMarkdownPath(id)}`;
+    if (!alternate) document.head.append(link);
+  } else alternate?.remove();
 }
 upgradeHashLink();
 applyHead(pageExample());
@@ -386,6 +395,7 @@ function Studio({ opening }: { opening: ExampleId }) {
         </div>
       </section>
       <p className="stage-note">Same original controls in DOM and GPU. {fluidStage(selected) ? "This example reflows to the width of your screen." : "On smaller screens, scroll the stage sideways."} Nothing you type or film leaves your browser.</p>
+      <Tutorial id={selected} base={base} />
       <nav className="studio-next" aria-label="More examples">
         <ExampleCard id={next.id} label="Next example" onClick={event => follow(event, next.id)} />
         <a className="all-examples" href={pageURL()}>All {examples.length} examples <span aria-hidden="true">&#8594;</span></a>

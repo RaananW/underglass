@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { base, description, home, llmsFull, llmsIndex, markdownUrl, outputFile, readPage, repository, rewriteLinks, routes, sidebar, site, toMarkdown, toPage, url } from "../../examples/docs/pages.mjs";
+import { examples, exampleMarkdownPath } from "../../examples/showcase/src/catalog.ts";
 
 const components = await readdir("docs/ui-library/components");
 const map = routes(components);
@@ -110,7 +111,9 @@ test("docs site writes Markdown copies, llms.txt and llms-full.txt for agents", 
   assert.ok(index.includes(`- [T guide/motion](${site}/docs/guide/motion.md)\n`), "no description, no colon");
   assert.ok(index.includes(`[llms-full.txt](${site}/docs/llms-full.txt)`));
   const headings = [...index.matchAll(/^## (.+)$/gm)].map(match => match[1]);
-  assert.deepEqual(headings, [...sidebar.map(group => group.label), "Strata components", "Optional"]);
+  assert.deepEqual(headings, [...sidebar.map(group => group.label), "Strata components", "Example tutorials", "Optional"]);
+  const tutorials = [...index.matchAll(/\]\(https:\/\/underglass\.dev\/(examples\/[\w-]+\.md)\)/g)].map(match => match[1]);
+  assert.deepEqual(tutorials, examples.map(({ id }) => exampleMarkdownPath(id)));
   // Every published page but the home page is listed once.
   const listed = [...index.matchAll(/\]\(https:\/\/underglass\.dev\/docs\/(.+)\.md\)/g)].map(match => match[1]);
   assert.deepEqual(new Set(listed), new Set([...map.values()].filter(Boolean)));
