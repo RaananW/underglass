@@ -3,7 +3,7 @@
  * After the bundle is written it gives the home page (`index.html`, already prerendered) its head, and turns
  * the built example studio (`examples.html`) into one page per URL: `examples.html` and `examples/index.html` for
  * the examples' index and `examples/<id>.html` for each example, each with its own title, description, canonical URL, Open
- * Graph and Twitter card, JSON-LD and a `<noscript>` summary with links to every page. It also writes
+ * Graph and Twitter card, JSON-LD and a tutorial rendered as HTML and Markdown. It also writes
  * `sitemap.xml`, `robots.txt` and `404.html`. The dev server serves the studio under `/examples`.
  *
  * The pages mark where the tags go with `<!-- seo:head -->` and `<!-- seo:body -->`. Canonical,
@@ -13,8 +13,12 @@
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Plugin } from "vite";
-import { examples, examplesPath, pageMeta, previews, site, type ExampleId } from "./src/catalog.ts";
+import { exampleFromPath, exampleMarkdownPath, examples, examplesPath, pageMeta, previews, site, type ExampleId } from "./src/catalog.ts";
+import { Tutorial } from "./src/tutorial.ts";
+import { tutorialMarkdown } from "./src/tutorials.ts";
 
 /** A page of the site: the home page, an example's page, or (undefined) the examples' index. */
 export type PageId = ExampleId | "home" | undefined;
@@ -57,7 +61,7 @@ export function structuredData(id?: PageId) {
 }
 
 /** The tags that replace `<!-- seo:head -->` for a page. */
-export function headTags(id: PageId, image: SocialImage) {
+export function headTags(id: PageId, image: SocialImage, base = "/") {
   const { title, description } = pageMeta(id), url = canonical(id);
   // `<` is escaped so that no string in the data can close the script element.
   const json = JSON.stringify(structuredData(id)).replace(/</g, "\\u003c");
@@ -65,6 +69,7 @@ export function headTags(id: PageId, image: SocialImage) {
     `<title>${html(title)}</title>`,
     `<meta name="description" content="${html(description)}">`,
     `<link rel="canonical" href="${url}">`,
+    ...(id && id !== "home" ? [`<link rel="alternate" type="text/markdown" href="${base}${exampleMarkdownPath(id)}">`] : []),
     `<meta name="robots" content="index, follow, max-image-preview:large">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="${site.name}">`,
@@ -85,13 +90,15 @@ export function headTags(id: PageId, image: SocialImage) {
   ].join("\n    ");
 }
 
-/** What a browser without JavaScript (and a crawler that does not run it) sees: the page's heading and links to every page. */
-export function noscriptBody(id: ExampleId | undefined, base: string) {
-  const { description } = pageMeta(id);
+/** The content React replaces on startup; also readable with JavaScript disabled. */
+export function exampleBody(id: ExampleId | undefined, base: string) {
+  if (id) return renderToStaticMarkup(h("main", { className: "static-example" },
+    h("nav", { "aria-label": "Examples" }, h("a", { href: `${base}${examplesPath}` }, "All examples")),
+    h(Tutorial, { id, base, standalone: true })));
   const links = examples.map(example => `<li><a href="${base}examples/${example.id}">${html(example.title)}</a>: ${html(example.summary)}</li>`);
-  return `<noscript><main><h1>${html(id ? examples.find(example => example.id === id)!.title : "Underglass live examples")}</h1><p>${html(description)}</p>`
+  return `<main class="static-example"><h1>Underglass live examples</h1><p>${html(pageMeta().description)}</p>`
     + `<p>The live examples need JavaScript. <a href="${base}">Underglass home</a> · <a href="${site.docs}">Documentation</a> · <a href="${site.repository}">Source on GitHub</a></p>`
-    + `<h2>Examples</h2><ul>${links.join("")}</ul></main></noscript>`;
+    + `<h2>Examples</h2><ul>${links.join("")}</ul></main>`;
 }
 
 /** `sitemap.xml`: the home page, the examples' index and every example page. `npm run build:site` adds the documentation pages. */
@@ -131,17 +138,30 @@ export function notFoundPage(base: string) {
 /** Vite plugin: writes the per-page HTML, sitemap, robots and 404 files after the bundle (see the file comment). */
 export function seo(): Plugin {
   let base = "/", outDir = "dist";
+  const examplePage = (template: string, id: ExampleId | undefined, image: SocialImage) =>
+    template.replace("<!-- seo:head -->", headTags(id, image, base)).replace("<!-- seo:body -->", () => exampleBody(id, base));
   return {
     name: "underglass-showcase-seo",
     configResolved(config) { base = config.base; outDir = resolve(config.root, config.build.outDir); },
-    // The dev server: the home page gets its tags, the studio the examples' index's on every route under /examples.
-    transformIndexHtml: { order: "pre", handler: (source, context) => context.server
-      ? source.replace("<!-- seo:head -->", headTags(context.path.endsWith("examples.html") ? undefined : "home", defaultImage)).replace("<!-- seo:body -->", noscriptBody(undefined, base)) : source },
+    // The generated links already include `base`, so insert them after Vite rewrites the shell's asset URLs.
+    transformIndexHtml: { order: "post", handler(source, context) {
+      if (!context.server) return source;
+      if (!context.path.endsWith("/examples.html")) return source.replace("<!-- seo:head -->", headTags("home", defaultImage));
+      const path = (context.originalUrl ?? "").split("?")[0]!;
+      return examplePage(source, exampleFromPath(path, base), defaultImage);
+    } },
     // In development the studio's pages (`/examples`, `/examples/<id>`) are all `examples.html`.
     configureServer(server) {
-      server.middlewares.use((request, _response, next) => {
+      server.middlewares.use((request, response, next) => {
         const path = (request.url ?? "").split("?")[0]!;
-        if (path.startsWith(`${base}${examplesPath}`) && /^(?:\/[\w-]*)?$/.test(path.slice(base.length + examplesPath.length))) request.url = `${base}examples.html`;
+        const markdown = path.endsWith(".md") && exampleFromPath(path.slice(0, -3), base);
+        if (markdown && path === `${base}${exampleMarkdownPath(markdown)}`) {
+          response.setHeader("Content-Type", "text/markdown; charset=utf-8");
+          response.end(tutorialMarkdown(markdown));
+          return;
+        }
+        const index = `${base}${examplesPath}`;
+        if (exampleFromPath(path, base) || (path.startsWith(index) && /^(?:\/[\w-]*)?$/.test(path.slice(index.length)))) request.url = `${base}examples.html`;
         next();
       });
     },
@@ -157,9 +177,12 @@ export function seo(): Plugin {
         const title = examples.find(example => example.id === id)!.title;
         return asset ? { url: `${site.origin}/${asset.fileName}`, width: 1041, height: 700, alt: `${title} in GPU mode, captured in Chrome Canary` } : defaultImage;
       };
-      const page = (id?: ExampleId) => template.replace("<!-- seo:head -->", headTags(id, id ? image(id) : defaultImage)).replace("<!-- seo:body -->", noscriptBody(id, base));
+      const page = (id?: ExampleId) => examplePage(template, id, id ? image(id) : defaultImage);
       await mkdir(join(outDir, "examples"), { recursive: true });
-      for (const example of examples) await writeFile(join(outDir, `examples/${example.id}.html`), page(example.id));
+      for (const { id } of examples) {
+        await writeFile(join(outDir, `examples/${id}.html`), page(id));
+        await writeFile(join(outDir, exampleMarkdownPath(id)), tutorialMarkdown(id));
+      }
       // The examples' index is written twice, so that `/examples` serves it on every host: as the directory's own page
       // (a host that redirects to `/examples/`) and as `examples.html` (a host that tries the path with `.html`).
       await writeFile(join(outDir, "examples/index.html"), page());

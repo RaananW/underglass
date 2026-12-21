@@ -148,6 +148,17 @@ h1 { font-size: clamp(34px, 4.6vw, 60px); line-height: 1.02; letter-spacing: -.0
 .why-css { border-color: var(--rule); background: rgb(255 255 255 / 2.5%); }
 .why-css .eyebrow { color: var(--quiet); }
 .why-hint { margin: 12px 0 0; font-size: 13px; color: var(--quiet); }
+.static-example { width: min(100% - 32px, 760px); margin: 28px auto 64px; }
+.static-example > nav { margin-bottom: 24px; }
+.static-example li, .example-tutorial { line-height: 1.65; }
+.example-tutorial { max-width: 720px; margin-top: 40px; }
+.static-example .example-tutorial { margin-top: 0; }
+.example-tutorial h1, .example-tutorial h2, .example-tutorial h3 { line-height: 1.25; }
+.example-tutorial p { color: var(--dim); }
+.example-tutorial img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; }
+.example-tutorial pre { overflow-x: auto; padding: 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+.example-tutorial pre code { padding: 0; background: none; }
+.example-tutorial a { overflow-wrap: anywhere; }
 /* The way on, under everything: the next example's card and the gallery. */
 .studio-next { display: grid; grid-template-columns: minmax(0, 380px) auto; align-items: center; justify-content: start; gap: 16px 28px; margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--rule); }
 .all-examples { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--rule-strong); border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }

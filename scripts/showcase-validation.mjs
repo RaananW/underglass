@@ -23,6 +23,7 @@ import { PNG } from "pngjs";
 import { browserLaunchOptions } from "../tests/helpers/browser.mjs";
 import { copyDependencies, assertBrowserIdentity, assertRuntimePeer, assertPhysicalPath, assertPhysicalTree, qualifiedBrowser } from "./release-policy.mjs";
 import { devNull } from "../tests/helpers/process.mjs";
+import { examples, exampleMarkdownPath, examplePath, exampleTitle, pageMeta } from "../examples/showcase/src/catalog.ts";
 
 const root = resolve(".");
 const sha = data => createHash("sha256").update(data).digest("hex");
@@ -143,7 +144,7 @@ try {
       else {
         // The pages and site files `seo.ts` writes, the IndexNow key file (`<32 hex>.txt`), the icons and social
         // card, hashed JS/CSS and the JPEG previews of GPU mode shown to browsers that cannot run it.
-        assert.ok(/^(?:(?:index|examples|404)\.html|robots\.txt|[0-9a-f]{32}\.txt|sitemap\.xml|favicon\.svg|og\.jpg|apple-touch-icon\.png|examples\/[\w-]+\.html|thumbs\/[\w-]+\.jpg|assets\/[\w.-]+\.(?:js|css|jpg))$/.test(name),
+        assert.ok(/^(?:(?:index|examples|404)\.html|robots\.txt|[0-9a-f]{32}\.txt|sitemap\.xml|favicon\.svg|og\.jpg|apple-touch-icon\.png|examples\/[\w-]+\.(?:html|md)|thumbs\/[\w-]+\.jpg|assets\/[\w.-]+\.(?:js|css|jpg))$/.test(name),
           `Unexpected public asset: ${name}`);
         const bytes = await readFile(path);
         if (name.endsWith(".jpg")) assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8, `Public image is not a JPEG: ${name}`);
@@ -172,11 +173,17 @@ try {
     try { assert.equal((await fetch(url)).status, 200); break; }
     catch (error) { if (attempt === 99 || server.exitCode !== null) throw error; await new Promise(done => setTimeout(done, 100)); }
   }
-  // Each example has its own page with its own title and canonical URL, and the site files are served.
-  for (const example of ["motion", "strata"]) {
-    const response = await fetch(`${url}examples/${example}`);
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), new RegExp(`<link rel="canonical" href="https://underglass.dev/examples/${example}">`));
+  // Every clean URL serves its tutorial in initial HTML and links to a real Markdown file.
+  for (const { id } of examples) {
+    const response = await fetch(`${url}${examplePath(id)}`);
+    assert.equal(response.status, 200, id);
+    const html = await response.text();
+    assert.ok(html.includes(`<link rel="canonical" href="https://underglass.dev/${examplePath(id)}">`), id);
+    assert.ok(html.includes(`<h1 id="example-tutorial-title">${exampleTitle(id)}</h1>`), id);
+    assert.ok(html.includes(`type="text/markdown" href="/underglass/${exampleMarkdownPath(id)}"`), id);
+    const markdown = await fetch(`${url}${exampleMarkdownPath(id)}`);
+    assert.equal(markdown.status, 200, id);
+    assert.ok((await markdown.text()).startsWith(`# ${exampleTitle(id)}\n`), id);
   }
   // The examples' index is served with and without a trailing slash.
   for (const path of ["examples", "examples/"]) {
@@ -235,6 +242,12 @@ try {
       assert.equal(await stillPage.locator("main section").count(), 8);
       assert.equal(await stillPage.locator("#transitions").evaluate(node => node.getBoundingClientRect().height > 200), true, "without JavaScript the sections are laid out");
       await stillPage.screenshot({ path: join(run, "next-no-javascript.png") });
+      await stillPage.goto(`${url}${examplePath("pond")}`);
+      const tutorial = stillPage.getByRole("article", { name: exampleTitle("pond") });
+      await tutorial.getByRole("heading", { name: "How it works", exact: true }).waitFor();
+      await stillPage.waitForFunction(() => document.querySelector(".example-tutorial img")?.naturalWidth > 0);
+      assert.ok((await tutorial.locator("pre").innerText()).includes("<Surface"));
+      assert.equal(await tutorial.getByRole("link", { name: "Read this tutorial as Markdown" }).getAttribute("href"), "/underglass/examples/pond.md");
       await still.close();
 
       // Ordinary DOM: the visitor's choice is recorded, as the readout's switch does, so the deck does not start.
@@ -1280,7 +1293,7 @@ try {
       await page.waitForURL(`${url}examples/effects`);
       await studioButton("Apply chromatic effect").waitFor();
       assert.equal(await page.evaluate(() => location.pathname + location.hash), "/underglass/examples/effects");
-      assert.equal(await page.title(), "Shader lab | Underglass HTML-in-Canvas examples");
+      assert.equal(await page.title(), pageMeta("effects").title);
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://underglass.dev/examples/effects");
       await page.goto("about:blank");
       await page.goto(`${url}examples/effects`);
@@ -1295,15 +1308,19 @@ try {
       await studioButton("Play layer journey").waitFor();
       assert.equal(await page.evaluate(() => location.pathname), "/underglass/examples/motion");
       assert.equal(await page.locator("h1").innerText(), "Card deck");
+      await page.getByRole("article", { name: exampleTitle("motion") }).waitFor();
       // The picker switches examples in place, through the same route.
       assert.equal(await page.getByLabel("Example", { exact: true }).inputValue(), "motion");
       await page.getByLabel("Example", { exact: true }).selectOption("effects");
       await studioButton("Apply chromatic effect").waitFor();
       assert.equal(await page.evaluate(() => location.pathname), "/underglass/examples/effects");
+      await page.getByRole("article", { name: exampleTitle("effects") }).waitFor();
+      assert.equal(await page.locator('head link[type="text/markdown"]').getAttribute("href"), "/underglass/examples/effects.md");
       assert.equal(await page.locator(".example-card").getAttribute("href"), "/underglass/examples/presence");
       // Back in the history is the Card deck again, in place.
       await page.goBack();
       await studioButton("Play layer journey").waitFor();
+      await page.getByRole("article", { name: exampleTitle("motion") }).waitFor();
       await page.goForward();
       await studioButton("Apply chromatic effect").waitFor();
       await page.evaluate(() => scrollTo(0, 0));
