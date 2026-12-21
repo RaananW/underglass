@@ -146,9 +146,14 @@ export function PhotoEditor() {
       if (next.naturalWidth * next.naturalHeight > 24_000_000 || Math.max(next.naturalWidth, next.naturalHeight) > 8192) {
         throw new Error("Choose a photo up to 24 MP and 8192 pixels per side.");
       }
+      // Only publish the browser-resolved local image URL after a successful decode.
+      const decoded = new URL(next.currentSrc);
+      if (decoded.protocol !== "blob:" || decoded.origin !== location.origin) {
+        throw new Error("The photo must come from this device.");
+      }
       setReady(false);
       setCompare(false);
-      setSource(url);
+      setSource(decoded.href);
     } catch (failure) {
       URL.revokeObjectURL(url);
       setError(failure instanceof DOMException ? "This photo could not be decoded." : String(failure));
