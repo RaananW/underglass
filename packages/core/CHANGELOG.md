@@ -1,5 +1,11 @@
 # @underglass/core
 
+## 1.2.0
+
+### Minor Changes
+
+- 4720ec1: Add `@underglass/core/filters` for typed colour matrices, exposure, contrast, saturation and duotone. React and Vue can switch looks and adjust a decorative layer without writing WGSL or recompiling the shader.
+
 ## 1.1.0
 
 ### Minor Changes
