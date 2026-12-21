@@ -35,7 +35,14 @@ before colour effects (dissolve, a custom colour function).
 `gpu.setRipple(id, { amplitude, seconds, playing })` is a shortcut for a single
 ripple; `setRipple(id, null)` clears it.
 
-## Your own WGSL
+## How to apply WGSL to HTML
+
+WGSL runs on a WebGPU texture, not on a DOM node or a CSS selector. Mount your app as in
+[Getting started](getting-started.md), put the artwork you want to shade inside the decorative `Surface`
+above, and leave the controls that change it in a separate layer. HTML-in-Canvas records the artwork's
+browser paint; Underglass feeds it to your [WGSL](https://www.w3.org/TR/WGSL/) function and draws the result.
+For example, wire an ordinary slider to the sepia amount below. With GPU off, the slider still works and
+the original artwork is visible without sepia.
 
 ```ts
 import { defineEffect } from "@underglass/react";
@@ -114,6 +121,17 @@ animations and `<video>` (a camera stream works too). The showcase's webcam pond
 refracts a camera image together with HTML text and CSS-animated fish.
 
 ## Materials on interactive layers
+
+**Can you shade a button?** Yes, if the shader is a material that only changes bounded brightness and
+leaves the button's pixels where they were. Put the real button in an interactive `Surface` and call
+`setMaterial` on that surface's ID, as below. Use CSS for the button's usual states and focus styles so
+they also work in ordinary DOM. See the [Instrument gallery](https://underglass.dev/examples/instrument)
+for a more elaborate use of materials on live controls.
+
+Don't use a displacement chain on a live button: refraction or a dissolve can make a control look like
+it's somewhere it isn't, or make it vanish while still focusable. Put that effect on separate decorative
+artwork (see the [Shader lab](https://underglass.dev/examples/effects)), or use a transition that deliberately
+makes the affected layer inert while its appearance and hit geometry don't agree.
 
 A **material** relights a layer without moving any pixel, so it can sit on a layer
 with real controls, permanently. It is a second slot next to the effect chain,
