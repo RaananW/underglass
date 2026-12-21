@@ -2,10 +2,8 @@
 
 Use HTML-in-Canvas in React to animate a form with WebGPU. Keep the original input, its focus and React state, with ordinary DOM fallback.
 
-[Try the live form](https://underglass.dev/#dom). Change the name, then press the button.
-The greeting updates because you typed into a real controlled input. On a wide screen
-with GPU mode available, switch between GPU and DOM in the header. Your name and the
-press count stay put.
+[Try the full-page form](https://underglass.dev/#dom) to switch between GPU and DOM
+on a wide screen with GPU support. Your name and the press count stay put.
 
 Give `@underglass/react` a place to mount, wrap the controls you want to move together
 in a `Surface`, then call `enable()`. You don't draw inputs or forward pointer events
@@ -54,7 +52,7 @@ function Profile() {
   const gpu = useGPUHost();
   const [name, setName] = useState("Ada");
   return (
-    <Surface id="profile" origin="center"
+    <Surface id="profile" origin="center" className="profile"
       layout={{ x: 20, y: 30, width: 280, height: 160, padding: 16, direction: "column", gap: 8 }}
       appearance={{ background: "white", color: "#1d1b26", radius: 16 }}>
       <label htmlFor="name">Name</label>

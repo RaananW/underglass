@@ -33,7 +33,8 @@ const chain = (): EffectDescriptor[] => [{ kind: "custom", definition: lamp, par
  */
 export function createLight(controller: CanvasController, element: HTMLElement, reduced: () => boolean, errors: string[]) {
   let handle: EffectHandle | undefined;
-  const pointer = { x: 0, y: 0, inside: false };
+  const glint = document.getElementById("lens-glint")!;
+  const pointer = { x: 0, y: 0, left: 0, top: 0, inside: false };
   const drawn = { x: 0, y: 0, lamp: 0 };
   let written = "";
   addEventListener("pointermove", event => {
@@ -42,6 +43,7 @@ export function createLight(controller: CanvasController, element: HTMLElement, 
     const stage = element.offsetParent?.getBoundingClientRect();
     if (!stage) return;
     pointer.x = event.clientX - stage.left; pointer.y = event.clientY - stage.top;
+    pointer.left = stage.left; pointer.top = stage.top;
     // The header lies over the top of the stage: a pointer on it is not on the stage.
     pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= stage.width && pointer.y <= stage.height && !(event.target as Element | null)?.closest?.(".top");
   }, { passive: true });
@@ -73,9 +75,12 @@ export function createLight(controller: CanvasController, element: HTMLElement, 
       const text = JSON.stringify(parameters);
       if (text !== written) {
         try { handle.update([parameters]); written = text; } catch { handle = undefined; written = ""; return true; }
+        // The rim is fixed to the viewport, while the lamp is drawn in stage coordinates.
+        glint.style.transform = `translate(${pointer.left + drawn.x}px, ${pointer.top + drawn.y}px)`;
+        glint.style.opacity = String(parameters.lamp);
       }
       return drawn.lamp !== goal || (pointer.inside && (Math.abs(pointer.x - drawn.x) > 0.5 || Math.abs(pointer.y - drawn.y) > 0.5));
     },
-    end() { handle = undefined; written = ""; drawn.lamp = 0; },
+    end() { handle = undefined; written = ""; drawn.lamp = 0; glint.style.opacity = "0"; },
   };
 }

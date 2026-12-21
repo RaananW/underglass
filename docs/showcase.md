@@ -250,10 +250,10 @@ The header, the side scale and the footer are static markup outside the root.
 
 The page's background (`.backdrop` in `home.css`) is ordinary DOM, fixed in the window
 behind everything, in both presentations: the output canvas is transparent where no
-layer is. It has two pools of light, a faint grid that fades toward the text, and two
-lens rings that travel down the right side as the page scrolls (`flow.ts` sets
-`--travel` on the backdrop itself, so nothing else restyles). During a jump the rings
-travel with the change.
+layer is. A glass lens travels down the right side with scroll and section jumps
+(`flow.ts` sets `--travel`). Its curved grid is static SVG: neither the text nor the
+controls are distorted. The deck's pointer light adds a highlight masked to the rim.
+Reduced motion fixes the lens in place and leaves the highlight off.
 
 In the deck a light follows the pointer under the sections (`src/home/light.ts`): one
 decorative layer with a custom effect. Its element is empty and an eighth of the
@@ -585,6 +585,12 @@ becomes a `/docs/...` URL when the target is published, and a GitHub URL when it
 `docs/`. Starlight adds the sidebar, Pagefind search (built at build time, no service),
 light and dark themes and `docs/sitemap-index.xml`. The site has no 404 page of its own;
 the showcase's root `404.html` serves.
+
+Only the React getting-started page adds a live example above its Markdown.
+`examples/docs/src/MarkdownContent.astro` includes `Profile.astro` on that route, so
+other guides don't download React or the GPU runtime. The example mounts into its own
+stage, outside any React root. Run `npm run build:library` before using the standalone
+docs commands in a fresh checkout; `build:site` already does this.
 
 For AI agents and other tools that read Markdown, `sync.mjs` also writes into
 `examples/docs/public/` (git-ignored except the favicon):

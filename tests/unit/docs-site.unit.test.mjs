@@ -14,6 +14,14 @@ import { examples, exampleMarkdownPath } from "../../examples/showcase/src/catal
 const components = await readdir("docs/ui-library/components");
 const map = routes(components);
 
+test("the live profile and the copyable React tutorial use the same component", async () => {
+  const guide = await readFile("docs/guide/getting-started.md", "utf8");
+  const demo = await readFile("examples/docs/src/profile.tsx", "utf8");
+  const component = /```tsx\n([\s\S]*?function Profile\(\) \{[\s\S]*?\n\})\n/.exec(guide);
+  assert.ok(component, "the guide contains the Profile example");
+  assert.ok(demo.startsWith(component[1]), "the inline example matches the published imports and Profile");
+});
+
 test("docs site publishes every listed page and every component page, each with a title", async () => {
   for (const [source] of [home, ...sidebar.flatMap(group => group.pages)]) assert.ok(map.has(source), source);
   for (const file of components.filter(name => name.endsWith(".md") && name !== "README.md")) {

@@ -52,6 +52,38 @@ function showList(catalog) {
 }
 ```
 
+### React View Transitions
+
+If your React version exports [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition),
+let React coordinate the browser transition instead. Wrap the part that changes and schedule the
+update with `startTransition`. For example, switch between a summary and a list of the same products:
+
+```jsx
+import { startTransition, useState, ViewTransition } from "react";
+
+function Catalog({ products }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <button onClick={() => startTransition(() => setExpanded(value => !value))}>
+        {expanded ? "Show summary" : "Show products"}
+      </button>
+      <ViewTransition>
+        {expanded
+          ? <ul>{products.map(item => <li key={item.id}>{item.name}</li>)}</ul>
+          : <p>{products.length} products</p>}
+      </ViewTransition>
+    </>
+  );
+}
+```
+
+Don't also call `document.startViewTransition()` for this update. React sets the transition names
+and starts the browser transition. A normal synchronous `setExpanded` alone won't trigger it.
+React 18 doesn't export this component; the browser example above needs no React import.
+
+### When the control needs to stay live
+
 The browser animates a transition overlay of old/new representations; the old snapshot is not the old live card
 you can still edit. This suits a short handoff where the destination takes over. For an editor whose input has to
 stay editable *while* its layer moves and whose new text must keep appearing in the drawing, use a live layer

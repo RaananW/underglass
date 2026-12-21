@@ -1,0 +1,28 @@
+<div class="profile-demo" data-pagefind-ignore>
+  <div id="profile-stage"></div>
+  <div class="instructions">
+    <strong>Try the live React form</strong>
+    <p>Change the name, then press <b>Wiggle</b>. The card moves without losing your edit.</p>
+    <span id="profile-mode" role="status"></span>
+  </div>
+</div>
+
+<style>
+  .profile-demo { display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    margin-bottom: 1.5rem; background: #141129; color: #e3dcff; border-radius: 16px; }
+  .instructions { flex: 1 1 220px; padding: 0 20px 16px; font-size: 16px; line-height: 1.5; }
+  strong { color: white; }
+  p { margin-block: 6px; }
+  #profile-mode { color: #a8eddb; font-size: 14px; }
+  #profile-stage { position: relative; width: min(100%, 320px); height: 220px; font: 16px/1.25 system-ui, sans-serif; }
+  #profile-stage :global(.profile) { max-width: calc(100% - 40px); color-scheme: light; }
+  #profile-stage :global(input), #profile-stage :global(button) {
+    min-width: 0; font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid #9790ab; }
+  #profile-stage :global(button) { background: #573ad1; color: white; border-color: transparent; cursor: pointer; }
+  #profile-stage :global(output) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (scripting: none) { .profile-demo { display: none; } }
+</style>
+
+<script>
+  import "./profile";
+</script>

@@ -213,7 +213,7 @@ try {
     assert.match(served, /<meta property="og:image" content="https:\/\/underglass\.dev\/og\.jpg">/);
     assert.match(served, /"@type":"SoftwareSourceCode"/);
     assert.match(served, /<h1 id="cover-title">Real React controls\./);
-    for (const guide of ["getting-started", "html-in-canvas", "polyfill", "frameworks#vue", "effects"]) {
+    for (const guide of ["getting-started", "html-in-canvas", "html-in-canvas#html-in-canvas-vs-html2canvas", "polyfill", "frameworks#vue", "effects"]) {
       assert.ok(served.includes(`href="https://underglass.dev/docs/guide/${guide}"`), `prerendered guide link: ${guide}`);
     }
     for (const id of sectionIds) assert.match(served, new RegExp(`<section class="slide-text slide-${id}" id="${id}"`), id);
@@ -277,8 +277,9 @@ try {
           await page.locator("#shaders").scrollIntoViewIfNeeded();
           await page.locator('.rail a[href="#shaders"][aria-current]').waitFor({ state: "attached" });
           assert.equal(await page.locator("#deck-switch").getAttribute("aria-pressed"), "false");
-          // The background's rings travel down the page with the scroll position.
+          // The lens travels down the page with the scroll position.
           await page.waitForFunction(() => Number(document.getElementById("backdrop").style.getPropertyValue("--travel")) > 0.3);
+          assert.ok((await page.locator(".lens").boundingBox()).y > 0, "the lens has moved into view");
         }
         await page.screenshot({ path: join(run, `next-${name}.png`), fullPage: true });
         assert.deepEqual(problems, [], `${name}: the preview page reported problems`);
@@ -410,6 +411,14 @@ try {
       await page.evaluate(() => window.homeDeck.idle());
       const lit = await brightness();
       assert.ok(lit - dark > 6, `the lamp lights the background under the pointer (${dark.toFixed(1)} to ${lit.toFixed(1)})`);
+      // The bright reflection is confined to the rim. The broad light alone cannot turn it white.
+      const lens = await page.locator(".lens").boundingBox();
+      const rim = { x: Math.floor(lens.x) - 3, y: Math.floor(lens.y + lens.height / 2) - 5, width: 10, height: 10 };
+      await page.mouse.move(rim.x + 4, rim.y + 5);
+      await page.evaluate(() => window.homeDeck.idle());
+      const edge = PNG.sync.read(await page.screenshot({ clip: rim }));
+      const red = [...edge.data].filter((_, i) => i % 4 === 0);
+      assert.ok(Math.max(...red) > 180 && Math.min(...red) < 90, "a narrow glint lights the rim");
       await page.mouse.move(30, 880);
       await page.waitForFunction(() => window.homeDeck.state().decorativeEffects.find(effect => effect.id === "deck-light")?.effects[0]?.parameters.lamp === 0);
       await page.evaluate(() => window.homeDeck.idle());
@@ -578,7 +587,10 @@ try {
       // other. The bar is also a glass rod, a displacement before the mask in each layer's chain, which magnifies the
       // page within 40 px of it and moves nothing further away: at the middle, the upper part of the stage is the
       // arriving section as it rests and the lower part the leaving one. Scrolling through it captures nothing either.
-      const region = async (top, bottom) => PNG.sync.read(await page.screenshot({ clip: { x: 72, y: top, width: 1440 - 72, height: bottom - top } }));
+      // These reference frames have different scroll offsets. Hold only the background lens in the same place.
+      const region = async (top, bottom) => PNG.sync.read(await page.screenshot({
+        clip: { x: 72, y: top, width: 1440 - 72, height: bottom - top }, style: ".lens { --travel: .5; }",
+      }));
       const differing = (a, b) => {
         let count = 0;
         for (let offset = 0; offset < a.data.length; offset += 4) if ([0, 1, 2].some(channel => Math.abs(a.data[offset + channel] - b.data[offset + channel]) > 24)) count++;
@@ -905,7 +917,9 @@ try {
       const calmProblems = watch(calmPage);
       await calmPage.goto(url);
       await calmPage.waitForFunction(() => window.homeDeck?.state().mode === "gpu", null, { timeout: 30_000 });
+      const stillLens = await calmPage.locator(".lens").boundingBox();
       await calmPage.evaluate(() => { scrollTo({ top: 1.3 * innerHeight, behavior: "instant" }); return window.homeDeck.idle(); });
+      assert.deepEqual(await calmPage.locator(".lens").boundingBox(), stillLens, "reduced motion keeps the lens still");
       assert.deepEqual(await calmPage.evaluate(() => [window.homeDeck.state().decorativeEffects.length, document.getElementById("deck-change").textContent]), [0, "fade"], "no effect with reduced motion");
       const calmLayers = await calmPage.evaluate(() => window.homeDeck.state().layers.filter(layer => layer.id !== "deck-light").map(layer => ({ id: layer.id, ...layer.transform })));
       assert.equal(calmLayers.length, 5);
