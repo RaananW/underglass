@@ -200,8 +200,8 @@ export function exampleFromPath(pathname: string, base: string): ExampleId | und
 export const site = {
   origin: "https://underglass.dev",
   name: "Underglass",
-  title: "Underglass: HTML-in-Canvas React controls, painted by the GPU",
-  description: "Underglass draws your original React DOM into one shared WebGPU compositor with Chrome's HTML-in-Canvas API, while inputs, focus and clicks stay native.",
+  title: "HTML-in-Canvas for React and Vue | Underglass",
+  description: "Use HTML-in-Canvas and WebGPU to animate real React and Vue controls. Keep native clicks, focus and typing, with ordinary DOM fallback and an optional polyfill.",
   repository: "https://github.com/RaananW/underglass",
   /** The documentation site (`examples/docs`), served beside the showcase on the canonical domain. */
   docs: "https://underglass.dev/docs",

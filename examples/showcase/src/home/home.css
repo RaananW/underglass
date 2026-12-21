@@ -135,6 +135,8 @@ code { font-family: var(--mono); font-size: .92em; }
   border-top: 1px solid var(--rule); color: var(--dim); font-size: 14px; }
 .bottom span { display: inline-flex; align-items: center; gap: 12px; }
 .bottom span:last-of-type { gap: 22px; }
+.learn { flex-basis: 100%; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.learn h2 { margin: 0 0 16px; color: var(--text); font-size: 18px; }
 .bottom-note { flex-basis: 100%; margin: 0; color: var(--quiet); }
 .bottom a { text-decoration: none; }
 .bottom a:hover { color: var(--text); }
@@ -221,6 +223,9 @@ html:not(.deck) .app-container > .light { display: none; }
 .slide-text > :last-child { margin-bottom: 0; }
 .label { display: flex; align-items: center; gap: 14px; height: 12px; margin: 0 0 var(--space); font: 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .label-number { color: var(--signal); }
+@media (max-width: 420px) {
+  .slide-cover .label { height: auto; line-height: 1.4; letter-spacing: .08em; }
+}
 .label::after { content: ""; flex: 0 1 56px; height: 1px; background: var(--rule-strong); }
 h1, h2 { margin: 0 0 var(--space); font-weight: 640; text-wrap: balance; }
 h1 { line-height: .96; letter-spacing: -.045em; }

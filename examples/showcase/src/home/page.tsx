@@ -220,7 +220,18 @@ export function Rail() {
   </nav>;
 }
 export function Footer() {
-  return <footer className="bottom"><span><Mark />Underglass</span>
+  return <footer className="bottom">
+    <nav className="learn" aria-labelledby="learn-title">
+      <h2 id="learn-title">Learn HTML-in-Canvas</h2>
+      <div className="links">
+        <a href={`${site.docs}/guide/html-in-canvas`}>How the browser API works</a>
+        <a href={`${site.docs}/guide/getting-started`}>HTML-in-Canvas in React</a>
+        <a href={`${site.docs}/guide/frameworks#vue`}>Vue 3 example</a>
+        <a href={`${site.docs}/guide/polyfill`}>Browser support and polyfill</a>
+        <a href={`${site.docs}/guide/effects`}>WebGPU shaders on HTML</a>
+      </div>
+    </nav>
+    <span><Mark />Underglass</span>
     <span><a href={site.docs}>Documentation</a><a href={site.repository}>GitHub</a><a href={site.npm}>npm</a>Apache-2.0</span>
     {/* Said only by a build that sends analytics (a Vercel build). */}
     {__VERCEL_ANALYTICS__ && <p className="bottom-note">Anonymous visit counts by Vercel Web Analytics, no cookies.</p>}</footer>;
@@ -240,13 +251,13 @@ export function Stage({ base, assets = base }: { base: string; assets?: string }
     <div id="deck-warm" className="warm" aria-hidden="true" inert />
     {/* The cover is one layer where there are two columns: the headline runs across the page, with the text and the
         specimen under it. In one column that specimen is not shown and the same one follows as a layer of its own. */}
-    <Slide id="cover" label="A GPU-first React framework" narrow figure="One tree, three steps" specimen={<Steps />}>
+    <Slide id="cover" label="HTML-in-Canvas for React and Vue" narrow figure="One tree, three steps" specimen={<Steps />}>
       <h1 id="cover-title">Real React controls.<br /><span className="glass">Painted by the GPU<i>.</i></span></h1>
       <div className="cover-grid">
       <div className="cover-body">
         <p className="lede">Underglass draws your original React DOM into one WebGPU compositor through the browser's HTML-in-Canvas API.
           Inputs, focus and clicks stay native. What you gain is everything a shader can do to a live page.</p>
-        <div className="actions"><a className="button primary" href={`${docs}/guide/getting-started`}>Get started</a>
+        <div className="actions"><a className="button primary" href={`${docs}/guide/getting-started`}>React tutorial</a>
           <a className="button" href="#transitions">See the transitions</a>
           {/* In one column the header's link is right above, and the cover has no room for a third button. */}
           <a className="button browse" href={`${base}examples`}>Browse the examples</a></div>
@@ -362,9 +373,10 @@ export function Stage({ base, assets = base }: { base: string; assets?: string }
       <Facts items={[
         ["Proven before it shows.", "Enabling the GPU first draws and clicks a probe, to prove pixels and hit testing on this machine."],
         ["Diagnosed, never disguised.", "If the GPU cannot present something correctly, the page returns to DOM and says why."],
-        ["What it needs.", "HTML-in-Canvas and WebGPU. An opt-in polyfill covers other Chromium browsers, more slowly."],
+        ["What it needs.", "HTML-in-Canvas and WebGPU. Older Chromium builds with WebGPU and moveBefore can try the optional polyfill."],
       ]} />
-      <p className="links"><a href={`${base}examples/compare`}>Compare GPU and CSS, live</a></p>
+      <p className="links"><a href={`${base}examples/compare`}>Compare GPU and CSS, live</a>
+        <a href={`${docs}/guide/polyfill`}>HTML-in-Canvas polyfill</a></p>
     </Slide>
 
     <Slide id="start" label="Get started" figure="A first layer" specimen={
@@ -391,8 +403,8 @@ export function Stage({ base, assets = base }: { base: string; assets?: string }
       ]} />}>
       <h2 id="start-title">Install it, mount a layer, enable the GPU.</h2>
       <p className="install"><code>npm install @underglass/react</code></p>
-      <p className="lede">React 18.3 or 19. There is a Vue adapter, and the core runs without a framework.</p>
-      <p className="links"><a href={`${docs}/guide/getting-started`}>Read the guide</a><a href={`${docs}/reference/api`}>API reference</a>
+      <p className="lede">React 18.3.1 or 19. There is a Vue adapter, and the core runs without a framework.</p>
+      <p className="links"><a href={`${docs}/guide/getting-started`}>HTML-in-Canvas in React</a><a href={`${docs}/reference/api`}>API reference</a>
         <a href={site.repository}>Source on GitHub</a><a href={site.npm}>npm</a></p>
       <h3 id="examples-title">Live examples</h3>
       {/* The first three of the gallery's first group, with their pictures; the rest is one link away. */}

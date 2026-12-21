@@ -43,7 +43,7 @@ export function structuredData(id?: PageId) {
     return { "@context": "https://schema.org", "@graph": [website, { "@type": "SoftwareSourceCode", "@id": `${site.origin}/#software`,
       name: site.name, description: site.description, url: `${site.origin}/`, codeRepository: site.repository,
       license: "https://www.apache.org/licenses/LICENSE-2.0", programmingLanguage: ["TypeScript", "WGSL"],
-      runtimePlatform: "Web browser", keywords: "React, WebGPU, HTML-in-Canvas, GPU, UI framework", author }] };
+      runtimePlatform: "Web browser", keywords: "React, Vue, WebGPU, HTML-in-Canvas, GPU, UI framework", author }] };
   }
   const { title, description } = pageMeta(id), example = examples.find(entry => entry.id === id);
   return { "@context": "https://schema.org", "@graph": [

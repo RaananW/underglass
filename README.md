@@ -7,6 +7,10 @@ hit-testing keep working on the same elements React created. The GPU draws
 those elements with transforms, motion and decorative effects; it does not
 replace them with canvas-drawn clones.
 
+[HTML-in-Canvas in React](https://underglass.dev/docs/guide/getting-started) ·
+[Vue 3 example](https://underglass.dev/docs/guide/frameworks#vue) ·
+[Browser support and HTML-in-Canvas polyfill](https://underglass.dev/docs/guide/polyfill)
+
 Principles (the [GPU-first contract](docs/architecture.md#gpu-first-contract)):
 
 - **One control tree.** React owns the original controls and state. There are no
@@ -52,7 +56,7 @@ under one version (see each package's `CHANGELOG.md` and [releasing](docs/releas
 
 | Package | What it is |
 | --- | --- |
-| [`@underglass/react`](https://www.npmjs.com/package/@underglass/react) | The React adapter (React 18.3 or 19) |
+| [`@underglass/react`](https://www.npmjs.com/package/@underglass/react) | The React adapter (React 18.3.1 or 19) |
 | [`@underglass/vue`](https://www.npmjs.com/package/@underglass/vue) | The Vue 3 adapter (Vue 3.5) |
 | [`@underglass/core`](https://www.npmjs.com/package/@underglass/core) | The framework-neutral runtime both adapters build on |
 | [`@underglass/ui`](https://www.npmjs.com/package/@underglass/ui) | Strata, the 3D design language and component library |
@@ -71,8 +75,9 @@ To try it without installing anything, [![Open in StackBlitz](https://developer.
 (a tiny React starter, [`examples/starter`](examples/starter); use Chrome or Edge 157 or later for GPU mode).
 
 ```sh
-npm install @underglass/react react react-dom   # React 18.3 or 19
+npm install @underglass/react react react-dom   # React 18.3.1 or 19
 npm install @underglass/vue vue                 # Vue 3.5
+npm install @underglass/html-in-canvas-polyfill # Optional; install before GPU enablement
 ```
 
 Each adapter brings `@underglass/core` with it. Add `@underglass/ui` for the Strata

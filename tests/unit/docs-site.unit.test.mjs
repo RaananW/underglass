@@ -98,14 +98,22 @@ test("showcase anatomy links name headings that exist", async () => {
   }
 });
 
-test("docs site writes Markdown copies, llms.txt and llms-full.txt for agents", () => {
+test("docs site writes Markdown copies, llms.txt and llms-full.txt for agents", async () => {
   const page = readPage("# Motion\r\n\r\nSee [concepts](concepts.md).\r\n", "guide/motion.md", map, site);
   assert.deepEqual(page, { title: "Motion", description: "See concepts.", body: `\nSee [concepts](${site}/docs/guide/concepts).\n` });
   assert.equal(toMarkdown(page), `# Motion\n\nSee [concepts](${site}/docs/guide/concepts).\n`);
 
   const pages = new Map([...map.values()].map(route => [route, { title: `T ${route}`, description: route === "guide/motion" ? undefined : `D ${route}`, body: "\nBody.\n" }]));
   const index = llmsIndex(map, pages);
-  assert.match(index, /^# Underglass\n\n> Underglass is a GPU-first React framework/);
+  const intro = index.split("## Guide")[0];
+  assert.match(intro, /^# Underglass\n\n> .*HTML-in-Canvas/);
+  for (const adapter of ["react", "vue"]) {
+    const { peerDependencies } = JSON.parse(await readFile(`packages/${adapter}/package.json`, "utf8"));
+    assert.ok(intro.includes(`npm install @underglass/${adapter}`));
+    for (const range of peerDependencies[adapter].split(" || ")) assert.ok(intro.includes(range), range);
+  }
+  assert.ok(intro.includes("npm install @underglass/html-in-canvas-polyfill"));
+  assert.ok(intro.includes(`${site}/docs/guide/polyfill`));
   assert.ok(index.includes(`- [T guide/getting-started](${site}/docs/guide/getting-started.md): D guide/getting-started\n`));
   assert.ok(index.includes(`- [T guide/motion](${site}/docs/guide/motion.md)\n`), "no description, no colon");
   assert.ok(index.includes(`[llms-full.txt](${site}/docs/llms-full.txt)`));

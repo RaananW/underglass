@@ -5,7 +5,7 @@
  */
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
-import { base, repository, sidebar, site } from "./pages.mjs";
+import { base, repository, sidebar, site, summary } from "./pages.mjs";
 
 export default defineConfig({
   site,
@@ -15,7 +15,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   integrations: [starlight({
     title: "Underglass",
-    description: "Documentation for Underglass, the GPU-first React framework: real DOM controls drawn by HTML-in-Canvas into one shared WebGPU compositor.",
+    description: summary,
     logo: { src: "./public/favicon.svg" },
     social: [{ icon: "github", label: "GitHub", href: repository }],
     editLink: { baseUrl: `${repository}/edit/main/docs/` },
