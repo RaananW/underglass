@@ -23,7 +23,7 @@ import { PNG } from "pngjs";
 import { browserLaunchOptions } from "../tests/helpers/browser.mjs";
 import { copyDependencies, assertBrowserIdentity, assertRuntimePeer, assertPhysicalPath, assertPhysicalTree, qualifiedBrowser } from "./release-policy.mjs";
 import { devNull } from "../tests/helpers/process.mjs";
-import { examples, exampleMarkdownPath, examplePath, exampleTitle } from "../examples/showcase/src/catalog.ts";
+import { examples, exampleMarkdownPath, examplePath, exampleTitle, pageMeta } from "../examples/showcase/src/catalog.ts";
 
 const root = resolve(".");
 const sha = data => createHash("sha256").update(data).digest("hex");
@@ -1293,7 +1293,7 @@ try {
       await page.waitForURL(`${url}examples/effects`);
       await studioButton("Apply chromatic effect").waitFor();
       assert.equal(await page.evaluate(() => location.pathname + location.hash), "/underglass/examples/effects");
-      assert.equal(await page.title(), "Shader lab | Underglass HTML-in-Canvas examples");
+      assert.equal(await page.title(), pageMeta("effects").title);
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://underglass.dev/examples/effects");
       await page.goto("about:blank");
       await page.goto(`${url}examples/effects`);
