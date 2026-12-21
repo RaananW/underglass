@@ -20,13 +20,33 @@ option; its `mountCanvasApp` takes a root component and a `configure(app)` optio
 instead; and it exports no props interfaces (`SurfaceProps`, `BoxProps`,
 `PresenceProps`) but a `SurfaceRef` callback type.
 
+### Vue 3 quickstart
+
+In an existing [Vue 3.5 Vite app](https://vuejs.org/guide/quick-start.html), run
+`npm install @underglass/vue`. Give Underglass a sized stage in `index.html`, outside
+any Vue app. For this quickstart, replace the usual `<div id="app"></div>` with:
+
+```html
+<div id="stage" style="position: relative; width: 360px; height: 240px"></div>
+```
+
+Replace the usual `createApp(App).mount(...)` in `src/main.ts` with:
+
 ```ts
 import { createCanvasHosts, mountCanvasApp } from "@underglass/vue";
 import App from "./App.vue";
 
-const gpu = mountCanvasApp(createCanvasHosts(document.getElementById("stage")!), App);
-await gpu.enable();
+const stage = document.getElementById("stage");
+if (!stage) throw new Error("Missing Underglass stage");
+const hosts = createCanvasHosts(stage);
+const controller = mountCanvasApp({
+  ...hosts,
+  onStatusChange: ({ mode, reason }) => console.info("Underglass", mode, reason),
+}, App);
+await controller.enable();
 ```
+
+In `src/App.vue`, render a real input bound with `v-model`:
 
 ```vue
 <script setup lang="ts">
@@ -47,6 +67,15 @@ const name = ref("Ada");
   </Surface>
 </template>
 ```
+
+Type a name and click **Tilt**, then click the input in its new position. Verify that it
+keeps the name and still takes keyboard input. If admission reports `dom`, the profile
+is still usable; see [browser requirements](getting-started.md#requirements) and the
+optional [`@underglass/html-in-canvas-polyfill`](polyfill.md). If an embedding page
+owns the stage's lifecycle, call `controller.dispose()` and `hosts.remove()` before
+removing or reusing the stage.
+
+### Vue adapter notes
 
 - `mountCanvasApp(options, RootComponent, rootProps?)` creates the one persistent
   Vue app. Pass `configure(app)` in the options to install plugins (a router, a
@@ -79,7 +108,8 @@ const name = ref("Ada");
   `transform`, `opacity` or `transform-origin` on a layer element: the runtime
   owns them while the GPU presents, and rewriting them turns GPU off.
 
-The playground page `vue.html` is a complete example.
+The [Vue playground source](https://github.com/RaananW/underglass/blob/main/examples/playground/vue.html)
+is a complete example; run the repository's `npm run dev` and open `/vue.html` to try it.
 
 ## Plain DOM
 

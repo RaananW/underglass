@@ -46,6 +46,7 @@ export const sidebar = [
   ] },
   { label: "Articles", pages: [
     ["articles/real-controls-drawn-by-webgpu.md", "articles/real-controls-drawn-by-webgpu"],
+    ["articles/choosing-a-renderer.md", "articles/choosing-a-renderer"],
   ] },
   { label: "Strata UI", pages: [
     ["ui-library/design-language.md", "strata/design-language"],

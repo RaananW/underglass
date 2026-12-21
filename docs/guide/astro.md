@@ -9,6 +9,10 @@ There is no Astro package. The island uses `@underglass/react` as any React appl
 components rendered as HTML with no JavaScript, see `@underglass/ui/astro` in the
 [Strata README](../../packages/ui/README.md#astro).
 
+Use this pattern for an interactive example embedded in a page whose prose and navigation should work without
+the demo. Keep a form or other content that must work **without JavaScript** outside the `client:only` island;
+ordinary DOM mode inside the island means *without GPU*, not *without JavaScript*.
+
 ## Install
 
 ```sh
@@ -23,7 +27,7 @@ renders the frame as ordinary HTML, and the island only finds it:
 
 ```astro
 ---
-import UnderglassIsland from "../components/UnderglassIsland.jsx";
+import UnderglassIsland from "../components/UnderglassIsland";
 ---
 <div id="stage" style="position: relative; width: 640px; height: 320px"></div>
 <UnderglassIsland client:only="react" frame="stage" />
@@ -56,13 +60,20 @@ export default function UnderglassIsland({ frame }: { frame: string }) {
 }
 ```
 
-`Profile` is an ordinary Underglass component, such as the one in [Getting started](getting-started.md#your-first-layer).
+Save the island above as `src/components/UnderglassIsland.tsx`. In `src/components/Profile.tsx`, export the
+`Profile` component from [Getting started](getting-started.md#your-first-layer) as a named export (leave its
+mounting code out; the island handles that).
+With JavaScript enabled, use the profile before clicking **Enable GPU**. Then enable GPU and check that the mode
+changes on a supported browser and the profile stays usable. If admission leaves it in DOM mode, use
+[Troubleshooting](troubleshooting.md) to diagnose it; optionally install
+[`@underglass/html-in-canvas-polyfill`](polyfill.md) in the browser before enabling GPU on compatible builds.
 
 ## What to know
 
-- **Use `client:only`.** GPU presentation runs only in the browser, and `mountCanvasApp` creates its own root.
-  `client:load` or `client:visible` would render the island on the server too, where there is no frame to mount
-  into.
+- **Use `client:only` for this pattern.** Astro skips server rendering for that component, unlike `client:load`
+  or `client:visible`, which hydrate server-rendered component markup. The browser effect owns the separate
+  Underglass root here; it does not hydrate HTML for the profile. See
+  [Astro's framework component guide](https://docs.astro.build/en/guides/framework-components/).
 - **Two React roots.** The island's root holds only the island's own controls (here the Enable GPU button);
   the application lives in the root `mountCanvasApp` creates in the frame. React context does not cross from
   one to the other: put the application's providers inside the tree you pass to `mountCanvasApp`.
@@ -76,5 +87,7 @@ export default function UnderglassIsland({ frame }: { frame: string }) {
 - **Vue works the same way** with `npx astro add vue`, `@underglass/vue` and `client:only="vue"`; only the React
   island is tested.
 
-The complete example is `fixtures/astro-island`, and `tests/browser/astro-island.test.mjs` builds it and checks it
-in DOM and GPU mode.
+The complete example is the
+[Astro island fixture](https://github.com/RaananW/underglass/tree/main/fixtures/astro-island).
+The repository's browser test fills and saves the form in DOM mode; in GPU mode it checks the hit target at the
+drawn Save button's center and clicks there to verify that the original form updates without leaving GPU mode.
