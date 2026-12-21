@@ -80,7 +80,8 @@ npm install @underglass/vue vue                 # Vue 3.5
 npm install @underglass/html-in-canvas-polyfill # Optional; install before GPU enablement
 ```
 
-Each adapter brings `@underglass/core` with it. Add `@underglass/ui` for the Strata
+Each adapter brings `@underglass/core` with it. For [colour filters without WGSL](docs/guide/effects.md#colour-filters-without-wgsl),
+install the same version of core directly and import `@underglass/core/filters`. Add `@underglass/ui` for the Strata
 components, and `@underglass/css-compiler` only for its build-time route.
 
 ## Requirements
@@ -115,7 +116,7 @@ npm run dev:showcase   # React example gallery
 ```
 
 The [showcase](docs/showcase.md) is the public gallery: thirteen live examples, including
-[Liquid Glass](https://underglass.dev/examples/glass), a [photo editor with 24 filters](https://underglass.dev/examples/photo),
+[Liquid Glass](https://underglass.dev/examples/glass), a [photo editor with 36 filters](https://underglass.dev/examples/photo),
 native forms, shader transitions, stock Fluent UI components, a GPU-versus-CSS
 comparison and the Strata and Instrument component galleries. **GPU demos require
 Chrome or Edge 157 or later**; ordinary DOM mode works in any browser. It deploys to

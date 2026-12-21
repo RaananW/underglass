@@ -123,15 +123,18 @@ return <Presence id={CARD} present={present} enter={motion} exit={motion}>
     guide: ["Decorative layer effects", "guide/effects"],
   },
   photo: {
-    try: "Choose a look, vary its strength and compare it with the original. Open a local JPEG, PNG or WebP and save an edited PNG. Nothing is uploaded.",
-    how: "Render an image in the decorative layer and put the React controls in another layer. A single WGSL colour effect uses the selected filter, strength, exposure and contrast. The same colour matrices drive the thumbnails, the DOM fallback and the PNG export.",
-    code: `scene.setChain([{
-  kind: "custom", definition: grade, parameters: { look, strength, exposure, contrast },
-  time: { seconds: 0 }, ...policy,
-}]);`,
+    try: "Try 36 looks in six families. Choose Dawn under Light or swap the colour channels with Prism’s Orbit. Compare with the original, or open a local JPEG, PNG or WebP and save an edited PNG. Nothing is uploaded.",
+    how: "Keep the photo in a decorative layer and the React controls in another. Define the filters once, then change the look and sliders without writing WGSL. The same matrices drive the thumbnails, DOM fallback and PNG export.",
+    code: `import { defineColorFilters, duotone, saturation } from "@underglass/core/filters";
+
+const grade = defineColorFilters([
+  duotone([4, 16, 84], [61, 255, 240]),
+  saturation(0),
+]);
+scene.setChain([grade.effect(0, { strength: 0.8 })]);`,
     language: "ts",
     source: "photo.tsx",
-    guide: ["Custom WGSL effects", "guide/effects"],
+    guide: ["Colour filters without WGSL", "guide/effects#colour-filters-without-wgsl"],
   },
 } satisfies Record<ExampleId, {
   try: string; how: string; code: string; language?: string; source: string; guide: readonly [name: string, route: string];

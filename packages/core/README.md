@@ -30,6 +30,12 @@ An adapter (or a plain-DOM application) builds on two pieces:
   `compileStyle` turns typed `Layout` and `Appearance` into an inline style object
   with complete string values that any framework can bind.
 
+`@underglass/core/filters` creates colour effects for decorative layers in React,
+Vue or plain DOM. Pass typed matrices or use `duotone`, `saturation`, `contrast`
+and `exposure`. Define the set once, then select a look and adjust its strength
+without writing WGSL or recompiling. See the [filters guide](https://underglass.dev/docs/guide/effects#colour-filters-without-wgsl)
+and [photo editor](https://underglass.dev/examples/photo).
+
 `@underglass/core/build` holds build-only generators (compositor WGSL, animation
 lowering) for Node build scripts. `@underglass/core/worker` and `@underglass/core/worker/thread` are the
 framework-neutral parts of the bounded worker compositor.

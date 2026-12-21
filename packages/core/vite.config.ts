@@ -2,7 +2,7 @@
  * Library build for `@underglass/core` (`npm run build` in this package, followed by `tsc` for
  * declarations). The main build emits the root entry `dist/library/index.js` and the lazily loaded
  * 3D Instrument chunk `dist/library/instrument-pass.js`; a plugin then runs separate Vite library
- * builds for the other package exports (`build`, `worker` and `worker-thread`) into the same
+ * builds for the other package exports (`build`, `filters`, `worker` and `worker-thread`) into the same
  * directory, so each entry is its own ES module file.
  */
 import { build, defineConfig } from "vite";
@@ -31,14 +31,15 @@ export default defineConfig({
             lib: { entry: `${import.meta.dirname}/src/build.ts`, formats: ["es"], fileName: "build" },
           },
         });
-        for (const [name, source] of [["worker", "worker.ts"], ["worker-thread", "worker-thread.ts"]] as const) {
+        for (const name of ["filters", "worker", "worker-thread"]) {
           await build({
             configFile: false, root: import.meta.dirname, publicDir: false, logLevel: "warn",
             plugins: [stripWgslPlugin(srcRoot)],
             build: {
               outDir: "dist/library", emptyOutDir: false, sourcemap: false,
-              lib: { entry: `${import.meta.dirname}/src/${source}`, formats: ["es"], fileName: name },
-              rollupOptions: { external },
+              lib: { entry: `${srcRoot}/${name}.ts`, formats: ["es"], fileName: name },
+              // Filters must register definitions with the runtime's own defineEffect WeakSet.
+              rollupOptions: { external: name === "filters" ? ["./index.js"] : external },
             },
           });
         }

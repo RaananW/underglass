@@ -160,12 +160,12 @@ export const examples = [
       css: "Translucent panels work in CSS. Here the glass also changes where the compositor samples the wallpaper. In DOM mode and with reduced motion the windows still move, without refraction or the moving light.",
     } },
   { id: "photo", number: "13", title: "Photo editor", topic: "Live React photo filters in WebGPU", category: "Photography",
-    summary: "Try 24 live photo filters in React. Adjust strength, exposure and contrast, compare with the original and save a PNG. Your photo stays on this device.",
-    detail: "Pick a film, colour, monochrome or duotone look. Start with St. Mary Lake or open your own photo. Compare the edit with the original and save a local copy.",
+    summary: "Try 36 live photo filters in React. Adjust strength, exposure and contrast, compare with the original and save a PNG. Your photo stays on this device.",
+    detail: "Choose from Film, Colour, Mono, Duo, Light and Prism. Start with St. Mary Lake or open your own photo. Compare the edit with the original and save a local copy.",
     gpu: {
-      headline: "One image, 24 colour grades, no round trip to a server.",
+      headline: "One image, 36 colour grades, no round trip to a server.",
       points: [
-        "One WGSL colour function grades the photo. The filter index and three slider values are shader parameters, so moving a slider doesn't require a new photo texture.",
+        "One shader from @underglass/core/filters grades the photo. Changing the look or a slider updates four numbers without compiling another shader or replacing the photo texture.",
         "The original file stays untouched. The native controls and filter thumbnails are a separate layer, and only Save PNG processes the full image for download.",
       ],
       css: "CSS filters can adjust contrast and saturation. These looks also map shadows and highlights to different colours. An SVG colour matrix provides the same grades in DOM mode and with reduced motion.",

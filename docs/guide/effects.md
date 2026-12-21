@@ -35,6 +35,39 @@ before colour effects (dissolve, a custom colour function).
 `gpu.setRipple(id, { amplitude, seconds, playing })` is a shortcut for a single
 ripple; `setRipple(id, null)` clears it.
 
+## Colour filters without WGSL
+
+For React or Vue, install `@underglass/core` at the same version as your adapter.
+Import the helpers from `@underglass/core/filters`, not the adapter. Define a
+set once outside the component, then use the controller from `useGPUHost()`:
+
+```ts
+import { defineColorFilters, duotone, saturation } from "@underglass/core/filters";
+
+const grades = defineColorFilters([
+  duotone([4, 16, 84], [61, 255, 240]), // deep blue shadows, aqua highlights
+  saturation(0),                       // greyscale
+  [[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], // cycle the channels
+]);
+
+const handle = gpu.setEffects("art", [grades.effect(0, { strength: 0.8 })]);
+// In a slider or preset handler, while the effect is active:
+const settings = { exposure: 0.5, contrast: 1.1 };
+handle.update([grades.effect(1, settings).parameters]);
+const rows = grades.matrix(1, settings);
+```
+
+Each row multiplies red, green and blue and adds an offset. Alpha stays unchanged.
+The GPU blends the selected look with the original, adjusts exposure in stops,
+then adjusts contrast around mid-grey. These four parameters share one shader.
+`exposure(1)` and `contrast(1.2)` can also be looks of their own.
+
+In ordinary DOM the runtime still shows the original. To keep the edit visible,
+use `rows` in an SVG `feColorMatrix` with `colorInterpolationFilters="sRGB"`:
+insert a zero before each offset and append the alpha row `0 0 0 1 0`.
+The [photo editor](https://underglass.dev/examples/photo) also uses these rows
+for its local PNG export. See [ranges and limits](../api.md#colour-filters).
+
 ## How to apply WGSL to HTML
 
 WGSL runs on a WebGPU texture, not on a DOM node or a CSS selector. Mount your app as in

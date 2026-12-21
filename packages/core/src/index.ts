@@ -3,7 +3,7 @@
  * Public entry point of `@underglass/core`: the framework-neutral runtime that framework adapters
  * (`@underglass/react`, or your own) and plain-DOM applications build on. It holds the shared GPU
  * engine, the mount boundary, enrollment, motion, effects and the typed style compiler, and never
- * imports a UI framework. Anything not re-exported here is internal. Build-time generators
+ * imports a UI framework. Colour filters (`./filters`), build-time generators
  * (`./build`) and the worker backend (`./worker`,
  * `./worker/thread`) are separate package entries.
  */

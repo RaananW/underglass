@@ -39,6 +39,23 @@ These are not part of the promise and may change in any release:
 - **Generated programs:** a `CompiledProgramSet` or `WorkerProgram` belongs to the version that made it. Build it again
   after an update.
 
+## Colour filters
+
+`@underglass/core/filters` is an opt-in entry shared by React, Vue and plain DOM.
+Install the same core version as your adapter. [Example](guide/effects.md#colour-filters-without-wgsl).
+
+| Export | Contract |
+| --- | --- |
+| `ColorMatrix` | Three readonly rows of four numbers, one per output channel. Each is dotted with straight `[red, green, blue, 1]` in 0..1 units; alpha is unchanged. |
+| `RGB`, `duotone(dark, light, chroma = 0)` | Two RGB triples in 0..255 units (extended range −255..510). Map Rec. 709 luma between these endpoints and add back `chroma` times the original colour minus its luma (−2..2). Returns a `ColorMatrix`. |
+| `exposure(stops)`, `contrast(amount)`, `saturation(amount)` | Return matrices for gain by `2 ** stops` (−3..3), contrast about 0.5 (0..3), or chroma scaling (−2..2, 0 greyscale, 1 original). |
+| `defineColorFilters(matrices)` | Snapshot 1..36 matrices. Coefficients must be finite and in −8..8; both paths round them to four decimal places. Returns one registered `definition`, `effect(index, settings?)` for a decorative `setEffects` chain and `matrix(index, settings?)` for fallback or export. Use a zero-based integer index. |
+| `ColorAdjustments` | Optional settings in order: `strength` (0..1, default 1) blends the look with the original, `exposure` (−3..3 stops, default 0) multiplies that result, then `contrast` (0..3, default 1) adjusts it about mid-grey. |
+
+Reuse the set when changing looks or settings. The index and three adjustments
+occupy the four parameters of one custom colour operation. The helpers do not
+apply an automatic DOM filter or include the showcase's named presets.
+
 ## Build-time CSS and worker exports
 
 These are separate opt-in routes; neither automatically adapts arbitrary components

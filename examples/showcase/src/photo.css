@@ -19,8 +19,8 @@
 .photo-panel { position: absolute; top: 64px; bottom: 0; right: 0; width: var(--tools); background: #202125; padding: 18px; }
 .photo-panel h3 { font-size: 17px; min-height: 34px; justify-content: space-between; }
 .photo-panel small { color: var(--accent); font: 12px var(--mono); }
-.photo-families { display: flex; gap: 4px; margin: 10px 0 14px; }
-.stage .photo-families button { padding: 4px; flex: 1; }
+.photo-families { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 8px 0 12px; }
+.stage .photo-families button { padding: 4px; }
 .photo-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .stage .photo-looks button { overflow: hidden; min-width: 0; padding: 0 0 6px; font-size: 12px; }
 .photo-looks img { display: block; width: 100%; height: 64px; margin-bottom: 6px; object-fit: cover; }
