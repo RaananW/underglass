@@ -1,0 +1,25 @@
+.glass-wall, .glass-menu, .glass-hint { width: 100%; }
+.glass-wall { height: 100%; background: #33265e; }
+.glass-wall svg { display: block; }
+.glass-menu, .glass-pane, .glass-hint { color: white; font-size: 14px; }
+.glass-menu { display: flex; align-items: center; justify-content: space-between; height: 52px; padding-inline: 20px; background: #15143259; }
+.glass-menu strong { font: italic bold 25px var(--serif); }
+.stage .glass-menu button, .stage .glass-pane button { color: white; background: #18163245; border-color: #ffffff52; font-size: 13px; }
+.stage :is(.glass-pane, .glass-menu) button:not(:disabled):hover { background: #1a142d70; }
+.stage :is(.glass-pane, .glass-menu) :focus-visible { outline: 2px solid white; outline-offset: 1px; }
+.glass-hint { margin-top: 592px; text-align: center; font-size: 13px; line-height: 48px; text-shadow: 0 1px 4px #100e24; }
+.glass-pane { border: 1px solid #ffffff9c; border-radius: 24px; padding: 0 16px;
+  background: linear-gradient(135deg, #ffffff2e, transparent 35%, #ffffff12), #16142e70;
+  box-shadow: inset 1px 1px 2px #ffffffad, inset -2px -2px 3px #fff4, inset 0 0 16px #e3edff2b; }
+.stage .glass-pane .glass-grip { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 44px; padding: 0;
+  border: none; background: transparent; cursor: grab; touch-action: none; user-select: none; font-size: 16px; }
+.glass-grip span { font-size: 21px; }
+.glass-skies { display: flex; gap: 8px; margin: 4px 0 18px; }
+.stage .glass-skies button { flex: 1; padding: 4px 4px 6px; }
+.stage .glass-skies button[aria-pressed=true] { border-color: white; background: #ffffff29; }
+.glass-skies i { display: block; height: 46px; border-radius: 6px; margin-bottom: 4px; }
+.glass-pane label { display: flex; align-items: center; gap: 12px; }
+.stage .glass-pane input[type="range"] { flex: 1; min-width: 0; height: 30px; accent-color: #fff0ca; }
+.glass-pane textarea { display: block; width: 100%; resize: none; padding: 12px; height: 118px; background: #18163269;
+  color: white; border: 1px solid #fff4; border-radius: 12px; font: 17px/1.45 var(--serif); }
+.glass-pane small { display: block; margin-top: 8px; text-align: right; font: 11px var(--mono); }

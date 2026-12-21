@@ -120,7 +120,9 @@ function Gallery() {
       </div>
       {groups.map((group, index) => <section key={group.id} className="gallery-group" aria-labelledby={`group-${group.id}`}>
         <div className="group-head"><h2 id={`group-${group.id}`}>{group.title}</h2><p>{group.note}</p></div>
-        <ul className="example-grid">{group.ids.map(id => <li key={id}><ExampleCard id={id} eager={index === 0} /></li>)}</ul>
+        <ul className="example-grid">{group.ids.map(id => <li key={id} className={id === "photo" ? "featured" : undefined}>
+          <ExampleCard id={id} eager={index === 0} />
+        </li>)}</ul>
       </section>)}
     </main>
     <Footer />

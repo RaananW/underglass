@@ -1409,10 +1409,8 @@ try {
         });
         assert.equal(found.title, "Examples");
         assert.equal(await gallery.title(), "Live HTML-in-Canvas examples | Underglass");
-        assert.deepEqual(found.groups, ["Start here", "Real controls at work", "Lit component libraries"]);
-        assert.equal(found.cards.length, 11);
-        assert.equal(new Set(found.cards).size, 11, "Every example has one card");
-        assert.ok(found.cards.every(href => /^\/underglass\/examples\/[\w-]+$/.test(href)), JSON.stringify(found.cards));
+        assert.deepEqual(found.groups, ["Start here", "Real controls at work", "Component libraries"]);
+        assert.deepEqual(found.cards.sort(), examples.map(({ id }) => `/underglass/examples/${id}`).sort());
         assert.ok(found.pictures.every(width => width > 0), `Every card has its picture: ${JSON.stringify(found.pictures)}`);
         assert.ok(found.firstCard < 700, `The first card is in the first screen: ${found.firstCard}`);
         assert.equal(found.runtime, "undefined", "The gallery runs no Underglass");
@@ -1430,6 +1428,73 @@ try {
         await gallery.locator(".gallery-group").first().waitFor();
         await galleryContext.close();
       }
+      // Drag a native window, edit it at its new location, then replace the wallpaper shader with the photo editor.
+      const studioContext = await laneContext({ viewport: { width: 1280, height: 1100 }, deviceScaleFactor: 1 });
+      const studio = await studioContext.newPage();
+      studio.on("pageerror", error => errors.push(String(error)));
+      await studio.goto(`${url}examples/glass`);
+      await studio.waitForFunction(() => window.showcase);
+      const button = name => studio.locator(".stage").getByRole("button", { name, exact: true });
+      const settleStudio = async () => {
+        await studio.evaluate(() => window.showcase.controller.settle());
+        const current = await studio.evaluate(() => window.showcase.state());
+        assert.equal(current.mode, lane === "native" ? "gpu" : "dom", current.reason);
+        return current;
+      };
+      if (lane === "native") await autoAdmission(studio);
+      const noteTitle = button("Move Field notes");
+      const start = await noteTitle.boundingBox();
+      await studio.mouse.move(start.x + 80, start.y + 20);
+      await studio.mouse.down();
+      await studio.mouse.move(start.x - 60, start.y - 60, { steps: 8 });
+      await studio.mouse.up();
+      await settleStudio();
+      const moved = await noteTitle.boundingBox();
+      assert.equal(Math.round(moved.x - start.x), -140);
+      assert.equal(Math.round(moved.y - start.y), -80);
+      await studio.mouse.click(moved.x + 60, moved.y + 66);
+      await studio.keyboard.type("Hello");
+      assert.match(await studio.getByLabel("Field note", { exact: true }).inputValue(), /Hello/);
+      const wall = await studio.locator(".glass-wall").boundingBox();
+      const sky = async () => PNG.sync.read(await studio.screenshot({ clip: { x: wall.x + 30, y: wall.y + 95, width: 2, height: 2 } })).data[0];
+      const dusk = await sky();
+      await button("Glacier").click();
+      const glass = await settleStudio();
+      assert.ok(dusk - await sky() > 30, "The native sky button changed the wallpaper pixels");
+      if (lane === "native") assert.equal(glass.decorativeEffects[0].effects.length, 2);
+      await studio.getByLabel("Example", { exact: true }).selectOption("photo");
+      const chooser = studio.waitForEvent("filechooser");
+      await button("Open photo").click();
+      const source = new PNG({ width: 48, height: 32 });
+      for (let i = 0; i < source.data.length; i += 4) source.data.set([40, 100, 210, 255], i);
+      await (await chooser).setFiles({ name: "test.png", mimeType: "image/png", buffer: PNG.sync.write(source) });
+      await studio.locator(".photo-caption").getByText(/Local photo/).waitFor();
+      const sample = async () => {
+        await settleStudio();
+        const box = await studio.locator(".photo-frame").boundingBox();
+        const clip = { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 2, height: 2 };
+        return [...PNG.sync.read(await studio.screenshot({ clip })).data.subarray(0, 3)];
+      };
+      await button("Colour").click();
+      await button("Negative").click();
+      const negative = await sample();
+      assert.ok(negative.every((value, i) => Math.abs(value - [215, 155, 45][i]) <= 2), `Negative: ${negative}`);
+      await button("Original").click();
+      const original = await sample();
+      assert.ok(original.every((value, i) => Math.abs(value - source.data[i]) <= 2), `Original: ${original}`);
+      await button("Mono").click();
+      await button("Silver").click();
+      const silver = await sample();
+      assert.ok(Math.max(...silver) - Math.min(...silver) <= 1, `Silver: ${silver}`);
+      await button("Duo").click();
+      await button("Marine").click();
+      const marine = await sample();
+      const download = studio.waitForEvent("download");
+      await button("Save PNG").click();
+      const saved = PNG.sync.read(await readFile(await (await download).path()));
+      assert.deepEqual([saved.width, saved.height], [source.width, source.height]);
+      assert.ok(marine.every((value, i) => Math.abs(value - saved.data[i]) <= 2), `Marine export: ${marine}`);
+      await studioContext.close();
       // Strata gallery, opened directly: its components render in the runtime's first, synchronous render, so
       // `useStrataGpu` must attach after the mount returns. Real keys and clicks drive the original controls.
       const strataContext = await laneContext({ viewport: { width: 1280, height: 1100 }, deviceScaleFactor: 1 });

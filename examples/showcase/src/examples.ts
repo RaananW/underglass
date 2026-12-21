@@ -20,6 +20,8 @@ const loaders: Record<ExampleId, () => Promise<ComponentType>> = {
   strata: () => import("./strata").then(module => module.StrataGallery),
   instrument: () => import("./instrument").then(module => module.InstrumentGallery),
   transitions: () => import("./effect-transitions").then(module => module.TransitionEffects),
+  glass: () => import("./glass").then(module => module.LiquidGlass),
+  photo: () => import("./photo").then(module => module.PhotoEditor),
 };
 
 // One promise per example, kept so a second request reuses the first load; a failed load is forgotten so

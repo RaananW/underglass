@@ -113,6 +113,26 @@ return <Presence id={CARD} present={present} enter={motion} exit={motion}>
     source: "effect-transitions.tsx",
     guide: ["Built-in transition effects", "guide/effects"],
   },
+  glass: {
+    try: "Drag a title bar across the sun. Write a note and move its window with the arrow keys on its title bar. Change the sky and compare the edges of the windows in GPU and DOM modes.",
+    how: "Give each window its own Surface. Use the same coordinates for the native layer transform and the rounded rectangles in a displacement shader on the wallpaper. Light the result with a colour effect. The shader never samples the inputs.",
+    code: `<Surface id="notes" transform={{ x, y }} layout={{ width, height }}>
+  <textarea aria-label="Field note" value={note} onChange={event => setNote(event.target.value)} />
+</Surface>`,
+    source: "glass.tsx",
+    guide: ["Decorative layer effects", "guide/effects"],
+  },
+  photo: {
+    try: "Choose a look, vary its strength and compare it with the original. Open a local JPEG, PNG or WebP and save an edited PNG. Nothing is uploaded.",
+    how: "Render an image in the decorative layer and put the React controls in another layer. A single WGSL colour effect uses the selected filter, strength, exposure and contrast. The same colour matrices drive the thumbnails, the DOM fallback and the PNG export.",
+    code: `scene.setChain([{
+  kind: "custom", definition: grade, parameters: { look, strength, exposure, contrast },
+  time: { seconds: 0 }, ...policy,
+}]);`,
+    language: "ts",
+    source: "photo.tsx",
+    guide: ["Custom WGSL effects", "guide/effects"],
+  },
 } satisfies Record<ExampleId, {
   try: string; how: string; code: string; language?: string; source: string; guide: readonly [name: string, route: string];
 }>;

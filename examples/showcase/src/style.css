@@ -91,6 +91,13 @@ h1 { font-size: clamp(34px, 4.6vw, 60px); line-height: 1.02; letter-spacing: -.0
 .example-card h3 { font-size: 20px; font-weight: 640; line-height: 1.15; letter-spacing: -.02em; margin: 6px 8px 6px; }
 .example-card p { font-size: 14px; line-height: 1.55; color: var(--dim); margin: 0 8px; }
 .example-card:hover h3 { color: var(--signal); }
+@media (min-width: 601px) {
+  .example-grid .featured { grid-column: 1 / -1; }
+  .featured .example-card { display: grid; grid-template-columns: 42% 1fr; grid-template-rows: 1fr auto 1fr; column-gap: 3%; padding: 10px 24px 10px 10px; }
+  .featured img { grid-row: 1 / -1; align-self: center; }
+  .featured .card-top { align-self: end; margin-top: 0; }
+  .featured h3 { font-size: clamp(22px, 3vw, 36px); }
+}
 
 /* ---------- An example's page: the bar, the title and the live stage ---------- */
 .studio { position: relative; z-index: 1; padding-bottom: 64px; }

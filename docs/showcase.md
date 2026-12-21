@@ -7,7 +7,7 @@ Underglass package. It is two documents:
   GPU presentation, is a deck with a change between each two. See
   [The home page](#the-home-page).
 - **The examples** (`examples.html`, `src/main.tsx`): the gallery at `/examples` and a
-  page for each of the eleven live examples at `/examples/<id>`.
+  page for each of the thirteen live examples at `/examples/<id>`.
 
 The engineering playground remains separate; raw reports, probes, test evidence and
 private fixtures are not served.
@@ -20,7 +20,7 @@ one indicator colour); what a stage holds is the example's own, with its own col
 **The gallery** (`/examples`) is every example as a card and nothing else: a heading,
 one line of what the examples are, whether this browser can draw them on the GPU, and
 the cards in three groups (`groups` in `src/catalog.ts`: **Start here**, **Real
-controls at work**, **Lit component libraries**). The first card is in the first
+controls at work**, **Component libraries**). The first card is in the first
 screen at every width. A card is the example's picture, its category and number, its
 title and a sentence. The gallery loads no Underglass; a card is a link to the
 example's page.
@@ -63,6 +63,14 @@ is loaded as a document of its own.
 | `examples/strata` Strata components | Every Tier A, B and C component of `@underglass/ui` ([Strata](ui-library/plan.md)), from its React bindings, on two Strata panels: an AppBar and a panel of Tabs over seven groups (actions, inputs, choices, content, feedback, navigation, structure). `useStrataGpu` presents both panels on the GPU. The bar's **Relief**, **Objects** and **Scene** switch and its theme select (light, dark, high contrast) set `data-strata-level` and `data-strata-theme` on the root, which the helper follows without re-enrolling. Dialog and Drawer render into the root as panels of their own; Tooltip, Toast, Popover and Menu are in the top layer, outside every layer. **Celebrate** bursts confetti at the Scene level. In ordinary DOM it is Strata's CSS presentation. |
 | `examples/instrument` Instrument gallery | Every Instrument component on main in its premium form, by the catalogue's groups, with its native element and anatomy page, and a synthesiser voice (five module panels: master, sound, output, pads and keys, modulation) whose controls are wired to each other. The groups are tabs (wave 1, 2 and 3, the everyday forms, the input forms), each split into panels that stay under the 16-material cap, which the notes tab counts from `StrataGpu.diagnostics`. The bar's **CSS**, **Relief**, **Objects** and **Instrument** switch, **Light** and **Dark**, **Premium**, **Studio**, **Hi-fi** and **Playful** (`data-strata-character` on the document element) and **Pointer light** (`pointer-light.ts`, a wrapper round the helper's controller that writes one emitter into every scene) change the presentation without re-enrolling; CSS (`css-level.ts`) presents the panels as plain layers. This example's stage is fluid (`stage-fluid`: its height is set from its panels) and reflows down to 320 px (at 320 px the intro is hidden: the stage may be at most 4,096 CSS px tall at DPR 2, the device's 8,192 px texture limit, and the synthesiser is the tallest page). The example raises the captured-pixel budget to 6M CSS px: an open dialog adds a scrim the size of the stage to the wall and the panels. On a phone (600 px or less) one content panel of a group is on the stage at a time, picked by the bar's **Panel** switch (the synthesiser keeps its master panel with it): a whole group in one column was up to 3,084 CSS px tall, past the largest texture at a phone's device pixel ratio, so GPU presentation was refused there |
 | `examples/transitions` Transition effects | The twelve [transition effects](guide/effects.md#effect-transitions) that ship in `@underglass/react`, run on one live card with a native text field, a switch and a counting button. Twelve keys pick the effect; **Take away** and **Bring back** run it as the card's exit and enter, **Play out and back** runs both, and a slider sets the duration (300 to 2400 ms). See [The transition effects example](#the-transition-effects-example). |
+| `examples/glass` Liquid Glass | Drag the Display and Field notes windows or focus their title bars and use the arrow keys. A displacement shader refracts the SVG wallpaper at the window edges and a colour shader follows the pointer. The textarea, sky buttons and sun slider are native controls on separate surfaces. |
+| `examples/photo` Photo editor | Select one of 24 looks across Film, Colour, Mono and Duo, then adjust strength, exposure and contrast. Compare with the original and save a full-resolution PNG. The WGSL preview, SVG fallback and export share the same colour matrices. |
+
+**Local photos.** The sample is a crop of Ken Thomas's public-domain
+[St Mary Lake](https://commons.wikimedia.org/wiki/File:St_Mary_Lake.jpg).
+**Open photo** accepts local JPEG, PNG and WebP images up to 24 megapixels and
+8,192 pixels per side. Photos are not uploaded. **Save PNG** processes the source
+pixels locally, not a screenshot of the scaled preview.
 
 Under the stage, a **Why the GPU here** panel (from `src/catalog.ts`) states what the
 GPU path does in that example and, next to it, what CSS alone would do, including where
@@ -77,15 +85,14 @@ camera** and the browser grants permission. Video only, no audio. Frames go from
 or sent anywhere, and the site has no backend. **Stop camera**, leaving the example or
 closing the tab stops every track. The panel says this before the camera is started.
 
-The examples share a 1040x700 stage, except the Instrument gallery and the transition
-effects, whose stage is fluid (`fluidStage` in `src/catalog.ts`): as wide as the page and
+The examples share a 1040x700 stage, except the Instrument gallery, Transition effects,
+Liquid Glass and Photo editor, whose stage is fluid (`fluidStage` in `src/catalog.ts`): as wide as the page and
 as tall as its content. A fluid stage has a wall of its own, so the backdrop is not
 rendered there. A decorative backdrop and the decorative
 `showcase-art` layer persist across examples (only their layout/content change).
-The art layer always carries the aurora definition, at identity strength unless
-the shader lab asks for more, because custom WGSL is compiled per layer during
-fresh GPU admission; this lets the lab use it even when GPU was enabled on
-another example. After any return to ordinary DOM the chain is re-attached so
+The art layer carries the aurora definition at identity strength by default.
+Examples with their own shaders replace that chain and restore it when leaving.
+After any return to ordinary DOM the chain is re-attached so
 the next explicit admission compiles it again. Browsers without WebGPU skip the
 custom operation silently.
 
