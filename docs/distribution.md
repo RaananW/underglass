@@ -13,7 +13,7 @@ and released only by the repository's Release workflow, with npm provenance
 
 | Package | What it is | Entries |
 | --- | --- | --- |
-| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/build`, `/worker`, `/worker/thread` |
+| `@underglass/core` | The framework-neutral runtime: GPU engine, admission, layers, motion, effects. Imports no UI framework. | `.`, `/filters`, `/build`, `/worker`, `/worker/thread` |
 | `@underglass/react` | The React adapter over core. | `.`, `/build`, `/worker`, `/worker/thread` |
 | `@underglass/vue` | The Vue 3 adapter over core ([guide](guide/frameworks.md)). | `.` |
 | `@underglass/css-compiler` | The opt-in build-time CSS compiler, with Vite and webpack adapters ([guide](../packages/css-compiler/README.md)). | `.`, `/vite`, `/webpack`, `/webpack-loader`, `/client`, `/schema.json` |
@@ -27,6 +27,10 @@ npm install @underglass/vue     # Vue 3.5 is a peer dependency
 The adapters depend on `@underglass/core` at the exact version they were released with
 and never bundle it, so every adapter in an application shares one core runtime. All
 entries are ES modules; CommonJS and internal subpath imports are unsupported.
+
+`@underglass/core/filters` provides [colour filters](guide/effects.md#colour-filters-without-wgsl)
+for either adapter. Install core directly at the adapter's version so the filters
+register with the same runtime that applies them.
 
 `/build` holds build-only generators (compositor programs, animation lowering, including
 `workerCompositorProgram(1..8)`): do not import it into the browser runtime. The

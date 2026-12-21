@@ -1489,11 +1489,39 @@ try {
       await button("Duo").click();
       await button("Marine").click();
       const marine = await sample();
+      assert.ok(marine.every((value, i) => Math.abs(value - [25, 105, 142][i]) <= 2), `Marine: ${marine}`);
+      const compilations = (await settleStudio()).metrics.effectShaderCompilations;
+      const families = await studio.locator(".photo-families button").allTextContents();
+      assert.equal(families.length, 6);
+      const colours = new Set();
+      for (const family of families) {
+        await button(family).click();
+        const names = await studio.locator(".photo-looks button").allTextContents();
+        assert.equal(names.length, 6, family);
+        for (const name of names) {
+          await button(name).click();
+          colours.add((await sample()).join(","));
+        }
+      }
+      assert.equal(colours.size, 36, "every look gives the test photo a distinct colour");
+      await button("Prism").click();
+      await button("Orbit").click();
+      const orbit = await sample();
+      assert.ok(orbit.every((value, i) => Math.abs(value - [210, 40, 100][i]) <= 2), `Orbit: ${orbit}`);
+      const slider = name => studio.getByRole("slider", { name, exact: true });
+      await slider("strength").press("Home");
+      assert.deepEqual(await sample(), original);
+      await slider("strength").press("End");
+      await slider("exposure").press("End");
+      await slider("contrast").press("Home");
+      const adjusted = await sample();
+      assert.ok(adjusted.every((value, i) => Math.abs(value - [255, 104, 164][i]) <= 2), `Adjusted: ${adjusted}`);
+      if (lane === "native") assert.equal((await settleStudio()).metrics.effectShaderCompilations, compilations, "look and slider changes reuse one shader");
       const download = studio.waitForEvent("download");
       await button("Save PNG").click();
       const saved = PNG.sync.read(await readFile(await (await download).path()));
       assert.deepEqual([saved.width, saved.height], [source.width, source.height]);
-      assert.ok(marine.every((value, i) => Math.abs(value - saved.data[i]) <= 2), `Marine export: ${marine}`);
+      assert.ok(adjusted.every((value, i) => Math.abs(value - saved.data[i]) <= 2), `Adjusted export: ${adjusted}`);
       await studioContext.close();
       // Strata gallery, opened directly: its components render in the runtime's first, synchronous render, so
       // `useStrataGpu` must attach after the mount returns. Real keys and clicks drive the original controls.

@@ -32,6 +32,10 @@
       "types": "./dist/library/build.d.ts",
       "import": "./dist/library/build.js"
     },
+    "./filters": {
+      "types": "./dist/library/filters.d.ts",
+      "import": "./dist/library/filters.js"
+    },
     "./worker": {
       "types": "./dist/library/worker.d.ts",
       "import": "./dist/library/worker.js"

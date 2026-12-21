@@ -24,6 +24,14 @@ import * as coreThread from "@underglass/core/worker/thread";
 // The framework-neutral runtime that framework adapters build on.
 import { CanvasRuntime, compileStyle, createCanvasHosts, type CompiledStyle, type CanvasController as CoreController } from "@underglass/core";
 import { workerCompositorProgram as coreWorkerProgram } from "@underglass/core/build";
+import { defineColorFilters, contrast, duotone, exposure, saturation, type ColorAdjustments, type ColorMatrix, type RGB } from "@underglass/core/filters";
+
+const shadow: RGB = [0, 20, 80];
+const palette = defineColorFilters([contrast(1.2), duotone(shadow, [255, 240, 210]), exposure(0.5), saturation(0)]);
+export const grade = (settings: ColorAdjustments): EffectDescriptor => palette.effect(1, settings);
+export const rows: ColorMatrix = palette.matrix(1);
+// @ts-expect-error Each output channel needs three weights and a bias.
+export const incomplete: ColorMatrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // Internal implementations are deliberately not package entry points.
 // @ts-expect-error Internal implementation files are not public subpaths.

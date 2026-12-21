@@ -1,21 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { defineEffect, Surface } from "@underglass/react";
-import { policy, residentChain, useScene, useSceneArt } from "./scene";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Surface } from "@underglass/react";
+import { defineColorFilters, duotone, type ColorMatrix, type RGB } from "@underglass/core/filters";
+import { residentChain, useScene, useSceneArt } from "./scene";
 import lake from "./st-mary-lake.jpg";
 import "./photo.css";
 
-// Map luminance to a line from the shadow colour to the highlight colour, then add
-// back a fraction of the original chroma. Endpoints outside 0..255 deepen contrast.
-function look(name: string, dark: number[], light: number[], saturation: number) {
-  const luma = [0.2126, 0.7152, 0.0722];
-  const rows = dark.map((black, i) => [
-    ...luma.map((weight, j) => weight * ((light[i] - black) / 255 - saturation) + (i === j ? saturation : 0)),
-    black / 255,
-  ]);
-  return { name, rows };
+function look(name: string, dark: RGB, light: RGB, chroma: number) {
+  return { name, rows: duotone(dark, light, chroma) };
 }
 
-const families = [
+const families: { name: string; looks: { name: string; rows: ColorMatrix }[] }[] = [
   { name: "Film", looks: [
     look("Amber", [23, 6, 17], [288, 251, 195], 1.1),
     look("Cinema", [-28, 8, 29], [299, 258, 213], 1.2),
@@ -48,39 +42,37 @@ const families = [
     look("Iris", [46, 8, 135], [255, 182, 242], 0),
     look("Clay", [103, 32, 20], [287, 245, 182], 0),
   ] },
+  { name: "Light", looks: [
+    look("Dawn", [61, 26, 78], [308, 267, 173], 0.55),
+    look("Mist", [92, 117, 132], [254, 260, 267], 0.42),
+    look("Sunbeam", [40, 17, -28], [342, 311, 215], 1.25),
+    look("Dusk", [13, 5, 54], [282, 157, 129], 0.65),
+    look("Moonlit", [-36, -14, 28], [136, 199, 246], 0.35),
+    look("Neon", [-62, -37, 87], [327, 250, 283], 1.85),
+  ] },
+  { name: "Prism", looks: [
+    { name: "Infrared", rows: [[0, 1.3, 0, -0.1], [0.8, 0, 0.15, 0], [0, 0.2, 0.65, 0.09]] },
+    { name: "Lagoon", rows: [[0.5, 0.1, 0, 0], [0, 0.3, 0.85, 0], [0.65, 0.5, 0, 0.04]] },
+    { name: "Candy", rows: [[0.1, 0, 1.15, 0], [0, 0.8, 0, 0.08], [0.95, 0, 0, 0.17]] },
+    { name: "Solar", rows: [[-1, 0, 0, 1], [0, 1, 0, 0], [0, 0, -1, 1]] },
+    { name: "Voltage", rows: [[1.8, -0.8, 0, 0], [0, 1.9, -0.9, 0], [-0.7, 0, 1.7, 0]] },
+    { name: "Orbit", rows: [[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]] },
+  ] },
 ];
 const looks = families.flatMap(family => family.looks);
+const grade = defineColorFilters(looks.map(item => item.rows));
 const neutral = { strength: 1, exposure: 0, contrast: 1 };
 const original = { ...neutral, strength: 0 };
+const limits = { strength: [0, 1], exposure: [-1, 1], contrast: [0.5, 1.5] };
 
-// Compile the fixed table once. Only the four numeric uniforms change during an edit.
-const grade = defineEffect({
-  name: "showcase-photo", geometry: "color", bounds: "layer", capabilities: ["webgpu"],
-  parameters: { look: { min: 0, max: looks.length - 1 }, strength: { min: 0, max: 1 },
-    exposure: { min: -1, max: 1 }, contrast: { min: 0.5, max: 1.5 } },
-  wgsl: `
-    let rows = array<vec4f, ${looks.length * 3}>(
-      ${looks.flatMap(item => item.rows.map(row => `vec4f(${row.map(n => n.toFixed(5))})`)).join(",")});
-    let i = u32(parameters.x) * 3u;
-    let rgb = vec4f(color.rgb, 1.0);
-    let tinted = vec3f(dot(rows[i], rgb), dot(rows[i+1u], rgb), dot(rows[i+2u], rgb));
-    let lit = mix(color.rgb, tinted, parameters.y) * exp2(parameters.z);
-    return vec4f((lit - 0.5) * parameters.w + 0.5, color.a);`,
-});
-
-function matrix(index: number, { strength, exposure, contrast } = neutral) {
-  return looks[index].rows.map((row, i) => row.map((value, j) =>
-    (value * strength + (i === j ? 1 - strength : 0)) * 2 ** exposure * contrast + (j === 3 ? (1 - contrast) / 2 : 0)));
-}
-
-function Filter({ id, rows }: { id: string; rows: number[][] }) {
+function Filter({ id, rows }: { id: string; rows: ColorMatrix }) {
   return <filter id={id} colorInterpolationFilters="sRGB">
     <feColorMatrix values={rows.map(([r, g, b, offset]) => `${r} ${g} ${b} 0 ${offset}`).join(" ") + " 0 0 0 1 0"} />
   </filter>;
 }
 
 // Export source pixels, not a screenshot of the scaled preview or the rest of the stage.
-async function save(image: HTMLImageElement, rows: number[][]) {
+async function save(image: HTMLImageElement, rows: ColorMatrix) {
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
   const context = canvas.getContext("2d");
@@ -120,13 +112,15 @@ export function PhotoEditor() {
   const pending = useRef<string | null>(null);
   const values = compare ? original : settings;
   const { strength, exposure, contrast } = values;
+  const matrix = grade.matrix(selected, values);
+  const previews = useMemo(() => family.looks.map(item =>
+    <Filter key={item.name} id={`grade-${item.name}`} rows={grade.matrix(looks.indexOf(item))} />), [family]);
   useSceneArt(() => ({ layout: {}, className: "photo-frame",
     content: <img ref={image} src={source} alt="" onLoad={() => setReady(true)}
       onError={() => setError("The photo could not be displayed.")} /> }), [source]);
   useEffect(() => {
-    scene.setChain([{ kind: "custom", definition: grade, parameters: { look: selected, strength, exposure, contrast },
-      time: { seconds: 0 }, ...policy }]);
-  }, [scene, selected, strength, exposure, contrast]);
+    scene.setChain([grade.effect(selected, values)]);
+  }, [scene, selected, values]);
   useEffect(() => () => { scene.setChain(residentChain()); }, [scene]);
   useEffect(() => () => { if (source !== lake) URL.revokeObjectURL(source); }, [source]);
   useEffect(() => () => { if (pending.current) URL.revokeObjectURL(pending.current); }, []);
@@ -162,8 +156,8 @@ export function PhotoEditor() {
 
   return <Surface id="photo-tools" className="photo-tools" aria-label="Photo editor">
     <svg width="0" height="0" aria-hidden="true"><defs>
-      <Filter id="photo-edit" rows={matrix(selected, values)} />
-      {family.looks.map(item => <Filter key={item.name} id={`grade-${item.name}`} rows={item.rows} />)}
+      <Filter id="photo-edit" rows={matrix} />
+      {previews}
     </defs></svg>
     <div className="photo-bar">
       <strong>Darkroom</strong>
@@ -172,7 +166,7 @@ export function PhotoEditor() {
       <button disabled={busy} onClick={() => file.current?.click()}>Open photo</button>
       <button className="photo-save" disabled={busy || !ready} onClick={async () => {
         setError(""); setBusy(true);
-        try { await save(image.current!, matrix(selected, values)); }
+        try { await save(image.current!, matrix); }
         catch (failure) { setError(String(failure)); } finally { setBusy(false); }
       }}>Save PNG</button>
     </div>
@@ -181,7 +175,7 @@ export function PhotoEditor() {
       <button aria-pressed={compare} onClick={() => setCompare(!compare)}>Original</button>
     </div>
     <div className="photo-panel">
-      <h3>Filters <small>24</small></h3>
+      <h3>Filters <small>{looks.length}</small></h3>
       <div className="photo-families">{families.map(group =>
         <button key={group.name} aria-pressed={group === family} onClick={() => setFamily(group)}>{group.name}</button>)}</div>
       <div className="photo-looks">{family.looks.map(item =>
@@ -193,7 +187,7 @@ export function PhotoEditor() {
       <h3>Adjust <button onClick={() => { adjust(original); setCompare(false); }}>Reset</button></h3>
       {(["strength", "exposure", "contrast"] as const).map(key => <label key={key}>
         {key}<span>{key === "exposure" ? `${settings[key].toFixed(2)} EV` : `${Math.round(settings[key] * 100)}%`}</span>
-        <input type="range" aria-label={key} min={grade.parameters[key].min} max={grade.parameters[key].max} step="0.01"
+        <input type="range" aria-label={key} min={limits[key][0]} max={limits[key][1]} step="0.01"
           value={settings[key]} onChange={event => { setCompare(false); adjust({ ...settings, [key]: event.target.valueAsNumber }); }} />
       </label>)}
     </div>

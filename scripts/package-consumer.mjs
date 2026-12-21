@@ -416,7 +416,14 @@ try {
     await run(process.execPath, [tsc, "-p", "tsconfig.json"], cwd, `react${major}-types-bundler`);
     await run(process.execPath, [tsc, "-p", "tsconfig.json", "--module", "NodeNext", "--moduleResolution", "NodeNext"], cwd, `react${major}-types-nodenext`);
     await run(process.execPath, ["--input-type=module", "-e",
-      `const api = await import(${JSON.stringify(releasePackage.name)}); if (typeof api.mountCanvasApp !== "function" || typeof api.defineEffect !== "function" || "CanvasRuntime" in api) throw Error("Invalid public entry"); console.log(Object.keys(api).sort());`],
+      `const api = await import(${JSON.stringify(releasePackage.name)});
+       if (typeof api.mountCanvasApp !== "function" || typeof api.defineEffect !== "function" || "CanvasRuntime" in api) throw Error("Invalid public entry");
+       // Transition validation rejects a filter registered against a second copy of core.
+       const { defineColorFilters, saturation } = await import("@underglass/core/filters");
+       const palette = defineColorFilters([saturation(0)]);
+       api.defineTransitionEffect({ name: "fade-to-grey", operations: [palette.effect(0), { kind: "dissolve" }],
+         parameters: progress => [palette.effect(0, { strength: progress }).parameters, { amount: progress, speed: 0 }] });
+       console.log(Object.keys(api).sort());`],
     cwd, `react${major}-safe-import`);
     const vite = join(dirname(require.resolve("vite/package.json")), "bin/vite.js");
     await run(process.execPath, [vite, "build"], cwd, `react${major}-build`);

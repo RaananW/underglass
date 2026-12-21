@@ -20,7 +20,7 @@ test("the release identity belongs only to the library workspaces, not the tooli
   assert.match(root.scripts.prepack, /Tooling root is not the release package/);
   assert.deepEqual(root.workspaces, ["packages/core", "packages/react", "packages/vue", "packages/css-compiler", "packages/ui", "examples/playground", "examples/showcase", "examples/docs"]);
   assert.equal(core.name, "@underglass/core");
-  assert.deepEqual(Object.keys(core.exports), [".", "./build", "./worker", "./worker/thread"]);
+  assert.deepEqual(Object.keys(core.exports), [".", "./build", "./filters", "./worker", "./worker/thread"]);
   assert.equal(library.name, "@underglass/react");
   assert.equal(library.version, core.version);
   assert.deepEqual(Object.keys(library.exports), [".", "./build", "./worker", "./worker/thread"]);
