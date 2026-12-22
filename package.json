@@ -52,7 +52,7 @@
     "@astrojs/react": "7.1.10",
     "@axe-core/playwright": "4.14.1",
     "@changesets/cli": "3.2.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@underglass/html-in-canvas-polyfill": "1.1.0",
