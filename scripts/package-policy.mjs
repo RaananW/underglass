@@ -18,6 +18,23 @@ const coreDeclarations = [
   "worker", "worker-controller", "worker-thread", "worker-protocol",
 ];
 const reactDeclarations = ["build", "first-render", "index", "react", "worker", "worker-thread"];
+// The reference files of the `underglass` agent skill (`skills/underglass/references/`), without `.md`. A Guide
+// or Reference page that joins or leaves the skill must be reflected here: `tests/unit/package.unit.test.mjs`
+// compares this list with the folder.
+const skillReferences = [
+  "guide-astro", "guide-components", "guide-concepts", "guide-effects", "guide-frameworks", "guide-getting-started",
+  "guide-html-in-canvas", "guide-motion", "guide-polyfill", "guide-server-rendering", "guide-troubleshooting",
+  "reference-api", "reference-distribution", "reference-effects", "reference-worker",
+];
+/**
+ * Sorted package-relative paths of the `underglass` agent skill inside the `@underglass/core` archive: a copy of
+ * the repository's `skills/underglass`, made by `packages/core/scripts/prepare-package.mjs`. Only core carries
+ * it. `npx skills sync` links a skill it finds in a project's direct dependencies and installs none of two
+ * packages' copies of one skill, so the adapters name core in their manifest's `skills` field instead.
+ */
+export const skillFiles = [
+  "skills/underglass/SKILL.md", ...skillReferences.map(name => `skills/underglass/references/${name}.md`),
+].sort();
 /** Sorted package-relative paths that every packed `@underglass/react` archive must contain, and nothing else. */
 export const packageFiles = [
   "package.json", "README.md", "LICENSE", "CHANGELOG.md", "docs/distribution.md", ...entries,
@@ -26,7 +43,7 @@ export const packageFiles = [
 /** Sorted package-relative paths that every packed `@underglass/core` archive must contain, and nothing else. */
 export const corePackageFiles = [
   "package.json", "README.md", "LICENSE", "CHANGELOG.md", ...entries,
-  "dist/library/filters.js", "dist/library/instrument-pass.js", "dist/library/instrument-scene.js",
+  "dist/library/filters.js", "dist/library/instrument-pass.js", "dist/library/instrument-scene.js", ...skillFiles,
   ...coreDeclarations.map(name => `dist/library/${name}.d.ts`),
 ].sort();
 

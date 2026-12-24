@@ -27,6 +27,7 @@ fixtures/react18/workspace/
 /playwright-report/
 /blob-report/
 /packages/react/docs/
+/packages/core/skills/
 fixtures/worker/app/program.json
 
 # Agent and editor worktrees

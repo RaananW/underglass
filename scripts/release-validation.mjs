@@ -88,13 +88,13 @@ const inputs = [...sourceBefore, ...await Promise.all(["package.json", "package-
   "examples/playground/vite.config.ts", "vite.config.ts", "tests/browser/playwright.config.mjs",
   "fixtures/package-consumer/todo-main.tsx", "fixtures/package-consumer/tsconfig.json", "fixtures/package-consumer/public-types.ts",
   "scripts/release-validation.mjs", "scripts/release-policy.mjs", "scripts/release-pilot.mjs",
-  "packages/react/scripts/prepare-package.mjs", "tests/unit/release.unit.test.mjs", ".github/workflows/private-release.yml",
+  "packages/react/scripts/prepare-package.mjs", "packages/core/scripts/prepare-package.mjs", "tests/unit/release.unit.test.mjs", ".github/workflows/private-release.yml",
   ".github/workflows/showcase-pages.yml"].map(async path => ({ path, sha256: sha(await readFile(path)) })))];
 inputs.push(...await records(join(root, "examples/showcase/src")));
 for (const path of ["package.json", "tsconfig.json", "vite.config.ts", "site-policy.mjs", "index.html"]) {
   inputs.push({ path: `examples/showcase/${path}`, sha256: sha(await readFile(join(root, "examples/showcase", path))) });
 }
-for (const directory of ["tests", "scripts"]) inputs.push(...await records(join(root, directory)));
+for (const directory of ["tests", "scripts", "skills"]) inputs.push(...await records(join(root, directory)));
 for (const path of (await readdir(join(root, "examples/playground"))).filter(path => path.endsWith(".html"))) {
   inputs.push({ path: `examples/playground/${path}`, sha256: sha(await readFile(join(root, "examples/playground", path))) });
 }
@@ -229,6 +229,7 @@ try {
     // exactly as a downstream project would (the copied tree has no workspace links).
     await command([vite, "build"], coreLibrary, `react${major}-core-library`);
     await command([tsc, "-p", "tsconfig.json"], coreLibrary, `react${major}-core-declarations`);
+    await command([join(coreLibrary, "scripts/prepare-package.mjs")], coreLibrary, `react${major}-core-package-skill`);
     const coreArchive = await pack(coreLibrary, corePackageFiles, `react${major}-core-pack`);
     await extract(coreArchive, join(peer, "node_modules"), coreManifest.name);
     await command([vite, "build"], library, `react${major}-library`);

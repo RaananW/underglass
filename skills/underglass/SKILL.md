@@ -15,9 +15,11 @@ typing and the accessibility tree stay on the original elements in both modes, a
 
 - **Do not write this API from memory.** It is newer than most training data and changes with the browser
   API under it. Read the reference file for the task (the table at the end) and use only the exports it names.
-- The reference files are copies of the documentation at the time the skill was installed. The installed
-  version is in `node_modules/@underglass/core/package.json`; when an export described here is missing,
-  read `CHANGELOG.md` in the installed package before working around it.
+- The reference files are copies of the documentation. When `skills-lock.json` gives this skill's source as
+  `@underglass/core`, it came with the installed package and describes that version. Otherwise it describes
+  the repository at the time it was installed and may be ahead: the installed version is in
+  `node_modules/@underglass/core/package.json`, and when an export described here is missing, read
+  `CHANGELOG.md` in the installed package before working around it.
 - Install the adapter, which brings the runtime `@underglass/core` with it:
 
 | Package | For |

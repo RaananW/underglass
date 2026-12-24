@@ -7,7 +7,8 @@
  * `llms-full.txt` holds, one file per page, so the skill never says anything the documentation does not.
  *
  * Unlike the site's generated pages, the references are committed: an agent installs the skill from the
- * repository as it is. `scripts/sync-skills.mjs` (`npm run build:skills`) writes them, and
+ * repository as it is, and `@underglass/core` packs a copy of the folder (`docs/distribution.md`, "The agent
+ * skill"). `scripts/sync-skills.mjs` (`npm run build:skills`) writes them, and
  * `tests/unit/skills.unit.test.mjs` fails when they differ from what `docs/` generates now.
  */
 import { readdir, readFile } from "node:fs/promises";
