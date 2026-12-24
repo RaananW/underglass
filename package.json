@@ -25,6 +25,7 @@
     "dev:docs": "npm run dev --workspace @underglass/docs",
     "build:docs": "npm run build --workspace @underglass/docs",
     "preview:docs": "npm run preview --workspace @underglass/docs",
+    "build:skills": "node scripts/sync-skills.mjs",
     "build:site": "npm run build:showcase && npm run build:docs && node scripts/assemble-site.mjs",
     "test:showcase": "node scripts/showcase-validation.mjs",
     "pack:library": "npm pack --workspace @underglass/core --workspace @underglass/react --workspace @underglass/vue",

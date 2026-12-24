@@ -18,6 +18,19 @@ Start here if you are using Underglass or writing components for it.
 10. [Prerendering and hydration](guide/server-rendering.md): HTML rendered ahead of time, hydrated in place.
 11. [Astro](guide/astro.md): an Underglass application in a `client:only` React island.
 
+## AI coding agents
+
+An [agent skill](https://agentskills.io) gives an AI coding agent the Underglass API and the rules that keep GPU
+mode on. Install it into a project that uses Underglass with the [`skills` CLI](https://github.com/vercel-labs/skills),
+which supports Claude Code, Cursor, Codex, GitHub Copilot and other agents:
+
+```sh
+npx skills add RaananW/underglass
+```
+
+The skill is [`skills/underglass`](../skills/underglass/SKILL.md): a short `SKILL.md` and a copy of the Guide and
+Reference pages below. An agent that reads the web can start from <https://underglass.dev/llms.txt> instead.
+
 ## Reference
 
 - [API reference](api.md): every export, option and contract.

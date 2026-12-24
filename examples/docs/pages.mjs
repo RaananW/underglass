@@ -97,13 +97,17 @@ export function rewriteLink(target, source, map, origin = "") {
   return `${repository}/${path.endsWith("/") ? "tree" : "blob"}/main/${repoPath}${anchor ?? ""}`;
 }
 
-/** Rewrites every inline link target outside code (fenced blocks and inline code spans stay untouched). */
-export function rewriteLinks(markdown, source, map, origin = "") {
+/**
+ * Rewrites every inline link target outside code (fenced blocks and inline code spans stay untouched). `link`
+ * rewrites one target; the default is `rewriteLink`, and the agent skill's references pass their own
+ * (`scripts/skill-references.mjs`).
+ */
+export function rewriteLinks(markdown, source, map, origin = "", link = rewriteLink) {
   let fenced = false;
   return markdown.split("\n").map(line => {
     if (/^\s*(?:```|~~~)/.test(line)) { fenced = !fenced; return line; }
     if (fenced) return line;
-    return line.replace(/(`+)[\s\S]*?\1|\]\(([^)\s]+)\)/g, (match, code, target) => code ? match : `](${rewriteLink(target, source, map, origin)})`);
+    return line.replace(/(`+)[\s\S]*?\1|\]\(([^)\s]+)\)/g, (match, code, target) => code ? match : `](${link(target, source, map, origin)})`);
   }).join("\n");
 }
 
@@ -133,14 +137,15 @@ function componentDescription(title, body) {
 
 /**
  * Reads a `docs/` file as a page: the H1 is its `title`, the first paragraph its `description` (for a component
- * page, see `componentDescription`), and the rest its `body`, with links rewritten (site links after `origin`).
+ * page, see `componentDescription`), and the rest its `body`, with links rewritten (site links after `origin`, or
+ * each target by `link`, as in `rewriteLinks`).
  */
-export function readPage(markdown, source, map, origin = "") {
+export function readPage(markdown, source, map, origin = "", link = rewriteLink) {
   // A leading byte order mark (U+FEFF) is dropped.
   const text = (markdown.charCodeAt(0) === 0xfeff ? markdown.slice(1) : markdown).replace(/\r\n/g, "\n");
   const match = text.match(/^# (.+)\n/);
   if (!match) throw new Error(`${source}: a published page must start with a # title`);
-  const title = match[1].trim(), body = rewriteLinks(text.slice(match[0].length), source, map, origin);
+  const title = match[1].trim(), body = rewriteLinks(text.slice(match[0].length), source, map, origin, link);
   const component = source.startsWith(componentDirectory) && source !== `${componentDirectory}README.md`;
   return { title, description: component ? componentDescription(title, body) : description(body), body };
 }
@@ -175,9 +180,10 @@ function llmsSections(map) {
 
 /**
  * The sections `llms-full.txt` holds: the framework. The Strata pages are left out; at about 700 KB they are
- * four times the rest, more than an agent can read in one fetch, and only needed with `@underglass/ui`.
+ * four times the rest, more than an agent can read in one fetch, and only needed with `@underglass/ui`. The
+ * agent skill's references are the same pages (`scripts/skill-references.mjs`).
  */
-const fullSections = new Set(["Guide", "Reference"]);
+export const fullSections = new Set(["Guide", "Reference"]);
 
 function exampleIndex() {
   return ["## Example tutorials", "", ...examples.map(({ id, summary }) =>
