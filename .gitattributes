@@ -2,6 +2,9 @@
 # (core.autocrlf) never turns a one-line change into a whole-file diff or conflict.
 * text=auto eol=lf
 
+# The agent skill's references are generated from docs/ (npm run build:skills): GitHub folds them in diffs.
+skills/underglass/references/** linguist-generated=true
+
 *.png binary
 *.jpg binary
 *.jpeg binary

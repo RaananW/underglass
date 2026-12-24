@@ -188,6 +188,7 @@ framework-neutral runtime exported from `packages/core/src/index.ts`.
 | `fixtures/` | Installed-consumer, exact React 18, compiler and worker fixtures |
 | `docs/` | Architecture, API, adoption, verification, open issues, history |
 | `scripts/` | Test runners, measurement and validation tooling |
+| `skills/` | The `underglass` [agent skill](#ai-coding-agents) for AI coding agents; its `references/` are generated from `docs/` |
 
 The root is private tooling, not the release package; root `npm pack` is refused.
 
@@ -203,6 +204,7 @@ Run from the repository root.
 | `npm run build:showcase` | Build the library, then the showcase |
 | `npm run dev:docs` | Run the documentation site's dev server |
 | `npm run build:site` | Build the showcase and the documentation site into one output, as Vercel deploys it |
+| `npm run build:skills` | Regenerate the agent skill's reference files from `docs/` (commit the result) |
 | `npm run typecheck` | Type-check library, playground and showcase |
 | `npm run test:unit` | Node unit tests |
 | `npm run test:compiler:unit` | The CSS compiler's unit tests |
@@ -268,6 +270,20 @@ The guide, the reference and the Strata pages are also published at
   [engineering archive](docs/archive/).
 
 All documentation is indexed in [docs/README.md](docs/README.md).
+
+## AI coding agents
+
+The repository holds an [agent skill](https://agentskills.io) that gives an AI coding agent the Underglass API
+and the rules that keep GPU mode on. Install it into a project that uses Underglass:
+
+```sh
+npx skills add RaananW/underglass
+```
+
+The [`skills` CLI](https://github.com/vercel-labs/skills) installs it for Claude Code, Cursor, Codex, GitHub
+Copilot and the other agents it supports. The skill is [`skills/underglass`](skills/underglass/SKILL.md): a
+short `SKILL.md` and a copy of the Guide and Reference pages. An agent that reads the web can start from
+<https://underglass.dev/llms.txt> instead.
 
 ## License
 

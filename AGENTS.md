@@ -15,6 +15,9 @@ User-facing behaviour is described in [docs/guide](docs/guide/getting-started.md
   All five packages are published on npm ([releasing](docs/releasing.md)); the root and the examples are private.
 - `examples/playground`: engineering pages and probes; `examples/showcase`: the public gallery;
   `examples/docs`: the documentation site (Astro Starlight), generated from `docs/` at build time.
+- `skills/underglass`: the agent skill for people building with Underglass. `SKILL.md` is written by hand;
+  `references/` is generated from `docs/`. After changing a Guide or Reference page run `npm run build:skills`
+  and commit the result, and never edit `references/` by hand.
 - `tests/unit`, `tests/browser`, `tests/compiler`, `tests/helpers`. The React 18 fixture is separately locked.
 - Keep root script names and page URLs stable. `docs/archive` and `evidence/` are history.
 
