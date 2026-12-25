@@ -1,6 +1,6 @@
 {
   "name": "@underglass/ui",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Strata, the 3D design language for Underglass: design tokens, CSS and components, GPU-presented when Underglass is on.",
   "keywords": [
     "design-system",

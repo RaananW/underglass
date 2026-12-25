@@ -1,5 +1,14 @@
 # @underglass/css-compiler
 
+## 1.2.1
+
+### Patch Changes
+
+- 6788cbd: Update `@babylonjs/lite` to 1.48.0 in `@underglass/core` and `magic-string` to 1.5.3 in `@underglass/css-compiler`. The Underglass API and behaviour are unchanged.
+- Updated dependencies [a339165]
+- Updated dependencies [6788cbd]
+  - @underglass/core@1.2.1
+
 ## 1.2.0
 
 ### Patch Changes
