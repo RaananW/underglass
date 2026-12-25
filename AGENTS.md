@@ -17,7 +17,8 @@ User-facing behaviour is described in [docs/guide](docs/guide/getting-started.md
   `examples/docs`: the documentation site (Astro Starlight), generated from `docs/` at build time.
 - `skills/underglass`: the agent skill for people building with Underglass. `SKILL.md` is written by hand;
   `references/` is generated from `docs/`. After changing a Guide or Reference page run `npm run build:skills`
-  and commit the result, and never edit `references/` by hand.
+  and commit the result, and never edit `references/` by hand. `@underglass/core` packs a copy of the folder
+  (`packages/core/scripts/prepare-package.mjs`, git-ignored), so `npx skills sync` matches the installed version.
 - `tests/unit`, `tests/browser`, `tests/compiler`, `tests/helpers`. The React 18 fixture is separately locked.
 - Keep root script names and page URLs stable. `docs/archive` and `evidence/` are history.
 

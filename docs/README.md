@@ -21,8 +21,17 @@ Start here if you are using Underglass or writing components for it.
 ## AI coding agents
 
 An [agent skill](https://agentskills.io) gives an AI coding agent the Underglass API and the rules that keep GPU
-mode on. Install it into a project that uses Underglass with the [`skills` CLI](https://github.com/vercel-labs/skills),
-which supports Claude Code, Cursor, Codex, GitHub Copilot and other agents:
+mode on. The [`skills` CLI](https://github.com/vercel-labs/skills), which supports Claude Code, Cursor, Codex,
+GitHub Copilot and other agents, installs it in one of two ways.
+
+From the installed packages, which matches the version the project installed and is updated with it (packages
+newer than 1.2.0; [what ships where](distribution.md#the-agent-skill)):
+
+```sh
+npx skills sync
+```
+
+From the repository, which describes `main` and can be ahead of the installed version:
 
 ```sh
 npx skills add RaananW/underglass

@@ -15,7 +15,8 @@ live under `tests/unit` and `tests/helpers`. All ten canonical page URLs remain
 unchanged under the playground-root dev server. The root Vite shim preserves
 existing checkout entrypoints; do not replace a retained server during validation.
 Package prepack copies canonical `docs/distribution.md` into generated ignored
-package docs; the package owns its standalone README. Playground and library
+package docs, and the agent skill `skills/underglass` into generated ignored
+`packages/core/skills`; the package owns its standalone README. Playground and library
 build outputs are separate. Exact React18 provisioning uses
 `fixtures/react18/package-lock.json`, never the default React19 workspace peer.
 Historical seals and verdicts retain their old-layout meaning.

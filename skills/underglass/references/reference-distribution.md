@@ -14,7 +14,8 @@ Sections:
 
 How Underglass is packaged: the npm packages and their entries, what each archive
 contains, peers and dependencies, the browser contract, and building the packages from
-source. This file also ships inside `@underglass/react` as `docs/distribution.md`.
+source. This file also ships inside `@underglass/react` as `docs/distribution.md`, and
+inside `@underglass/core` as part of the [agent skill](#the-agent-skill).
 
 The packages follow semantic versioning ([what that covers](reference-api.md#versioning-and-stability)); known limits are in [open issues](https://github.com/RaananW/underglass/blob/main/docs/open-issues.md). The packages are published on
 npm under the Apache-2.0 license (each archive includes `LICENSE`), versioned together
@@ -53,7 +54,9 @@ register with the same runtime that applies them.
 
 Each archive ships its JavaScript entries, their TypeScript declarations, `README.md`,
 `LICENSE` and `CHANGELOG.md`, and nothing else: no source maps, tests, demos, evidence
-or absolute local paths. `scripts/package-policy.mjs` lists the exact members of the
+or absolute local paths. Two archives add documentation: `@underglass/react` ships this
+file, and `@underglass/core` ships the [agent skill](#the-agent-skill).
+`scripts/package-policy.mjs` lists the exact members of the
 core, React and Vue archives, and the pack and release checks refuse any difference.
 `@underglass/css-compiler` ships its sources and JSON schema; `@underglass/ui` ships
 JavaScript, declarations, CSS, its scene schema and conformance JSON (its Astro entry is
@@ -63,6 +66,33 @@ The default runtime builds its WGSL internally and fetches no shaders. Compiled 
 worker routes use shaders generated at build time; device pipeline compilation still
 happens in the browser. Bundling the application's worker and generating its program are
 the application's integration work, not assets the packages inject.
+
+### The agent skill
+
+`@underglass/core` ships the `underglass` [agent skill](https://agentskills.io) as
+`skills/underglass`: a `SKILL.md` and a copy of the Guide and Reference pages, about
+260 KB unpacked and 90 KB in the archive. No entry imports it, so it adds nothing to an
+application's bundle. It is a copy of the repository's `skills/underglass`, made when the
+package is packed, so it describes the version it ships with.
+
+```sh
+npx skills sync
+```
+
+The [`skills` CLI](https://github.com/vercel-labs/skills) then links the skill from
+`node_modules` into `.agents/skills/` and the folders of the agents it finds (for example
+`.claude/skills/`), and records it in `skills-lock.json`. The link follows the package, so
+updating Underglass updates the skill. Packages newer than 1.2.0 carry it.
+
+`skills sync` reads only the packages a project depends on directly, and installs
+neither copy when two of them ship a skill of the same name. That is why core alone
+carries the files, and `@underglass/react` and `@underglass/vue` name it in the `skills`
+field of their manifests (`"skills": ["npm:@underglass/core"]`), which the CLI follows. A
+project needs one of the three as a direct dependency.
+
+`npx skills add RaananW/underglass` installs the skill from the repository instead. That
+copy describes `main`, which can be ahead of the version a project installed, and the CLI
+keeps it over the packaged one until it is removed (`npx skills remove underglass`).
 
 ## Peers and dependencies
 

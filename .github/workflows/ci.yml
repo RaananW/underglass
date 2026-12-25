@@ -68,11 +68,12 @@ jobs:
         run: npm run build
       - name: Exact archives for both React peers
         run: node scripts/release-validation.mjs build-only
-      # As release.yml: everything is built, so packing runs without lifecycle scripts after react's one
-      # non-build prepack step.
+      # As release.yml: everything is built, so packing runs without lifecycle scripts after the two prepack
+      # steps that are not builds.
       - name: Prepare package files
-        working-directory: packages/react
-        run: node scripts/prepare-package.mjs
+        run: |
+          node packages/core/scripts/prepare-package.mjs
+          node packages/react/scripts/prepare-package.mjs
       - name: Pack every public package
         shell: bash
         run: |

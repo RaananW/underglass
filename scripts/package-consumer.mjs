@@ -399,7 +399,9 @@ try {
       for (const path of allowlist) {
         const bytes = await readFile(join(installed, path));
         assert.equal(hash(bytes), hash(await readFile(join(directory, path))), `Installed bytes differ: ${name}/${path}`);
-        assert.ok(!/\/Users\/|\/private\/|session-state|react-dom\/profiling|integrationProbe|runtimeProbe/.test(bytes.toString()), `Private/demo boundary: ${name}/${path}`);
+        // The agent skill is documentation: its API reference names `react-dom/profiling` in prose. It must still hold no local path.
+        const boundary = path.startsWith("skills/") ? /\/Users\/|\/private\// : /\/Users\/|\/private\/|session-state|react-dom\/profiling|integrationProbe|runtimeProbe/;
+        assert.ok(!boundary.test(bytes.toString()), `Private/demo boundary: ${name}/${path}`);
       }
     }
     // Installed versions must match the exact versions declared by the manifest and both packages.

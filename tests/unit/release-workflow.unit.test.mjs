@@ -34,11 +34,15 @@ test("publish needs a successful pack and a gpu job that succeeded or was skippe
 
 // Changesets packs the workspaces in parallel; a prepack rebuild per package raced core's rebuild against the
 // adapters' type checks (#210). The job builds everything first, so the pack must run without lifecycle scripts.
-test("the pack step runs without lifecycle scripts after react's prepare step", () => {
+// Two prepack steps are not builds and so must run by hand first: core's copy of the agent skill and react's
+// copy of docs/distribution.md. Without them the archives would lack files the manifests list.
+test("the pack step runs without lifecycle scripts after the packages' prepare steps", () => {
   const pack = job("pack");
   assert.match(pack, /- name: Pack packages[\s\S]*?npm_config_ignore_scripts: "true"/);
-  assert.ok(pack.indexOf("prepare-package.mjs") > -1 && pack.indexOf("prepare-package.mjs") < pack.indexOf("- name: Pack packages"),
-    "react's docs/distribution.md copy runs before the pack");
+  for (const name of ["core", "react"]) {
+    const prepare = pack.indexOf(`node packages/${name}/scripts/prepare-package.mjs`);
+    assert.ok(prepare > -1 && prepare < pack.indexOf("- name: Pack packages"), `${name}'s prepare step runs before the pack`);
+  }
 });
 
 // "Published" from Changesets means npm accepted the upload, not that the version is installable.

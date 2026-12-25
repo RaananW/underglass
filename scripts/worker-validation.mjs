@@ -143,7 +143,7 @@ try {
   report.inputs = await inputs(root);
   // Validate a copy of the repository, never the checkout itself.
   for (const path of ["packages", "tests", "fixtures/worker/app", "fixtures/react18/package-lock.json", "examples",
-    "package.json", "package-lock.json", "scripts", "docs", "CONTRIBUTING.md"]) {
+    "package.json", "package-lock.json", "scripts", "docs", "skills", "CONTRIBUTING.md"]) {
     await cp(join(root, path), join(tree, path), { recursive: true,
       filter: path => !["node_modules", "dist"].includes(basename(path)) });
   }
@@ -167,6 +167,7 @@ try {
   // Core first: the React build and declarations resolve the installed core package.
   await command(node, [vite, "build"], coreLibrary, "core-build");
   await command(node, [tsc, "-p", "tsconfig.json"], coreLibrary, "core-types");
+  await command(node, ["scripts/prepare-package.mjs"], coreLibrary, "core-package-skill");
   report.coreArchive = await packAndInstall(coreLibrary, "@underglass/core", corePackageFiles, "core-package");
   await command(node, [vite, "build"], library, "library-build");
   await command(node, [tsc, "-p", "tsconfig.json"], library, "library-types");

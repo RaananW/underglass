@@ -188,7 +188,7 @@ framework-neutral runtime exported from `packages/core/src/index.ts`.
 | `fixtures/` | Installed-consumer, exact React 18, compiler and worker fixtures |
 | `docs/` | Architecture, API, adoption, verification, open issues, history |
 | `scripts/` | Test runners, measurement and validation tooling |
-| `skills/` | The `underglass` [agent skill](#ai-coding-agents) for AI coding agents; its `references/` are generated from `docs/` |
+| `skills/` | The `underglass` [agent skill](#ai-coding-agents) for AI coding agents; its `references/` are generated from `docs/`, and `@underglass/core` packs a copy |
 
 The root is private tooling, not the release package; root `npm pack` is refused.
 
@@ -273,15 +273,26 @@ All documentation is indexed in [docs/README.md](docs/README.md).
 
 ## AI coding agents
 
-The repository holds an [agent skill](https://agentskills.io) that gives an AI coding agent the Underglass API
-and the rules that keep GPU mode on. Install it into a project that uses Underglass:
+An [agent skill](https://agentskills.io) gives an AI coding agent the Underglass API and the rules that keep
+GPU mode on. It ships inside the packages, so a project that installed `@underglass/react`, `@underglass/vue`
+or `@underglass/core` links the skill of the version it installed:
+
+```sh
+npx skills sync
+```
+
+The link points into `node_modules`, so the skill is updated with the package. Packages newer than 1.2.0 carry
+it ([what ships where](docs/distribution.md#the-agent-skill)). To install the skill from this repository instead:
 
 ```sh
 npx skills add RaananW/underglass
 ```
 
-The [`skills` CLI](https://github.com/vercel-labs/skills) installs it for Claude Code, Cursor, Codex, GitHub
-Copilot and the other agents it supports. The skill is [`skills/underglass`](skills/underglass/SKILL.md): a
+That copy describes `main`, which can be ahead of the version you installed: use it without the packages, or to
+read what is coming.
+
+The [`skills` CLI](https://github.com/vercel-labs/skills) installs either one for Claude Code, Cursor, Codex,
+GitHub Copilot and the other agents it supports. The skill is [`skills/underglass`](skills/underglass/SKILL.md): a
 short `SKILL.md` and a copy of the Guide and Reference pages. An agent that reads the web can start from
 <https://underglass.dev/llms.txt> instead.
 

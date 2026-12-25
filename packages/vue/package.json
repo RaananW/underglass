@@ -36,6 +36,9 @@
     "CHANGELOG.md"
   ],
   "sideEffects": false,
+  "skills": [
+    "npm:@underglass/core"
+  ],
   "scripts": {
     "build": "vite build && tsc -p tsconfig.json",
     "prepack": "npm run build"
