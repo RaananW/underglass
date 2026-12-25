@@ -7,6 +7,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { moduleExports, exportLists, wildcardExports } from "../helpers/module-exports.mjs";
 
@@ -54,6 +55,19 @@ test("the adapters share the core runtime exports a user needs without importing
       assert.ok(types.includes(name), `${entry} exports type ${name}`);
     }
   }
+});
+
+// The scripts that install the packed package compare its runtime export names with a list of their own. Only the
+// release validation runs in CI, so the worker fixture's list is held to the entry source here.
+test("the packed-package validations pin the runtime exports of the React main entry", () => {
+  const { values } = exportLists(exportsOf(entries.react));
+  const pinned = (file, pattern) => {
+    const list = pattern.exec(readFileSync(resolve(root, file), "utf8"));
+    assert.ok(list, `${file} pins the runtime export names`);
+    return JSON.parse(list[1]).sort();
+  };
+  assert.deepEqual(pinned("fixtures/worker/app/prepare.mjs", /Object\.keys\(runtime\)\.sort\(\), (\[[^\]]*\])/), values, "fixtures/worker/app/prepare.mjs");
+  assert.deepEqual(pinned("scripts/release-validation.mjs", /const expected = (\[[^\]]*\])\.sort\(\)/), values, "scripts/release-validation.mjs");
 });
 
 test("no adapter entry re-exports with export *", () => {
