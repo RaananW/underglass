@@ -11,6 +11,10 @@ updates:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
       build-tools:
         patterns: ["vite", "typescript", "webpack", "sass", "*-loader", "postcss*"]
+    ignore:
+      # Vite 8 accepts Sass 1.x only as a peer, so npm refuses Sass 2 next to it. Remove once Vite allows it.
+      - dependency-name: "sass"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /fixtures/react18
     schedule:
