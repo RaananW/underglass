@@ -37,6 +37,11 @@ follows releases:
 - Between merging the Version Packages pull request and the release reaching npm (a few minutes), the starter on
   `main` asks for a version npm does not have yet, so a StackBlitz install in that window fails. Nothing needs
   doing afterwards.
+- Two of its tools are held at what StackBlitz can run, and a dependency update must not raise them without
+  checking there. **TypeScript** is an exact version: StackBlitz installs `@webassembly/typescript` of the same
+  version in place of TypeScript 7's native binary, and the install fails when that version does not exist (7.1.2
+  did not on 2026-12-25; `npm view @webassembly/typescript versions` lists what does). **Vite** stays on 7: Vite
+  8's pre-bundling stalls there. `tests/unit/starter.unit.test.mjs` holds both.
 
 ## Changesets: one per pull request
 

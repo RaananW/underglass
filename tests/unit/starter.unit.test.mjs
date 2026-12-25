@@ -37,3 +37,12 @@ test("the starter installs standalone, not as a workspace of the root", async ()
   assert.ok(!root.workspaces.some(path => path.startsWith("examples/starter")), "the starter must install standalone");
   assert.equal(starter.stackblitz.startCommand, "npm run dev");
 });
+
+// StackBlitz (the README's "Open in StackBlitz") cannot run every release. It replaces TypeScript 7's native binary
+// with `@webassembly/typescript` of the same version, and its install fails when that version does not exist; and
+// Vite 8's pre-bundling stalls there. So these two are held: see docs/releasing.md ("The starter") before raising them.
+test("the starter holds TypeScript on an exact version and Vite on 7, which StackBlitz can run", async () => {
+  const { devDependencies } = await json("examples/starter/package.json");
+  assert.ok(parse(devDependencies.typescript), `typescript is ${devDependencies.typescript}; pin an exact version that @webassembly/typescript has`);
+  assert.match(devDependencies.vite, /^\^7\.\d+\.\d+$/, "Vite 8 stalls in StackBlitz; keep the starter on ^7");
+});
