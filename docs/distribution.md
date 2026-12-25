@@ -90,7 +90,7 @@ keeps it over the packaged one until it is removed (`npx skills remove underglas
 - **Babylon Lite** (`@babylonjs/lite`, public, exact version) is core's runtime
   dependency, not vendored. Its declarations name WebXR types, so core also depends on
   the exact `@types/webxr`; Underglass exposes no WebXR feature.
-- **TypeScript 7.0.2** is the tested compiler. Declarations resolve under `Bundler` and
+- **TypeScript 7.1.2** is the tested compiler. Declarations resolve under `Bundler` and
   `NodeNext` module resolution with `skipLibCheck: false`; older compilers are untested.
 - Importing an entry without browser globals works (checked). The React adapter can
   prerender an application to HTML there and hydrate it in the browser
