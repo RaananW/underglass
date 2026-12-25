@@ -30,8 +30,18 @@ None of the findings in [babylon-lite.md](babylon-lite.md) is named in the chang
 ## Results
 
 Tested on Windows 11 with one RTX 3080, on 2026-12-25, on Canary 162.0.8237.0, together with the other dependency
-updates of the same pull request:
+updates of [#487](https://github.com/RaananW/underglass/pull/487):
 
 - `npm run typecheck`, `npm run test:unit` (546 passed, 7 skipped) and `npm run test:compiler:unit` (130 passed).
 - `npm run test:compiler` and the release build (`node scripts/release-validation.mjs build-only`) passed.
-- `npm run test:browser:smoke` with the `polyfill` suite: 242 passed.
+- `npm run test:browser`: 1403 passed, 5 skipped, 1 failed. The failure is in `showcase-instrument` ("the character,
+  the theme and the pointer light keep GPU and the built layers"): right after the switch to the studio character the
+  `syn-sound` layer was not ready. It did not happen again: the test passed 15 times out of 15 afterwards, alone and
+  with the rest of its file. Whether it also happens with Lite 1.45.0 was not checked.
+- `npm run test:showcase`, `npm run test:package` (React 18 and 19) and `npm run test:worker` passed.
+
+Not run: `npm run test:browser:probes`, and no suite in a headed window.
+
+The playground's gzipped JavaScript grows by 723 bytes (978,758 to 979,481, about 0.07%), measured with both builds on
+the other updated dependencies. GPU and CPU cost per frame were not measured: of the modules that draw core's layers
+and parts, only thin-instance culling changed, and for core's meshes it does the same work.
