@@ -731,8 +731,7 @@ export class CanvasRuntime {
     const owner = this.options.outputCanvas;
     const ownerStyle = getComputedStyle(owner);
     this.ownerContentOrigin = canvasContentOrigin(owner, ownerStyle);
-    this.ownerContentSize = { width: owner.clientWidth - parseFloat(ownerStyle.paddingLeft) - parseFloat(ownerStyle.paddingRight),
-      height: owner.clientHeight - parseFloat(ownerStyle.paddingTop) - parseFloat(ownerStyle.paddingBottom) };
+    this.ownerContentSize = this.measureOwnerContent(ownerStyle);
     let externalError: string | undefined;
     // Overflow on the root element, and the body's when it propagates, applies to the viewport,
     // which always clips; it is no clip of an ancestor box. Modal scroll locks set it on one axis.
@@ -846,11 +845,23 @@ export class CanvasRuntime {
     const local = localViewport(applied, clip);
     return geometry?.own ? intersectViewport(local, geometry.own) : local;
   }
-  /** The canvas content box is the frame, and admission proved native hits stop at its edge. */
+  /** The output canvas's content-box size, measured now. */
+  private measureOwnerContent(style = getComputedStyle(this.options.outputCanvas)) {
+    const owner = this.options.outputCanvas;
+    return { width: owner.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      height: owner.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
+  }
+  /**
+   * The canvas content box is the frame, and admission proved native hits stop at its edge. The frame's size is read now, the
+   * canvas's was read by the last `refreshViewportGeometry`: a check between a resize and the reconcile that follows it (the
+   * mutation's own check, a clock frame before the resize observer) sees the new frame beside the old canvas. So two sizes that
+   * differ are compared again with the canvas measured now, and only a canvas that does not end where the frame does is refused.
+   */
   private canvasBoundsFrame() {
+    if (!this.core?.frameBounded()) return false;
     const { width, height } = this.size();
-    return !!this.core?.frameBounded() && Math.abs(this.ownerContentSize.width - width) < 0.5
-      && Math.abs(this.ownerContentSize.height - height) < 0.5;
+    const same = (content: { width: number; height: number }) => Math.abs(content.width - width) < 0.5 && Math.abs(content.height - height) < 0.5;
+    return same(this.ownerContentSize) || same(this.ownerContentSize = this.measureOwnerContent());
   }
   /** GPU presentation owns the layer's transform/opacity/origin with important declarations. */
   private presentLayerGPU(layer: LayerDefinition) {
@@ -948,7 +959,7 @@ export class CanvasRuntime {
       try {
         outside = corners.some(([x, y]) => { const p = project(matrix, { x: x!, y: y! }); return p.x < 0 || p.y < 0 || p.x > width || p.y > height; });
       } catch (error) { return `${String(error)}: ${layer.id}`; }
-      if (!viewport && !this.canvasBoundsFrame() && outside) return `Transformed layer requires unsupported outer clipping: ${layer.id}`;
+      if (outside && !viewport && !this.canvasBoundsFrame()) return `Transformed layer requires unsupported outer clipping: ${layer.id}`;
       // A tilted layer needs browser-proven projective hit testing (admission's projective witnesses).
       if (tilted(layer.transform) && this.core?.phase() === "gpu" && !this.renderer().projectiveHits()) {
         return `Tilted layers require proven projective native hit testing: ${layer.id}`;
