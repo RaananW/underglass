@@ -122,15 +122,18 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   main thread of a CPU slowed four times (about 790 ms of work a second, 33 frames a second on the desktop layout and
   about 40 on the phone layout, from 20 and about 32). Closure: build only the part of a scene that a value or a
   spring drives (a uniform), without reading the panel again, and measure the same pages.
-- **Core's policy check reads layout on every drawn frame.** `CanvasRuntime.policy()` reads each layer's
-  `offsetWidth` and `offsetHeight` and its viewport clip per frame; in a profile of a page that draws every frame it
-  was the largest single function (about 12% of the main thread). The structural half is cached; the geometry half is
-  not. Since #331 the pass runs once a frame where it ran more than once: a clock frame ran it twice and a frame of N
-  transitions N + 1 times (now 1 and 2), and each owned animation's source check ran three times (now once;
-  [api](api.md#policy-checks-per-frame)). What is left: the one pass still reads layout, and a source check still
-  reads every keyframe (`getKeyframes()` and its signature, about two thirds of a check), because nothing signals a
-  keyframe edit. The native geometry pass after it does skip a layer nothing moved (matrix, clip and read-back).
-  Closure: cache the policy's geometry half the same way, until a transform, a size or a scroll changes it.
+- **Core's policy check makes the browser compute style in every frame that writes the DOM.** In a profile of a page
+  that draws every frame the policy was the largest single function (about 12% of the main thread), and was first put
+  down to its layout reads (`offsetWidth`, `offsetHeight`). Measured on 2026-12-27 (Canary 162.0.8242.0), it is the
+  structural half: on the Instrument gallery with a knob turning, every write drops the cached structural checks, and
+  the first `getAnimations()` of the next pass makes the browser compute the pending style. That is about 1.9 ms of
+  the policy's 2.6 ms a draw on a desktop window, and about 8 ms of 9 ms on an emulated phone with the CPU slowed four
+  times. With the style already computed, `getAnimations()` itself takes 0.02 to 0.2 ms. The browser would compute
+  some of that style later in the frame anyway; how much a pass adds is not measured. The layout reads are small: 30
+  a frame on a page of seven layers, 0.4 µs each on the desktop and 2.5 µs on the slowed CPU, 1% of the frame or less.
+  Also left: a source check still reads every keyframe (`getKeyframes()` and its signature, about two thirds of a
+  check), because nothing signals a keyframe edit. Closure: keep the structural checks across a write that cannot
+  change their answer, or make them once per frame, and measure the same pages.
 - **The clock for playing effects draws apart from the shared draw.** Since writes are drawn once per frame
   ([api](api.md#when-writes-are-drawn)), a page that plays an owned animation or an effect and also writes in that
   frame is still drawn twice in it, as before that change.
