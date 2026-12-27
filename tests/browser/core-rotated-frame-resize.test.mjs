@@ -7,7 +7,7 @@
  * Three layers are rotated by 20 degrees about their top left corner, on a frame 820 or 780 px wide: `free-3` crosses the right edge
  * at both widths, `free-2` only at 780, `free-1` at neither. The frame narrows and widens, by its own inline width or a stylesheet
  * rule, with the shared clock running (an owned motion plays) and idle; also through its parent, with a border and padding on the
- * canvas outside the frame, and with a new device pixel ratio.
+ * canvas outside the frame, and after the device pixel ratio changed (GPU and hits only: a screenshot puts the old ratio back).
  * After each: GPU is on, every layer's pixels are where it is and cut at the frame's edge, a real click lands on each layer's button,
  * and one beside the rotated layer, inside its bounding box, does not.
  *
@@ -62,21 +62,23 @@ const change = (page, { inline, rule, body }) => page.evaluate(async ({ inline, 
 }, { inline, rule, body });
 const mode = page => page.evaluate(() => { const { mode, reason } = window.policyProbe.state(); return { mode, reason }; });
 
-/** GPU on, and each rotated layer drawn, cut and hit where it is in a frame `edge` px wide. */
-async function placed(page, edge) {
+/** GPU on, and each rotated layer drawn (unless `pixels` is false), cut and hit where it is in a frame `edge` px wide. */
+async function placed(page, edge, pixels = true) {
   const state = await mode(page);
   expect(state.mode, state.reason).toBe("gpu");
   const frame = await page.locator("#frame").boundingBox();
   expect(frame.width).toBeCloseTo(edge, 1);
-  const png = PNG.sync.read(await page.screenshot()), ratio = png.width / page.viewportSize().width;
+  const png = pixels ? PNG.sync.read(await page.screenshot()) : undefined, ratio = png && png.width / page.viewportSize().width;
   const pixel = ({ x, y }) => { const offset = (Math.floor((frame.y + y) * ratio) * png.width + Math.floor((frame.x + x) * ratio)) * 4; return [...png.data.subarray(offset, offset + 3)]; };
   const owner = point => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[id^=free-]")?.id.slice(0, 6), { x: frame.x + point.x, y: frame.y + point.y });
   for (const layer of layers) {
     const inside = at(layer, 50, 60), beside = at(layer, -8, 60), far = at(layer, 100, 45);
-    expect(near(pixel(inside), BLUE), `${layer.id} drawn: ${pixel(inside)}`).toBe(true);
-    expect(near(pixel(beside), WHITE), `nothing beside ${layer.id}: ${pixel(beside)}`).toBe(true);
-    // A point near the layer's right corner is drawn and hit only when the frame holds it.
-    expect(near(pixel(far), far.x < edge ? BLUE : WHITE), `${layer.id} at ${far.x} in ${edge}: ${pixel(far)}`).toBe(true);
+    // `far`, near the layer's right corner, is drawn and hit only when the frame holds it.
+    if (png) {
+      expect(near(pixel(inside), BLUE), `${layer.id} drawn: ${pixel(inside)}`).toBe(true);
+      expect(near(pixel(beside), WHITE), `nothing beside ${layer.id}: ${pixel(beside)}`).toBe(true);
+      expect(near(pixel(far), far.x < edge ? BLUE : WHITE), `${layer.id} at ${far.x} in ${edge}: ${pixel(far)}`).toBe(true);
+    }
     expect(await owner(far), `${layer.id} hit at ${far.x} in ${edge}`).toBe(far.x < edge ? layer.id : undefined);
     expect(await owner(beside)).toBeUndefined();
     const button = page.locator(`#${layer.id}-button`), count = Number((await button.textContent()).split(" ")[1]);
@@ -122,7 +124,7 @@ for (const clock of [true, false]) {
     } finally { await context.close(); }
   });
 
-  test(`a new device pixel ratio, clock ${clock ? "running" : "idle"}: rotated layers stay on the GPU`, async ({ browser }) => {
+  test(`a new device pixel ratio, then a resize, clock ${clock ? "running" : "idle"}: rotated layers stay on the GPU`, async ({ browser }) => {
     const { context, page, errors } = await open(browser, { clock });
     try {
       const cdp = await context.newCDPSession(page);
@@ -130,7 +132,12 @@ for (const clock of [true, false]) {
         await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 750, deviceScaleFactor, mobile: false });
         await page.waitForFunction(dpr => devicePixelRatio === dpr, deviceScaleFactor);
         await change(page, {});
-        await placed(page, 820);
+        await placed(page, 820, false);
+        for (const inline of [780, 820]) {
+          await change(page, { inline });
+          await placed(page, inline, false);
+        }
+        expect(await page.evaluate(() => devicePixelRatio), "still at the new ratio").toBe(deviceScaleFactor);
       }
       expect(errors).toEqual([]);
     } finally { await context.close(); }
