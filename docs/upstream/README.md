@@ -135,3 +135,8 @@ for this note. In [movebefore-layout-shift.html](movebefore-layout-shift.html) a
 canvas keeps its `getBoundingClientRect` (200,40), yet a `layout-shift` entry of 0.075 reports it moved from (400,80): the old rect is offset
 a second time by the canvas's place on the page, and with the canvas at the page's origin nothing is reported. `append` into the canvas
 and `moveBefore` into a plain `div` report nothing. See SCOPE-010 in [open issues](../open-issues.md).
+
+Update 2026-12-27 (WICG html-in-canvas `main` at `dc97a5982adc7df0e09ac96323198abc21d485f0`, committed 2026-12-04T01:15:57Z; Chromium
+hotlist not checked; Windows 11, headless): Chrome 159.0.8154.113 still reports it, Canary 162.0.8242.0 does not. On 159 it is reported only when a
+layout runs after the move while the box's old parent is still displayed. Hiding the old parent before the move avoids it, and focus, text
+selection, scroll position and running CSS animations survive the move all the same. Core does that since this note.
