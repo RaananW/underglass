@@ -2219,9 +2219,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         mode = "admitting";
         releaseOutputHold();
         output.style.setProperty("pointer-events", "auto");
+        // Hidden before the move, not after it: `presentation` forces a layout, and when the host the root left still has a box in
+        // it, Chrome 158 to 160 record a layout shift for the root although it does not move (docs/open-issues.md, SCOPE-010).
+        ordinary.hidden = true;
         if (boundary.moveToCapture()) metrics.moves++;
         options.presentation?.("gpu");
-        ordinary.hidden = true;
         // Native hit geometry now, not at the first paint: the canvas takes pointer events from this frame on, so a click on a
         // transformed layer during the held frames must already hit the control where it is drawn.
         geometry();
