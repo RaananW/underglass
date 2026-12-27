@@ -180,8 +180,9 @@ function hash(text: string): string {
 }
 /**
  * One mesh per distinct shape, held between scenes: core validates an inline mesh once per array identity. A layer that moves reports its elements' boxes
- * and the stage's zoom with float noise, or a real change of zoom (a Dialog's depth entry scales its layer by 1.5%), and none of it may make a new mesh,
- * since a new mesh is a new profile and a rebuild of the layer, while its parts show as Relief. So the shape is quantised: the size to the nearest quarter px
+ * and the stage's zoom with float noise, and none of it may make a new mesh, since a new mesh is a new profile and a rebuild of the layer, while its parts
+ * show as Relief. (The real change of zoom of a Dialog's depth entry, 1.5%, never gets here: `stage` is the one at rest, `StrataSceneOptions.restZoom`.)
+ * So the shape is quantised: the size to the nearest quarter px
  * (the margin has px to spare, and sizes are mostly whole, so the steps lie between them), the radii to a quarter px, and the stage up to 64 px less a px of slack, so a stage of exactly 640 stays 640 (a larger stage only makes the margin larger, which is safe).
  */
 function cachedMesh(input: Pick<PlateInput, "box" | "radii" | "form" | "scale" | "stage" | "open" | "tokens">): { key: string; mesh: PlateMesh } {
