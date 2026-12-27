@@ -43,6 +43,11 @@ export interface StrataSceneOptions {
   now?: number;
   /** How far a Dialog's plate or a Drawer's tray stands out of the chassis now, 0–1 (the panel motion's eased progress; 1 at rest). */
   rise?: number;
+  /**
+   * The panel's zoom at rest (its box on the page over its layout width), while a panel motion scales it. The sizes of the parts come from it, so a
+   * depth entry never changes a part's shape: a new shape rebuilds the layer, which shows its parts as Relief meanwhile. The zoom as measured by default.
+   */
+  restZoom?: number;
 }
 
 /** The levels from lowest to highest. */

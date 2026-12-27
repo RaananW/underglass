@@ -89,7 +89,8 @@ export function instrumentScene(panel: HTMLElement, options: StrataSceneOptions,
   const scale = depthScale(tokens.number("depth", 0.5)), raised = tokens.number("elevation.raised", 3);
   const outer = rects.rect(panel), stageBox = rects.rect(options.stage ?? panel.parentElement ?? panel);
   const zoom = outer.width / Math.max(panel.offsetWidth, 1) || 1;
-  const stage = { width: stageBox.width / zoom, height: stageBox.height / zoom };
+  // What the parts' margins are sized for: the stage in panel px at rest, not as a panel motion scales the layer this frame.
+  const restZoom = options.restZoom ?? zoom, stage = { width: stageBox.width / restZoom, height: stageBox.height / restZoom };
   const objects: InstrumentObject[] = [];
   const ids = new Set<string>(), idOf = (element: Element, prefix: string) => {
     let id = (element.id || `${prefix}-${objects.length + 1}`).slice(0, 64);

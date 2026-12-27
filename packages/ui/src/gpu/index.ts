@@ -296,7 +296,7 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
   root.matches(selector);
   // Under forced colours everything is flat (design language section 4): the CSS presentation stays.
   const forced = matchMedia("(forced-colors: active)");
-  type Motion = { start: number; duration: number; ease: (t: number) => number; from: number; to: number; kind: "enter" | "leave" };
+  type Motion = { start: number; duration: number; ease: (t: number) => number; from: number; to: number; kind: "enter" | "leave"; restZoom: number };
   const panels = new Map<HTMLElement, { id: string; release: () => void; handle?: ReturnType<StrataGpuController["setMaterial"]>; kind?: StrataSceneMaterial["kind"];
     scene?: string; structure?: string; motion?: Motion; domes: Set<Element>; report?: StrataGpuDiagnostics; warned?: Set<string>;
     /** Something that can change the panel's scene happened to it since the scene was built (`touch`). */
@@ -529,6 +529,7 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
         ...(motion ? {
           height: motion.from + (motion.to - motion.from) * motion.ease(Math.min(1, (performance.now() - motion.start) / motion.duration)),
           rise: motion.kind === "enter" ? progress : 1 - progress,
+          restZoom: motion.restZoom,
         } : {}) }, rects);
       return { ...extracted, domes, rects };
     };
@@ -618,10 +619,12 @@ export function attachStrataGpu(controller: StrataGpuController, options: Strata
           const t = index / 23, x = index === 23 ? 1 : settle(t), scale = depth + (1 - depth) * x;
           return { offset: t, opacity: Math.min(1, t / 0.3), scaleX: scale, scaleY: scale, ...(tilt ? { tiltX: Math.max(-60, Math.min(60, tilt * (1 - x))), perspective: distance } : {}) };
         });
+      // Every panel motion starts or ends at rest, so the zoom before it moves is the one it rests at (a motion that replaces another keeps that one's).
+      const restZoom = entry.motion?.restZoom ?? (element.getBoundingClientRect().width / Math.max(element.offsetWidth, 1) || 1);
       let handle: ReturnType<StrataGpuController["transition"]>;
       try { handle = controller.transition(entry.id, { keyframes, timing: { duration: length, easing: settles ? "linear" : easing } }); }
       catch (error) { console.warn(`Strata GPU: ${entry.id} did not move: ${String(error)}`); return; }
-      entry.motion = { start: performance.now(), duration: length, ease: settles ? settle : bezier(easing), from: motion === "enter" ? modal : own, to: motion === "enter" ? own : modal, kind: motion };
+      entry.motion = { start: performance.now(), duration: length, ease: settles ? settle : bezier(easing), from: motion === "enter" ? modal : own, to: motion === "enter" ? own : modal, kind: motion, restZoom };
       schedule();
       // The frame after the motion ends builds the panel's scene once more, at its own height.
       try { await handle.finished; } finally { entry.motion = undefined; entry.stale = true; schedule(); }

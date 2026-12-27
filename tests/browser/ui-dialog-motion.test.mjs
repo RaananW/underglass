@@ -6,6 +6,8 @@
  *   rewrote the scrim's `data-strata-mode` on every frame, a DOM mutation, and each one recaptured every layer: about 407 captures.
  * - A change made to the dialog's content in the middle of the motion is captured at once (never stale), and at rest the pixels are the new ones.
  * - Under reduced motion the layer snaps (no frame in flight) and costs the same few captures.
+ * - The depth entry and exit scale the layer by 1.5% and never rebuild its parts, on stages whose size put a part's shape on a step within that 1.5% (#237):
+ *   once built, the dialog is `ready` on every frame, open and close, with no further build.
  * The layer's transform is applied by core as a pose each frame, which updates the native hit geometry once a frame by design (it must follow
  * the moving layer); the suite records that count and bounds it by the frames.
  */
@@ -100,6 +102,47 @@ for (const dpr of [1, 2]) for (const [kind, forms] of [["dialog", [["plate", ""]
     expect(close.captures, `captures over the close: ${close.captures}`).toBeLessThanOrEqual(OPEN_CAPTURES);
     expect(await page.evaluate(() => window.strataStructureProbe.controller.state().mode)).toBe("gpu");
     expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+// The parts' margins grow with the stage. A 774 px tall stage put the plate's rim on another step at the start of the depth entry than at rest, and a
+// 480 px one the margin of the keys, so the layer was rebuilt mid-motion and drawn at Relief (`pending`) until the second build was ready (#237).
+for (const [part, height] of [["plate's rim", 774], ["keys", 480]]) {
+  test(`a dialog's depth entry and exit never rebuild its parts on a ${height} px tall stage (the ${part}): ready on every frame once built, GPU on, hits correct`, async ({ browser }) => {
+    test.setTimeout(120000);
+    const context = await browser.newContext({ viewport: { width: 900, height: 1000 } });
+    const page = await context.newPage();
+    // The stage has its size from the start, so nothing resizes it while GPU presents.
+    await page.addInitScript(height => { const sheet = new CSSStyleSheet(); sheet.replaceSync(`#frame { height: ${height}px !important; }`); document.adoptedStyleSheets = [sheet]; }, height);
+    await ready(page, "level=instrument");
+    expect(await page.locator("#frame").evaluate(frame => frame.offsetHeight)).toBe(height);
+    await page.evaluate(ms => document.documentElement.style.setProperty("--strata-motion-slow", `${ms}ms`), SLOW);
+    const watch = () => page.evaluate(async duration => {
+      const probe = window.strataStructureProbe, out = [], begin = performance.now();
+      while (performance.now() - begin < duration) {
+        await new Promise(requestAnimationFrame);
+        const state = probe.state(), layer = state.instrument?.layers.find(entry => entry.id === "sf-dialog");
+        if (layer) out.push({ at: Math.round(performance.now() - begin), mode: state.mode, reason: state.mode === "gpu" ? "" : state.reason, status: layer.status, reasons: [...new Set(layer.steppedDown.map(entry => entry.reason))], builds: state.instrument.compile.builds,
+          scale: state.layers.find(entry => entry.id === "sf-dialog")?.transform?.scaleX, profiles: Object.keys(probe.scene(document.getElementById("sf-dialog"))?.profiles ?? {}).sort().join() });
+      }
+      return out;
+    }, SLOW + 700);
+    await page.evaluate(() => window.strataStructureProbe.open("dialog"));
+    const opening = await watch();
+    const hit = await page.evaluate(() => ["sf-dialog-cancel", "sf-dialog-ok"].map(id => { const box = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("button")?.id; }));
+    await page.evaluate(() => window.strataStructureProbe.beginClose());
+    const closing = await watch();
+    await page.evaluate(() => window.strataStructureProbe.closed());
+    expect([...new Set([...opening, ...closing].filter(entry => entry.mode !== "gpu").map(entry => entry.reason))], "GPU stays on").toEqual([]);
+    const first = opening.findIndex(entry => entry.status === "ready");
+    expect(first, "the dialog is built").toBeGreaterThanOrEqual(0);
+    expect(Math.max(...opening.map(entry => entry.scale ?? 1)), "the depth entry scales the layer").toBeGreaterThan(1.01);
+    const built = [...opening.slice(first), ...closing];
+    expect(built.filter(entry => entry.status !== "ready" || entry.reasons.length).map(({ at, status, reasons }) => ({ at, status, reasons })), "once built, the dialog is ready on every frame").toEqual([]);
+    expect(built.at(-1).builds - built[0].builds, "and nothing is built again").toBe(0);
+    expect(new Set([...opening, ...closing].map(entry => entry.profiles)).size, "the parts keep one set of shapes").toBe(1);
+    expect(hit, "native hits at rest land on the buttons").toEqual(["sf-dialog-cancel", "sf-dialog-ok"]);
     await context.close();
   });
 }

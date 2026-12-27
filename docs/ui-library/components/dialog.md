@@ -186,7 +186,8 @@ the same accessibility snapshot. Its controls are the same Strata components at 
   the face) to 0 on entering and back on leaving, so the plate comes up out of the chassis as the layer scales in from `elevation.modal` and fades.
   Under reduced motion the duration is 1 ms and the rise snaps. The rise is one number in the scene: **a uniform update**. It is the same
   `t` core applies as a pose each frame, with no recapture and no hit-geometry update of its own; opening a plate dialog costs the captures, uploads
-  and hit-geometry updates a flush dialog costs. **A motion captures only what changes in the DOM** (#165): a 2.4 s open makes 9 to 11 captures over its
+  and hit-geometry updates a flush dialog costs. The parts are shaped for the panel at rest, so the depth entry's 1.5% scale never rebuilds them (#237;
+  `ui-dialog-motion.test.mjs`): once built, they stay drawn through the open and the close. **A motion captures only what changes in the DOM** (#165): a 2.4 s open makes 9 to 11 captures over its
   177 frames (the panel and the scrim enrolled, `inert`, focus, the first build of the parts), none in the middle of the motion, and the close 3 to 5; the
   hit geometry follows the moving layer once a frame (about 143 updates), as it must. Until this was fixed the helper rewrote the scrim's `data-strata-mode`
   with the value it already had on every frame, and every DOM mutation is a capture, so the open recaptured every layer each frame (407 captures at
