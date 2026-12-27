@@ -137,7 +137,14 @@ two-colour probe element under the capture canvas, outside the React root:
    screenshot of the GPU output must show both marker colours at the transformed positions.
 2. The native geometry (translation, an 11 degree rotation, scale 0.75) must read back within 1e-5 of the matrix
    asked for, and `elementFromPoint` must hit the probe's interior and miss its clipped exterior.
-3. A tilt, if used, needs two more witnesses that only the projection satisfies.
+3. A tilt, if used, needs two more witnesses that only the projection satisfies. The probe is first put, untilted, over
+   one of the two points; tilting it must change the answer at both. An answer that a page element gave, or that the
+   browser kept from before, can therefore never count as a proof.
+
+Hits are only asked where the canvas takes the pointer. If a page element is over the usual place in the corner, the
+probe goes where the stage is free. With no free place for the first two checks, admission is refused. With none for the
+tilt check, GPU goes on and the result is `covered`: tilt stays refused, and the next tilt makes the check again with
+a temporary element, in one task, so nothing of it is presented.
 
 The probe is removed, its resources are released after a confirmed idle, and only then are the real layers captured
 and their geometry checked. Only a complete application capture establishes `gpu`. The probe is laid out with

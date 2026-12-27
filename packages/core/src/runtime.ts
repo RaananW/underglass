@@ -951,7 +951,7 @@ export class CanvasRuntime {
       if (!viewport && !this.canvasBoundsFrame() && outside) return `Transformed layer requires unsupported outer clipping: ${layer.id}`;
       // A tilted layer needs browser-proven projective hit testing (admission's projective witnesses).
       if (tilted(layer.transform) && this.core?.phase() === "gpu" && !this.renderer().projectiveHits()) {
-        return `Tilted layers require proven projective native hit testing: ${layer.id}`;
+        return `Tilted layers require proven projective native hit testing: ${layer.id}${this.renderer().projectiveCovered() ? "; a page element covers the stage wherever the proof could be made" : ""}`;
       }
     }
     return undefined;
@@ -1373,7 +1373,7 @@ export class CanvasRuntime {
     if (this.ownership.has(id) || this.transitions.has(id)) throw new Error("Transform is animation-owned; release or cancel first");
     this.matrix(layer, transform);
     if (tilted(transform) && this.core?.phase() === "gpu" && !this.renderer().projectiveHits()) {
-      throw new Error("Tilt requires proven projective native hit testing on this browser; the layer keeps its transform");
+      throw new Error(`Tilt requires proven projective native hit testing on this browser; the layer keeps its transform${this.renderer().projectiveCovered() ? ". A page element covers the stage wherever the proof could be made; tilt again when it is gone" : ""}`);
     }
     this.relinquishedDeclarations.delete(id);
     layer.transform = { ...transform };

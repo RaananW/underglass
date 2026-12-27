@@ -35,7 +35,7 @@ import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, p
   type Bounds, type Guard, type LayerEmitters, type SceneLight } from "./emitters.js";
 import { swapUnderCover, type SwapCover } from "./swap-cover.js";
 import { describeAdmissionError } from "./engine-failure.js";
-import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds, admissionReasonCode, type AdmissionReasonCode } from "./admission.js";
+import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds, type ProjectiveHits, admissionReasonCode, type AdmissionReasonCode } from "./admission.js";
 import { canvasPixelScale } from "./viewport.js";
 import type { Ripple } from "./ripple.js";
 import { customDefinition, isSceneMaterial, type ApplicationEffect, type EffectDescriptor, type MaterialDescriptor } from "./effects.js";
@@ -376,7 +376,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   const layerMetrics: Record<string, { captures: number; pixelCopies: number; pixelReadbacks: number; uploads: number; inputCapturesSkipped: number; mutationsIgnored: number }> = Object.create(null);
   const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
     admission: { engineMs: null as number | null, slowInits: 0, slowSteps: 0, admittingMs: null as number | null, swapMs: null as number | null, cover: null as "view-transition" | "none" | null, attempts: 0, passes: 0, captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, gpuFrames: 0, gpuReadbacks: 0, geometryChecks: 0,
-      last: undefined as { nativePixels: number[][]; gpuPixels: number[][]; geometry: ReturnType<typeof verifyProbeGeometry>; frameBounds: ReturnType<typeof verifyFrameBounds>; projective?: ReturnType<typeof verifyProjectiveHits> } | undefined },
+      last: undefined as { nativePixels: number[][]; gpuPixels: number[][]; geometry: ReturnType<typeof verifyProbeGeometry>; frameBounds: ReturnType<typeof verifyFrameBounds>; projective?: ProjectiveHits } | undefined },
     timings: { captureMs: timing(), uploadMs: timing(), frameWorkMs: timing(), frameTickMs: timing(), frameIntervalsMs: timing() },
     paintElements: [] as string[][], perLayer: layerMetrics, lightPassesDisposed: 0, uploadBytes: 0, gpuFrames: 0, geometryUpdates: 0, moves: 0, deviceLosses: [] as { reason: GPUDeviceLostReason; message: string; duringMotion: boolean; duringAdmission: boolean }[], fenceOutcomes: [] as IdleOutcome[], captureMs: [] as number[], uploadMs: [] as number[], frameWorkMs: [] as number[], frameTickMs: [] as number[], frameIntervalsMs: [] as number[] };
   /** Appends `value` to a history that keeps only the latest 256 entries. */
@@ -951,7 +951,20 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // `"unverifiable"` (the initial value) both count as not bounded.
   let frameBounds: FrameBounds = "unverifiable";
   // Whether the last functional admission proved native hits follow a projective (tilted) transform.
-  let projective: ReturnType<typeof verifyProjectiveHits>["result"] = "unverifiable";
+  let projective: ProjectiveHits["result"] = "unverifiable";
+  /**
+   * Whether a tilted layer's native hits are proven. When admission could not tell (a page element was over the stage, or too
+   * little of it was in view), this asks the browser again, in one task and with nothing presented: tilt is only allowed by a
+   * proof, and a failed one is final until the next admission.
+   */
+  function projectiveHits(): boolean {
+    if (mode === "gpu" && (projective === "covered" || projective === "unverifiable")) {
+      const again = verifyProjectiveHits(nativeHost(), undefined, options.nativeOrigin?.());
+      projective = again.result;
+      if (metrics.admission.last) metrics.admission.last.projective = again;
+    }
+    return projective === "proven";
+  }
   // A layer as presented: the runtime's description plus its layout extent (CSS px), its GPU texture (device px),
   // what that texture currently holds (`coverage`, `contentExtent`) and the native capture grid last uploaded.
   type Layer = EnrolledLayer & { extent: { width: number; height: number }; texture: DynamicTexture2D;
@@ -1877,7 +1890,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     async function functionalAdmission() {
       if (!engine) throw new Error("Functional admission requires an engine");
       metrics.admission.attempts++;
-      probe = createAdmissionProbe(nativeHost());
+      probe = withHitTestingOnOutput(() => createAdmissionProbe(nativeHost(), options.nativeOrigin?.()));
       resources.probeElements += 2;
       // Probe texture size in device pixels. The browser scales the probe by the canvas's bitmap-to-CSS ratio, which a
       // fractional DPR rounds slightly above the DPR on an axis (DPR 1.5, 721 CSS px: 1082 px, so a 32 px probe is 48.02).
@@ -2460,8 +2473,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     },
     phase: () => mode, version: () => generation, resume: () => { for (const resolve of [...resumeWaiters]) resolve(); resumeWaiters.clear(); scheduleCapture(); },
     frameBounded: () => frameBounds === "bounded",
-    /** Whether admission proved native hits follow a tilted layer's projection. */
-    projectiveHits: () => projective === "proven",
+    projectiveHits,
+    /** Whether tilt is unproven only because a page element is over the stage, so that a later try can prove it. */
+    projectiveCovered: () => projective === "covered",
     pause: () => {
       // Paints skipped while hidden are not replayed; refresh every layer on resume.
       for (const layer of current) dirty.add(layer.id);

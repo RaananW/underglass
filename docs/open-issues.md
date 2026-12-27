@@ -137,11 +137,18 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
 - **The output canvas is drawn whole, whatever part of it is in the window.** A stage taller than the window (the
   gallery's on a phone, three windows tall) costs its whole height in every frame. Drawing only the part in view
   would have to keep the part that scrolls into view fresh, which a scroll the compositor does on its own makes hard.
-- **A page element over the stage's top left corner can turn tilted layers off.** `enable()` proves that native hits
-  follow a tilted layer with a probe near (48, 48) in the canvas. An element of the page that takes the pointer there
-  (a fixed header's link) fails the proof (`projective: "failed"`), and every tilt is then refused for the session.
-  The home page moves its header out of the way while the check runs. Closure in core: tell a covered witness from a
-  failed one, and place the probe where the stage is not covered.
+- **A page element over the stage's top left corner could turn tilted layers off: resolved.** `enable()` proves that
+  native hits follow a tilted layer with a probe near (48, 48) in the canvas. An element of the page that took the
+  pointer there (a fixed header's link) made the proof read `failed`, and every tilt was refused for the session. Core
+  now puts the probe where the stage is free, and reports `covered` when no place is; the next tilt then asks again
+  ([api](api.md)). A wrong hit on the free stage still reads `failed`. Covered by `core-covered-admission.test.mjs`.
+  Upstream check, 2026-12-27: WICG proposal `dc97a598` (2026-12-04), whose text defines no hit test for a projected
+  element beyond `canvasTransform`. The Chromium hotlist 6783002 showed only its first rows without sign-in, and the
+  text of 592087362 asked for a sign-in. Tested on Canary 162.0.8242.0: `elementFromPoint`, asked again at the same
+  point, repeats its old answer after `updateElementGeometry` until the DOM changes. The proof does not depend on it:
+  it writes an attribute before each look, and both of its answers must change. What is left: a stage that is covered
+  at every place (up to 12 by 12) is still refused at `enable()`, and a free gap between those places is not found.
+  The home page still moves its header out of the way while the check runs; doing without that was not tried.
 - **One browser test fails now and then on `main`.** `ui-structural-forms.test.mjs` ("two Dialogs, a plate and a
   flush one", DPR 2) failed 1 of 24 runs on `main`'s core and 1 of 48 after the change to when writes are drawn, each
   time with one to five pixels outside the plate's box at its top or left edge. Not investigated.
