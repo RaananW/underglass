@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,"><title>Underglass core: page elements over the stage at admission</title>
+  <style>
+    body { margin: 0; background: rgb(222, 225, 230); color: rgb(28, 30, 36); font: 14px system-ui; }
+    #frame { position: relative; width: 600px; height: 400px; margin: 60px 0 0 40px; background: white; }
+    #panel { width: 240px; height: 200px; box-sizing: border-box; padding: 60px 50px; background: rgb(200, 40, 40); }
+    #panel.done { background: rgb(40, 160, 60); }
+    #press { width: 140px; height: 80px; font: inherit; }
+    /* Page elements over the stage; the test sets their boxes, relative to the stage. */
+    .cover { position: absolute; background: rgb(60, 90, 200); }
+  </style>
+</head>
+<body>
+  <div id="frame"></div>
+  <pre id="status" role="status"></pre>
+  <script type="module" src="/src/core-covered-admission/page.ts"></script>
+</body>
+</html>

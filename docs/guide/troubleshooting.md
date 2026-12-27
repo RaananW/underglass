@@ -12,7 +12,9 @@ the showcase's **Status** line. Then call `enable()` again once the cause is gon
 | `State-preserving Element.moveBefore unavailable` | The browser can't move the controls into the canvas without resetting them (Safari today) | Stay in ordinary DOM; the polyfill doesn't add `moveBefore` |
 | `WebGPU unavailable` / `WebGPU adapter unavailable` | The browser has no usable WebGPU adapter (`navigator.gpu` is missing, or `requestAdapter()` found nothing, as in Firefox without a GPU adapter) | Check `chrome://gpu` or `about:support`; enable hardware acceleration |
 | `inside the viewport; explicitly enable again when visible` (`state().admission.reasonCode` is `"offscreen"`) | The output canvas was off screen during admission | Scroll the stage into view, then `enable()` again, or start with `enable({ whenVisible: true })`, which waits for the stage |
-| `probe failed interior/clipped hit testing (possibly occluded)` | Something covered the probe, or hit testing disagrees with drawing | Make sure no overlay covers the stage's top-left area during `enable()`; report it with your browser build. Up to 0.2.0 a stage inside a shadow root also failed here: update |
+| `a page element covers the stage wherever the probe could be placed` | An overlay of the page takes the pointer over the whole visible stage | Call `enable()` when the overlay is gone, or give it `pointer-events: none` |
+| `Tilt requires proven projective native hit testing` | The browser's hits on a tilted layer are not proven. If the message says that a page element covers the stage, the check could not be made | Tilt again when the element is gone; otherwise report it with your browser build |
+| `probe failed interior/clipped hit testing (possibly occluded)`, with nothing after it | Hit testing disagrees with drawing | Report it with your browser build. Up to 0.2.0 a stage inside a shadow root also failed here: update |
 | `Layer-count admission budget exceeded` | More layers than `budgets.layers` | Merge layers or raise the budget (up to 64) |
 
 ## GPU switches back to DOM

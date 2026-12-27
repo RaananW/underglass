@@ -497,7 +497,12 @@ The positioned x/y origin applies to Surface; Box remains ordinary flow layout.
   - On the GPU, pixels and native hits follow the projection.
   - In ordinary DOM, the same matrix is applied as `matrix3d`.
 - **Admission proves it:** admission tests projective hit testing on the installed browser
-  (`metrics.admission.last.projective`). Tilt on the GPU needs that proof.
+  (`metrics.admission.last.projective`). Tilt on the GPU needs that proof. Its `result` is one of:
+  - `"proven"`: native hits follow the tilt. This is the only result that allows it.
+  - `"failed"`: the stage was free and the hits were wrong. Tilt is refused until the next admission.
+  - `"covered"`: an element of the page took the pointer at every place core tried, so nothing is known about the
+    browser. Tilt is refused. The next tilt asks again, and is allowed if the proof succeeds then.
+  - `"unverifiable"`: no place for the proof was in the viewport, or the stage is too small. The next tilt asks again.
 - **Clipping:** a tilted layer must not be clipped by a viewport or by its own overflow. Chromium hit-tests a
   projected `canvasClip` by its bounding box (crbug.com/573454036, WICG html-in-canvas#186), so such a layer is
   refused with a diagnosis rather than hit-tested wrongly.
@@ -1020,8 +1025,12 @@ it at once. GPU mode still starts only from the explicit call.
 Functional admission requires at least 16 CSS pixels on each surface axis for
 its independent known-color marker. It uses the same single engine and legal
 capture/upload path as content, plus one bounded public GPU readback.
-Transparent application pixels are not a failure heuristic. In-viewport probe
-occlusion/hit disagreement refuses admission. Offscreen native clip witnesses
+Transparent application pixels are not a failure heuristic. The probe goes near the
+top left corner of the visible stage. If an element of the page takes the pointer there,
+it goes to the first place where none does, on a grid of up to 12 by 12 places over the
+visible stage. An element with `pointer-events: none` is no obstacle. If every place is
+covered, admission is refused and the reason says that a page element covers the stage;
+call `enable()` again when it is gone. A wrong hit on the free stage also refuses admission. Offscreen native clip witnesses
 are explicitly unproven and defer admission in useful original DOM until visible
 and explicitly enabled again; applied-matrix checks cannot substitute for hits.
 The output is not revealed until application geometry validates too.
