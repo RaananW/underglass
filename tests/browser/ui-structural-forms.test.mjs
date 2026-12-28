@@ -666,10 +666,13 @@ for (const dpr of [1, 2]) test(`two Dialogs, a plate and a flush one, move toget
   const results = [];
   const riseOf = () => page.evaluate(() => window.strataStructureProbe.scene(document.getElementById("pair-plate"))?.objects?.find(object => object.id === "pair-plate")?.t);
   const shot = async (name, phase) => {
-    const before = await riseOf();
+    const before = await riseOf(), boxBefore = (await inFrame(page, "#pair-plate"))[0];
     const png = PNG.sync.read(await page.locator("#frame").screenshot({ path: `${evidence}/${name}.png` }));
     const after = await riseOf();
     const box = (await inFrame(page, "#pair-plate"))[0], other = (await inFrame(page, "#pair-flush"))[0];
+    // The box shrinks by 1.5% as the plate rises, so the frame shot has it between the two reads: outside is outside both.
+    const left = Math.min(box.x, boxBefore.x), top = Math.min(box.y, boxBefore.y);
+    const right = Math.max(box.x + box.width, boxBefore.x + boxBefore.width), bottom = Math.max(box.y + box.height, boxBefore.y + boxBefore.height);
     // The left dialog against the right one, 320 px over: a pixel of the left half (clear of the shadows' overlap) against the same pixel of the right half.
     const ratio = png.width / 640, shift = 320 * ratio;
     let inside = 0, outside = 0;
@@ -678,9 +681,10 @@ for (const dpr of [1, 2]) test(`two Dialogs, a plate and a flush one, move toget
     for (let y = 0; y < Math.round(650 * ratio); y++) for (let x = 0; x < Math.round(280 * ratio); x++) {
       const a = (y * png.width + x) * 4, b = (y * png.width + x + shift) * 4;
       if (Math.abs(png.data[a] - png.data[b]) + Math.abs(png.data[a + 1] - png.data[b + 1]) + Math.abs(png.data[a + 2] - png.data[b + 2]) < 6) continue;
-      const px = (x + 0.5) / ratio, py = (y + 0.5) / ratio;
-      if (px >= box.x && px <= box.x + box.width && py >= box.y && py <= box.y + box.height) inside++;
-      else { outside++; if (samples.length < 5) samples.push([Math.round(px), Math.round(py)]); }
+      // The moving box's edge crosses device pixels: one it covers only in part is blended with the plate's own edge, so it is the plate's too, wherever
+      // its centre is. Outside is a pixel that the box does not touch at all.
+      if ((x + 1) / ratio > left && x / ratio < right && (y + 1) / ratio > top && y / ratio < bottom) inside++;
+      else { outside++; if (samples.length < 5) samples.push([x / ratio, y / ratio]); }
     }
     results.push({ phase, t: Math.round(((before ?? 0) + (after ?? 0)) * 50) / 100, inside, outside });
     expect(box.width, "the two are the same size").toBeCloseTo(other.width, 0);
