@@ -64,6 +64,19 @@ export function mapWindow(stage: { width: number; height: number }): number {
 export function liteMapBias(biasPx: number, halfDepth: number): number {
   return biasPx / halfDepth;
 }
+/**
+ * The depth texture of a map's generator, which Lite's public types do not give: Lite's internal `_depthTexture`, or, should
+ * a Lite version rename it, the one texture the generator itself holds that can only be its map (`depth32float`, `size` ×
+ * `size`, one layer, one sample). Undefined when none or more than one matches: the caller destroys the result, so it is
+ * never a guess. Core's own depth target is `depth24plus`, so it cannot match.
+ */
+export function shadowMapTexture(generator: object, size: number): GPUTexture | undefined {
+  const named = (generator as { _depthTexture?: Partial<GPUTexture> })._depthTexture;
+  if (typeof named?.destroy === "function") return named as GPUTexture;
+  const found = new Set((Object.values(generator) as (Partial<GPUTexture> | null | undefined)[]).filter(value => typeof value?.destroy === "function" &&
+    value.format === "depth32float" && value.width === size && value.height === size && value.depthOrArrayLayers === 1 && value.sampleCount === 1));
+  return found.size === 1 ? [...found][0] as GPUTexture : undefined;
+}
 const encode = (value: number) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055);
 const linear = (hex: string): [number, number, number] => [1, 3, 5].map(index => {
   const c = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
