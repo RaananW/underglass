@@ -138,9 +138,11 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   change their answer, if that saving is ever worth the risk of missing a violation.
 - **A frame that wrote the DOM was drawn twice: resolved.** Core's frame callback drew it, and the native paint drew the new
   captures again, although the browser presents a draw made in the paint event only with the next frame, where the next
-  callback's draw replaced it. The paint now leaves that draw to the callback ([api](api.md#when-writes-are-drawn)).
+  callback's draw replaced it. The paint now leaves that draw to the next frame, where any other draw takes its place
+  ([api](api.md#when-writes-are-drawn)). Left: a page callback that runs behind the paint's and writes is still drawn after it, twice in
+  that frame as before; the gallery with a real pointer drag never takes that path (0 of 150 frames).
   On the Instrument gallery with a knob turning: one draw a frame instead of two and three policy passes instead of four, with the
-  same uploads and layouts. The main thread spent a median 12 to 14% less a frame on a desktop window, and 10 to 15% less on an
+  same uploads and layouts. The main thread spent a median 12 to 14% less a frame on a desktop window, and about 8% less on an
   emulated phone (24 to 48 interleaved blocks a row, Canary 162.0.8242.0).
 - **A resized layer that turns or scales about its centre is hit at its new place one frame before it is drawn there.** Found
   on 2026-12-27 (Canary 162.0.8242.0): when a stylesheet widens such a layer behind core's frame callback, the resize

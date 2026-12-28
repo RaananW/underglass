@@ -1,9 +1,10 @@
 /**
  * A frame that writes the DOM is drawn once: core's frame callback draws it, and the native paint uploads the new captures and
- * leaves their draw to the next frame's callback (`policy-frames.html`, `window.policyProbe`).
+ * leaves their draw to the next frame, which makes it only where nothing else is drawn first (`policy-frames.html`, `window.policyProbe`).
  *
- * What is presented is judged from the compositor's frames (`frame-recorder.mjs`), never from the canvas read inside the paint
- * event. The browser presents a WebGPU draw made in the paint event one frame later (Chrome Canary 158.0.8114.0 and
+ * What is presented over time (motion, refused draws, a size, an effect or a layer changed after the paint) is judged from the
+ * compositor's frames (`frame-recorder.mjs`), never from the canvas read inside the paint event. The tests of a single last draw
+ * read the counts, the canvas in the callback that drew it, and one screenshot at rest. The browser presents a WebGPU draw made in the paint event one frame later (Chrome Canary 158.0.8114.0 and
  * 162.0.8242.0), so such a read shows the next frame's pixels, not this one's. An earlier design left the frame callback's draw
  * to the paint and passed every test that read the canvas there; in these recordings its layers were one frame behind the
  * page in 89 of 91 frames, with their native hits on time.
@@ -50,7 +51,7 @@ async function ready(page, query = "?owned=0") {
         window.helpers.tint(9);
         output.addEventListener("paint", () => {
           report.paint = window.helpers.counts();
-          requestAnimationFrame(() => { report.callback = { ...window.helpers.counts(), content: output.hidden ? null : window.helpers.pixel(325, 320), other: output.hidden ? null : window.helpers.pixel(630, 320) }; setTimeout(() => resolve(report), 0); });
+          requestAnimationFrame(() => { report.callback = { ...window.helpers.counts(), content: output.hidden ? null : window.helpers.pixel(325, 320), other: output.hidden ? null : window.helpers.pixel(630, 320) }; setTimeout(() => { report.presented = window.helpers.counts(); resolve(report); }, 0); });
           if (then) new Function("report", then)(report);
         }, { once: true });
       }))),
@@ -132,6 +133,34 @@ for (const dpr of [1, 2]) for (const writer of ["frame", "task"]) {
   });
 }
 
+/** The rows of `free-3` (x 620 to 730, y 220 to 330) drawn in a recorded frame: [first, last] CSS px, or null when it is not drawn. */
+function rows(png) {
+  let first = null, last = null;
+  for (let y = 150; y < 440; y++) { const c = at(png, 640, y); if (c[2] > 180 && c[0] < 80) { first ??= y; last = y; } }
+  return first === null ? null : [first, last];
+}
+/** Records the compositor while `then` runs behind the paint of a content write (`owe`), and until the page is at rest. */
+async function recorded(page, then, { before, after } = {}) {
+  await page.evaluate(relief => { window.relief = relief; }, RELIEF);
+  if (before) await page.evaluate(before => new Function("return (async () => {" + before + "})()")(), before);
+  const recorder = await startRecording(page, { width: WIDTH, height: HEIGHT, dpr: 1 });
+  const report = await page.evaluate(then => window.helpers.owe(then), then);
+  await page.waitForTimeout(250);
+  if (after) await page.evaluate(after => new Function("return (async () => {" + after + "})()")(), after);
+  await page.waitForTimeout(150);
+  const frames = (await recorder.stop()).map(frame => PNG.sync.read(Buffer.from(frame.data, "base64")));
+  return { ...report, end: await page.evaluate(() => window.helpers.counts()), frames: frames.map(png => { const box = rows(png) ?? [220, 329]; return { rows: rows(png), content: at(png, 325, box[0] + (box[1] - box[0]) * 0.9)[1], tone: at(png, 275, 490)[1], extra: at(png, 60, 60) }; }) };
+}
+/** Runs `code` in the frame callback after the next native paint: one asked for in the frame of that paint, before it. */
+const afterPaint = (page, code) => page.evaluate(code => {
+  let painted = false;
+  document.getElementById("output").addEventListener("paint", () => { painted = true; }, { once: true });
+  const loop = () => { if (painted) new Function(code)(); else requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}, code);
+/** Frames in which the page shows the new colour and the layer does not yet: the paint's one frame, never more. */
+const behind = report => report.frames.filter(frame => frame.tone === 90 && frame.content !== 90).length;
+
 // A new composition holds the last complete frame until it is captured, so the page is ahead of the layers for two frames (one step, then two)
 // after each enrolment, resize and output resize. The draw made twice a frame before had exactly the same recording, frame for frame.
 for (const dpr of [1, 2]) test(`a layer enrolled, resized and removed, and an output resized, during the motion (DPR ${dpr})`, async ({ browser }) => {
@@ -145,7 +174,7 @@ for (const dpr of [1, 2]) test(`a layer enrolled, resized and removed, and an ou
     expect(report.end.mode, report.end.reason).toBe("gpu");
     expect(report.frames.map(frame => frame.motion).join(""), "steps the layer is behind the page, frame by frame").toMatch(/^0+(120+){0,3}$/);
     expect(Math.max(...report.frames.map(frame => frame.content)), JSON.stringify(report.content)).toBeLessThanOrEqual(2);
-    expect(Math.max(...report.each.frames), "GPU draws a frame").toBeLessThanOrEqual(2);
+    expect(Math.max(...report.each.frames), "GPU draws a frame, three where the output is resized").toBeLessThanOrEqual(3);
     await page.evaluate(() => window.policyProbe.settle());
     await shows(page, { content: [200, 60 % STEPS * 10, 0], x: 60 % STEPS * 5 });
     expect(errors).toEqual([]);
@@ -159,7 +188,7 @@ test.describe("the draw owed for a paint", () => {
     await page.waitForTimeout(100);
     const end = await page.evaluate(() => window.helpers.counts());
     await save("last-paint", { ...report, end });
-    expect(report.paint).toMatchObject({ mode: "gpu", frames: report.start.frames, paints: report.start.paints + 1, pending: true });
+    expect(report.paint).toMatchObject({ mode: "gpu", frames: report.start.frames, paints: report.start.paints + 1 });
     expect(report.callback).toMatchObject({ frames: report.start.frames + 1, content: NINE });
     expect(end, "and no more").toMatchObject({ frames: report.start.frames + 1, callbacks: 0, pending: false });
     await shows(page, { content: NINE });
@@ -170,7 +199,11 @@ test.describe("the draw owed for a paint", () => {
     await ready(page);
     const reports = await page.evaluate(async () => {
       const { counts, tint } = window.helpers, { controller } = window.policyProbe, output = document.getElementById("output"), all = [];
-      const settled = async (label, start) => { await controller.settle(); all.push({ label, start, end: counts() }); };
+      const settled = async (label, start) => { await controller.settle();
+        const end = counts();
+        for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        all.push({ label, start, end, later: counts() });
+      };
       let start = counts(); tint(3); await settled("in the task of the write", start);
       start = counts(); tint(5);
       await new Promise(resolve => output.addEventListener("paint", () => resolve(settled("in the paint", start)), { once: true }));
@@ -183,10 +216,11 @@ test.describe("the draw owed for a paint", () => {
       return { all, took };
     });
     await save("settle", reports);
-    for (const { label, start, end } of reports.all) {
+    for (const { label, start, end, later } of reports.all) {
       expect(end.uploads, `${label}: uploaded`).toBeGreaterThan(start.uploads);
       expect(end.frames, `${label}: drawn`).toBeGreaterThan(start.frames);
       expect(end.pending, label).toBe(false);
+      expect(later.frames, `${label}: nothing was left to draw`).toBe(end.frames);
     }
     expect(reports.took).toBeLessThan(1000);
     await shows(page, { content: NINE });
@@ -220,14 +254,9 @@ test.describe("the draw owed for a paint", () => {
   };
   for (const [name, { extra, then }] of Object.entries(refusals)) test(`is made as the paint left it when ${name} before the callback`, async ({ page }) => {
     const errors = await ready(page);
-    const report = await page.evaluate(async ({ extra, then, relief }) => {
-      window.relief = relief;
-      if (extra) { window.policyProbe.extra(true); await window.policyProbe.settle(); }
-      return window.helpers.owe(then);
-    }, { extra, then, relief: RELIEF });
-    await page.evaluate(() => window.policyProbe.settle());
-    const end = await page.evaluate(() => window.helpers.counts());
-    await save(`refused-${name.replaceAll(" ", "-")}`, { ...report, end });
+    const report = await recorded(page, then, { before: extra && "window.policyProbe.extra(true); await window.policyProbe.settle();" }), end = report.end;
+    await save(`refused-${name.replaceAll(" ", "-")}`, report);
+    expect(behind(report), "recorded frames before the new content").toBeLessThanOrEqual(1);
     expect(report.paint.frames).toBe(report.start.frames);
     expect(report.callback.frames, "drawn by the next callback at the latest").toBeGreaterThan(report.start.frames);
     expect(report.callback.content, "with what the paint uploaded").toEqual(NINE);
@@ -237,16 +266,18 @@ test.describe("the draw owed for a paint", () => {
     expect(errors).toEqual([]);
   });
 
-  test("is never made over a violation written before the callback", async ({ page }) => {
+  test("does not hold back the recovery from a violation written before the callback", async ({ page }) => {
     await ready(page);
     // Nothing reports a stylesheet; \`input\` drops the cached structural checks, as any write would.
     const report = await page.evaluate(() => window.helpers.owe(`
       const sheet = new CSSStyleSheet(); sheet.replaceSync("#free-2 { z-index: 5 !important; }"); document.adoptedStyleSheets = [sheet];
       document.getElementById("free-1-button").dispatchEvent(new Event("input", { bubbles: true }));`));
     await save("violation", report);
-    expect(report.callback.mode, "recovered by the next frame's callback").toBe("dom");
-    expect(report.callback.reason).toBe("Custom stacking/clipping requires ordinary DOM");
-    expect(report.callback).toMatchObject({ frames: report.start.frames, content: null });
+    // Found by the paint of the same frame, before it is presented, as when the first paint drew itself.
+    expect(report.presented.mode, "recovered in the next frame").toBe("dom");
+    expect(report.presented.reason).toBe("Custom stacking/clipping requires ordinary DOM");
+    expect(report.presented.paints).toBe(report.paint.paints);
+    expect(report.presented.frames, "the paint's draw and no other").toBeLessThanOrEqual(report.start.frames + 1);
     await shows(page, { content: NINE });
   });
 
@@ -268,6 +299,110 @@ test.describe("the draw owed for a paint", () => {
     expect(end.callbacks, "no frame callback is left").toBe(0);
     if (name !== "dispose()") await shows(page, { content: NINE });
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("the owed draw is the paint's own, whatever is written before it is made", () => {
+  test.use({ viewport: { width: WIDTH, height: HEIGHT } });
+  const shrink = `document.getElementById("frame").style.height = "340px";`;
+  const sizes = {
+    "the output shrinks in a resize event": { then: `${shrink} window.dispatchEvent(new Event("resize"));` },
+    // Nothing has told core of the new size when its callbacks run.
+    "the output shrinks in the next frame's callback": { early: shrink },
+  };
+  for (const [name, { then, early }] of Object.entries(sizes)) test(`when ${name}`, async ({ page }) => {
+    const errors = await ready(page);
+    if (early) await afterPaint(page, early);
+    const report = await recorded(page, then);
+    await save(`owed-${name.replaceAll(/\W+/g, "-")}`, report);
+    expect(report.end.mode, report.end.reason).toBe("gpu");
+    // Until the new bitmap is published the browser squeezes the old one into the smaller canvas (340 of 420 px): the layer is lower or squeezed, never cut.
+    const whole = ([first, last]) => first === 220 && last === 329 || Math.abs(first - 178) <= 1 && Math.abs(last - 266) <= 1;
+    expect(report.frames.filter(frame => !frame.rows || !whole(frame.rows)), "every frame shows the whole layer").toEqual([]);
+    expect(behind(report), "frames before the new content").toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("when the device pixel ratio changes while the content changes in every frame", async ({ page }) => {
+    const errors = await ready(page), cdp = await page.context().newCDPSession(page);
+    const recorder = await startRecording(page, { width: WIDTH, height: HEIGHT, dpr: 1 });
+    await page.evaluate(() => { let n = 0; window.loop = true; const frame = () => { if (!window.loop) return; window.helpers.tint(++n); requestAnimationFrame(frame); }; requestAnimationFrame(frame); });
+    for (let change = 0; change < 10; change++) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: change % 2 ? 1 : 2, mobile: false });
+      await page.waitForTimeout(120);
+    }
+    await page.evaluate(async () => { window.loop = false; window.helpers.tint(9); await window.policyProbe.settle(); });
+    const frames = (await recorder.stop()).map(frame => rows(PNG.sync.read(Buffer.from(frame.data, "base64")))), end = await page.evaluate(() => window.helpers.counts());
+    await save("owed-dpr", { end, frames });
+    expect(end.mode, end.reason).toBe("gpu");
+    expect(frames.length).toBeGreaterThan(30);
+    expect(frames.filter(frame => !frame || Math.abs(frame[0] - 220) > 1 || Math.abs(frame[1] - 329) > 1), "every frame shows the whole layer").toEqual([]);
+    await shows(page, { content: NINE });
+    expect(errors).toEqual([]);
+  });
+
+  test("when an effect is updated in the task that enrols a layer", async ({ page }) => {
+    const errors = await ready(page);
+    const report = await recorded(page, `window.effect.update([{ amount: 1, speed: 0 }]); window.policyProbe.extra(true);`, { before: `
+      window.effect = window.policyProbe.controller.setEffects("free-3", [{ kind: "dissolve", parameters: { amount: 0, speed: 0 }, time: { seconds: 0, playing: false }, bounds: "layer", interaction: "inert", media: "identity", fallback: "static" }]);
+      await window.policyProbe.settle();` });
+    await save("owed-effect", report);
+    expect(report.end.mode, report.end.reason).toBe("gpu");
+    const red = frame => frame.extra[0] > 200 && frame.extra[1] < 80;
+    expect(report.frames.filter(frame => !frame.rows && !red(frame)).length, "the effect is not shown before the new layer").toBe(0);
+    expect(report.frames.at(-1)).toMatchObject({ rows: null, extra: [240, 30, 60] });
+    expect(behind(report)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+  // A layer without area is decided at the frame boundary (docs/api.md, "Transient structure"). A paint before it must not move that.
+  const transient = {
+    "a layer is hidden and a page callback shows it again": `const layer = document.getElementById("free-3"); requestAnimationFrame(() => { layer.style.display = ""; }); layer.style.display = "none";`,
+    // The first was asked for before the paint, the second after it, so a callback asked for in the paint runs between them.
+    "a page callback hides a layer and a later one of the frame shows it again": `requestAnimationFrame(() => { document.getElementById("free-3").style.display = ""; });`,
+  };
+  for (const [name, then] of Object.entries(transient)) test(`GPU stays when ${name}`, async ({ page }) => {
+    const errors = await ready(page);
+    if (name.startsWith("a page callback")) await afterPaint(page, `document.getElementById("free-3").style.display = "none";`);
+    const report = await recorded(page, then);
+    await save(`transient-${name.replaceAll(/\W+/g, "-")}`, report);
+    expect(report.end.mode, report.end.reason).toBe("gpu");
+    expect(report.frames.at(-1).rows).toEqual([220, 329]);
+    expect(behind(report)).toBeLessThanOrEqual(1);
+    await shows(page, { content: NINE });
+    expect(errors).toEqual([]);
+  });
+
+  test("a layer is hidden while a composition built before is published", async ({ page }) => {
+    const errors = await ready(page);
+    const report = await recorded(page, `window.policyProbe.controller.setMaterial("free-2", window.relief); const layer = document.getElementById("free-3");
+      requestAnimationFrame(() => { layer.style.display = ""; }); layer.style.display = "none";`, { before: `
+      const handle = window.policyProbe.controller.setMaterial("free-2", window.relief); await window.policyProbe.settle(); handle.cancel(); await window.policyProbe.settle();` });
+    await save("owed-cached", report);
+    expect(report.end.mode, report.end.reason).toBe("gpu");
+    expect(report.frames.map(frame => frame.rows)).toEqual(report.frames.map(() => [220, 329]));
+    expect(behind(report)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("a GPU validation error in the draw of new content recovers with its diagnosis", async ({ page }) => {
+    await ready(page);
+    const report = await page.evaluate(async () => {
+      const device = document.getElementById("output").getContext("webgpu").getConfiguration().device, submit = GPUQueue.prototype.submit;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      window.injected = 0;
+      // The next draw makes one invalid call, as an invalid pipeline or bind group would.
+      GPUQueue.prototype.submit = function (buffers) { if (!window.injected++) device.createBuffer({ size: 4, usage: 0x8000 }); return submit.call(this, buffers); };
+      window.helpers.tint(9);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      GPUQueue.prototype.submit = submit;
+      return { ...window.helpers.counts(), injected: window.injected };
+    });
+    await save("owed-validation", report);
+    expect(report.injected).toBeGreaterThan(0);
+    expect(report.mode).toBe("dom");
+    expect(report.reason).toMatch(/^Native upload\/composition validation failed/);
+    await shows(page, { content: NINE });
   });
 });
 

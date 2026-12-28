@@ -336,11 +336,13 @@ effect, material and emitter update.
   a transition, a component library's) share one draw from their second frame on.
 - **New DOM content, one frame later.** A layer's new pixels are uploaded in the browser's `paint` event, after the frame
   callbacks. A WebGPU draw made in that event is presented with the next frame (Chrome Canary 158.0.8114.0 and
-  162.0.8242.0), so the paint uploads and leaves its draw to the next frame's callback, which shows the new pixels
-  together with what that frame writes: one draw, presented when the paint's own would have been. If that callback
-  must not draw (a new composition is being prepared), it draws what the paint left. The paint draws itself when it
-  publishes a new composition, when the output was resized, during admission, and on the polyfill.
-  `settle()` waits for that draw.
+  162.0.8242.0), so the paint uploads and leaves its draw to a callback of the next frame. If something else is drawn
+  first in that frame (motion, a write, a clock), that draw shows the new pixels too and the paint's is not made: a page
+  that writes the DOM and moves layers in a frame loop is drawn once a frame. Otherwise the paint's draw is made with
+  the state the paint left. A write in a later callback of that frame is drawn by itself, as a second draw. The paint
+  draws itself when it publishes a new composition, when the output was resized, during admission, and on the polyfill.
+  `settle()` waits for the draw; `state().publication.pending` does not include it, and `state().resources.scheduledFrames`
+  counts its callback.
 - **Between frames.** A write from a task that is not a frame callback (a timer, an
   event) is drawn when that task ends, unless the frame's draw is already waiting.
 - **Around an enrolment.** A new layer holds the last complete frame until it is captured.
@@ -361,7 +363,8 @@ swap removes the old element and enrolls the new one with the same id. On the GP
 are decided at the frame boundary, not when they are first seen:
 
 - **Seen in a task** (a mutation, a commit's `update`, a membership change): the runtime holds.
-  It draws no GPU frame and applies no native geometry, and asks for a frame callback. No
+  It draws no GPU frame of the undecided state (only the draw a paint before it left, with the state of that paint) and
+  applies no native geometry, and asks for a frame callback. No
   frame is presented while it holds, so the canvas keeps the frame already on screen.
 - **Decided at the frame boundary**: by the first check the runtime makes in the browser's
   rendering update (that frame callback, its other frame callbacks, the resize observer, a
@@ -409,9 +412,9 @@ keyframe edit, a stylesheet edit), so the check runs in every frame rather than 
   cancels the others with `DOM recovery`.
 - **Every other draw**, and every check made for a mutation, a resize, a React commit, a native paint or admission,
   runs a full pass: a verdict is never kept across a callback or a task.
-- **A native paint** runs its pass before it uploads. Its draw is the next frame callback's
-  ([above](#when-writes-are-drawn)) and runs that callback's pass, so what is written between the two is checked
-  before it is drawn.
+- **A native paint** runs its pass before it uploads. The draw it leaves to the next frame
+  ([above](#when-writes-are-drawn)) runs none: it shows the state that pass checked. What is written after the paint is
+  checked by the next draw or paint, before it is drawn.
 - **A frame that decides a held layer** ([transient structure](#transient-structure)) runs one more pass, in the
   frame callback asked for when the layer was held, and the draw that follows runs its own.
 
@@ -673,7 +676,7 @@ event array; its histories and cumulative counters remain bounded.
 | --- | --- | --- | --- |
 | `captureMs`, `uploadMs` | layer upload | The synchronous native upload of one layer's paint into its texture, with its `layerId` and `bytes` (both kinds time the same call) | The wait for the browser's paint, and GPU execution |
 | `readbackCompareMs` | layer readback | A pixel readback plus its comparison | Reserved: the current renderer makes no content readbacks and emits none |
-| `frameWorkMs` | drawn GPU frame | The whole `draw`: the policy check, native geometry, lights, uniforms and the submission of every pass | A draw that presents nothing (a failing policy check, an incomplete composition), and the frame callback's other work |
+| `frameWorkMs` | drawn GPU frame | The whole `draw`: the policy check, native geometry, lights, uniforms and the submission of every pass. A draw a paint left to the next frame has no policy check or geometry of its own | A draw that presents nothing (a failing policy check, an incomplete composition), and the frame callback's other work |
 | `frameTickMs` | runtime frame callback | The callback's own work: the shared clock advancing owned animations and playing effects, the running transitions sampling their timelines, an `animate()` or `advance()` step, with the policy checks they make | The `frameWorkMs` of any frame drawn inside it. Draws the runtime batches into a frame of its own are `frameWorkMs` only |
 | `frameIntervalsMs` | draw that passed its policy check, after the first | The time between two such draws, each timestamped just after its policy check | Work: it is cadence, not cost |
 | `effectCompileMs` | effect compilation | From the start of compilation until the shaders are ready (`phase: "admission"`) | It is not kept in `timings` |

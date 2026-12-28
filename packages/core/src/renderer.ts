@@ -174,6 +174,9 @@ export interface EnrolledLayer {
   transform?(): object;
 }
 
+/** The callbacks of an `EnrolledLayer`: everything of it that can answer differently later. */
+type LayerRead = { [Key in keyof EnrolledLayer]-?: NonNullable<EnrolledLayer[Key]> extends (...args: never[]) => unknown ? Key : never }[keyof EnrolledLayer];
+
 /** Structured renderer status delivered to `onStatusChange`; exported publicly as `CanvasStatus`. */
 export interface RendererStatus {
   /**
@@ -238,11 +241,6 @@ export interface SurfaceRendererOptions extends MountBoundaryOptions {
    * presented frame stays on the canvas.
    */
   held?(): boolean;
-  /**
-   * Asked at the end of a native paint that has uploaded its captures: makes sure the runtime's frame callback runs in the next
-   * frame and draws then (`owesDraw`). False when it cannot; the paint then draws itself.
-   */
-  leaveDraw?(): boolean;
   /** Called when the root switches presentation, so the runtime can switch layer styling to match. */
   presentation?(mode: "dom" | "gpu"): void;
   /** Called when scheduled frames and in-flight GPU motion are cancelled. */
@@ -616,8 +614,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   /** Presents `next` in order after the background pass; one frame submission draws them all. */
   function present(next: Pass[]) {
-    // The layers kept for an owed draw go with the passes replaced here; every caller draws the new ones next.
-    owed = undefined;
+    // The owed draw needs the passes replaced here, and the draw of the new ones may be withheld.
+    drawOwed();
     unpresent();
     if (!background) {
       const effect = createEffectWrapper(engine!, { name: "underglass-background",
@@ -704,7 +702,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function measureLights(shift: number) {
     lightFrame.clear();
-    const frame = options.size();
+    const frame = frameSize();
     for (const layer of layers) {
       const material = layer.material?.();
       if (!material || !isSceneMaterial(material) || material.scene.format !== "strata-scene") continue;
@@ -882,7 +880,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const controller = instrumentSlot.acquire(
       () => ({
         engine: activeEngine, queue: queue as unknown as GPUQueue, device: () => configuredDevice(output),
-        lost: activeObserver.lost, stage: () => options.size(),
+        lost: activeObserver.lost, stage: frameSize,
         texture: id => layers.find(layer => layer.id === id)?.texture,
         preparation: () => preparation, onMeasure: options.onMeasure, testHook: options.instrumentTestHook,
         keepTiming: () => lightTiming.enabled,
@@ -928,7 +926,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * diagnostic horizontal offset in CSS pixels and `shade` the diagnostic tint; both are 0 outside `frames()`.
    */
   function writeUniforms(shift: number, shade: number) {
-    const size = options.size();
+    const size = frameSize();
     layers.forEach((layer, index) => {
       const pass = passes[index]!;
       const block = layerUniforms(layer, size.dpr, size, shift, shade, pass.custom, !!options.compiled, pass.uniforms);
@@ -1013,8 +1011,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let completedPaints = 0;
   // How many of them are drawn: one behind while the last one's draw is owed (`oweDraw`).
   let drawnPaints = 0;
-  // The presented layers as a paint left them, while the draw of what it uploaded is owed to the next frame's callback.
-  let owed: Layer[] | undefined;
+  // Everything the draw of the last native paint reads, as that paint left it, and the frame callback that makes the draw.
+  let owed: { layers: Layer[]; size: ReturnType<SurfaceRendererOptions["size"]>; dx: number; tint: number } | undefined;
+  let owedFrame = 0;
+  // The frame size of the owed draw while it is being made; every other draw reads the live one (`frameSize`).
+  let owedSize: ReturnType<SurfaceRendererOptions["size"]> | undefined;
+  const frameSize = () => owedSize ?? options.size();
   // Layer membership or order changed and `reconcile` has not run yet; drawing is skipped until it does.
   let membershipPending = false;
   let paintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1085,7 +1087,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function state() {
     return {
       mode, reason, reasonCode, htmlInCanvas, initializing, transitioning, moving, clearedGeometry: [...clearedGeometry], resources: { ...resources }, metrics: cloneData(metrics),
-      publication: { generation: publicationGeneration, submittedGeneration, pending: membershipPending || !!pending || paintRequested || !!owed,
+      publication: { generation: publicationGeneration, submittedGeneration, pending: membershipPending || !!pending || paintRequested,
         captures: layers.map(layer => ({ id: layer.id, ...layer.coverage, textureWidth: layer.texture.texture.width, textureHeight: layer.texture.texture.height })) },
       rootContainer: container.parentElement?.id,
       // An element that left the canvas has no native transform to read (a layer the runtime holds while a commit removes it).
@@ -1104,8 +1106,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   /** Cancels pending paint waits, scheduled frames and in-flight `frames()` motion, and notifies `onInterrupt`. */
   function cancelScheduled() {
-    owed = undefined;
-    drawnPaints = completedPaints;
+    forgetOwed();
     options.onInterrupt?.();
     captureAbort?.abort(new DOMException("Native paint cancelled by lifecycle transition", "AbortError"));
     clearTimeout(paintTimer);
@@ -1393,8 +1394,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * Draws one frame if GPU is presented: re-applies geometry, skips (and requests a paint) while the composition
    * is incomplete, writes uniforms and submits all passes. Does nothing while hidden or after device loss. A
    * failing `policy` triggers recovery, and a `held` state draws nothing; a draw error triggers recovery and is rethrown. A drawn frame's
-   * `frameWorkMs` runs from before the policy check to the end. Where nothing may be drawn, a draw owed for the last native
-   * paint is made as that paint left it (`drawOwed`).
+   * `frameWorkMs` runs from before the policy check to the end.
    */
   function draw() {
     if (!engine || !registered || mode !== "gpu" && mode !== "admitting" || lostInfo || options.isPaused?.()) return;
@@ -1409,22 +1409,26 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       void recover(policy).catch(reportFailure);
       return;
     }
-    if (options.held?.()) { drawOwed(); return; }
+    if (options.held?.()) return;
     const now = performance.now();
     if (previousFrame !== undefined) recordTiming("frameIntervalsMs", now - previousFrame);
     previousFrame = now;
     try {
       geometry();
       // Never present a partial composition; the last complete frame stays on screen until fresh pixels arrive.
-      if (membershipPending || pending || !complete()) { metrics.incompleteFramesSkipped++; requestPaint(); drawOwed(); return; }
+      if (membershipPending || pending || !complete()) { metrics.incompleteFramesSkipped++; requestPaint(); return; }
     } catch (error) { failedDraw(error); throw error; }
     submit(started);
   }
-  /** Writes the uniforms of the presented layers and submits all passes: the drawing half of `drawNow`. */
+  /**
+   * The drawing half of `drawNow` and all of an owed draw: writes the uniforms of the presented layers and submits all passes.
+   * The first draw after a native paint shows what it uploaded, and is validated like the uploads.
+   */
   function submit(started: number) {
     if (!engine) return;
-    owed = undefined;
-    drawnPaints = completedPaints;
+    const device = drawnPaints < completedPaints ? configuredDevice(output) : undefined;
+    forgetOwed();
+    device?.pushErrorScope("validation");
     try {
       // Emitters first (the budget and the draw rectangles), then the instrument parts and their clustered lights, which
       // move in the same frame as the geometry above, before the face's uniforms (its step-downs).
@@ -1441,6 +1445,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       instrumentSlot.current?.afterFrame();
       lightsAfterFrame();
     } catch (error) { failedDraw(error); throw error; }
+    finally { if (device) recoverInvalid(device); }
     metrics.gpuFrames++;
     recordTiming("frameWorkMs", performance.now() - started);
   }
@@ -1452,30 +1457,55 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (mode === "gpu" && generation === failedGeneration) await recoverToDOM(`Geometry/GPU draw failure: ${String(error)}`);
     }).catch(reportFailure);
   }
+  /** Closes the validation scope of a native paint's uploads or of their draw; an error in it recovers. */
+  function recoverInvalid(device: GPUDevice) {
+    void device.popErrorScope().then(error => {
+      if (error) { console.error(error.message); void recover(`Native upload/composition validation failed: ${error.message}`).catch(reportFailure); }
+    }).catch(reportFailure);
+  }
   /**
-   * Leaves the draw of what a native paint just uploaded to the runtime's next frame callback, and returns whether it did. The
-   * browser presents a WebGPU draw made in its paint event with the next frame (Chrome Canary 158.0.8114.0 and 162.0.8242.0),
-   * and a frame callback's with its own, so the callback's draw takes the place of the paint's before that is ever seen.
+   * Leaves the draw of what a native paint just uploaded to a callback of the next frame. The browser presents a WebGPU draw made
+   * in its paint event with the next frame (Chrome Canary 158.0.8114.0 and 162.0.8242.0), and a frame callback's with its own, so
+   * the picture is the same. Where the next frame draws anyway (motion, a write, a clock), that draw comes first and this one is
+   * never made: the frame is drawn once instead of twice.
    *
-   * The layers are kept as they are now, because the callback may find that it must not draw (a new composition is being
-   * prepared, a layer is held): then the paint's draw is made as the paint would have made it (`drawOwed`), whatever was
-   * written since.
+   * The draw is the paint's, as the paint would have made it: it reads only the values kept here, asks for no policy pass and
+   * decides nothing. The paint made its checks, and a write since then is checked where it is checked without this draw.
    */
   function oweDraw() {
-    if (mode !== "gpu" || !options.leaveDraw?.()) return false;
-    owed = layers.map((layer): Layer => {
+    forgetOwed();
+    completedPaints++;
+    const size = { ...options.size() };
+    owed = { size, dx, tint, layers: layers.map((layer): Layer => {
       const matrix = layer.matrix(), clip = layer.clip?.(dx === 0 ? matrix : new DOMMatrix().translate(dx, 0).multiply(matrix));
-      const opacity = layer.opacity(), effects = layer.effects?.(), material = layer.material?.(), compiledMotion = layer.compiledMotion?.();
-      return { ...layer, matrix: () => matrix, clip: () => clip, opacity: () => opacity, effects: () => effects ?? [], material: () => material, compiledMotion: () => compiledMotion };
+      const opacity = layer.opacity(), enabled = layer.effectsEnabled?.() ?? true, ripple = layer.ripple?.(), material = layer.material?.(), motion = layer.compiledMotion?.();
+      // An effect handle writes its descriptors in place.
+      const effects = (layer.effects?.() ?? []).map((effect): EffectDescriptor => ({ ...effect, parameters: { ...effect.parameters }, time: { ...effect.time } }) as EffectDescriptor);
+      const transform = layer.transform?.() ?? {};
+      // Every callback of a layer has to be here: a new one does not compile until it is.
+      const kept: Required<Pick<EnrolledLayer, LayerRead>> = { matrix: () => matrix, clip: () => clip, opacity: () => opacity, ripple: () => ripple, effects: () => effects,
+        effectsEnabled: () => enabled, material: () => material, compiledMotion: () => motion, transform: () => transform };
+      return { ...layer, ...kept };
+    }) };
+    resources.scheduledFrames++;
+    owedFrame = requestAnimationFrame(() => {
+      owedFrame = 0; resources.scheduledFrames--;
+      try { drawOwed(); } catch (error) { console.error("Underglass draw after a native paint failed", error); }
     });
-    return true;
   }
-  /** Makes the draw owed for the last paint, if it is still owed, with the layers as that paint left them. */
+  /** Makes the draw owed for the last native paint now, if no other draw has taken its place. */
   function drawOwed() {
-    if (!owed || mode !== "gpu" || !registered || lostInfo) return;
-    const live = layers;
-    layers = owed;
-    try { submit(performance.now()); } finally { layers = live; }
+    const from = owed;
+    if (!from || mode !== "gpu" || !registered || lostInfo) return;
+    const live = layers, shift = dx, shade = tint;
+    layers = from.layers; owedSize = from.size; dx = from.dx; tint = from.tint;
+    try { submit(performance.now()); } finally { layers = live; owedSize = undefined; dx = shift; tint = shade; }
+  }
+  /** The owed draw is made, replaced or no longer wanted. */
+  function forgetOwed() {
+    owed = undefined;
+    drawnPaints = completedPaints;
+    if (owedFrame) { cancelAnimationFrame(owedFrame); owedFrame = 0; resources.scheduledFrames--; }
   }
   /** Requests a native paint and waits until publication settles. */
   async function captureLayers() {
@@ -1518,7 +1548,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * Waits until scheduled frames, lifecycle work, successor preparation and the paint already requested are done
    * (`SETTLE_TIMEOUT_MS` cap). Once a paint has completed during the wait, a still-requested paint is newer work from content
    * that keeps changing (a requestAnimationFrame loop, a video): it does not hold settling, or a page that never
-   * stops updating could never admit. A paint is complete once it is drawn, also where its draw is owed to the next frame.
+   * stops updating could never admit. A paint is complete once it is drawn, also where its draw is made in the next frame.
    */
   async function settle() {
     const deadline = performance.now() + SETTLE_TIMEOUT_MS;
@@ -1782,9 +1812,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * re-uploaded. If a native grid outgrew its texture or layout moved on, it reconciles again and keeps the
    * previous complete frame. Uploads are validated through a WebGPU error scope.
    *
-   * A paint that uploaded into the presented composition leaves its draw to the next frame's callback (`oweDraw`). It draws
-   * itself where it publishes a new composition, where the output was resized, during admission, and where the event is not
-   * the browser's own (`native`): a polyfill's paint comes from any task, and its draw is presented with that task's frame.
+   * A paint that uploaded into the presented composition leaves its draw to the next frame (`oweDraw`). It draws itself where it
+   * publishes a new composition, where the output was resized, during admission, and where the event is not the browser's own
+   * (`native`): a polyfill's paint comes from any task, and its draw is presented with that task's frame.
    */
   function publishPaint(native: boolean) {
     clearTimeout(paintTimer); paintRequested = false; resources.paintWaits = 0;
@@ -1855,18 +1885,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       dirty.clear();
       options.captured?.();
       const frames = metrics.gpuFrames;
-      if (native && !resized && previous === successor && complete() && oweDraw()) completedPaints++;
+      if (native && !resized && previous === successor && mode === "gpu" && complete() && !membershipPending) { if (!options.held?.()) oweDraw(); }
       else {
         draw();
         if (metrics.gpuFrames > frames) drawnPaints = ++completedPaints;
       }
       if (resized) requestPaint();
       if (previous && previous !== successor) retire(previous);
-    } finally {
-      void device.popErrorScope().then(error => {
-        if (error) { console.error(error.message); void recover(`Native upload/composition validation failed: ${error.message}`).catch(reportFailure); }
-      }).catch(reportFailure);
-    }
+    } finally { recoverInvalid(device); }
   }
     /**
      * Compiles any custom or precompiled shaders (`EFFECT_COMPILE_TIMEOUT_MS` cap) and builds and presents one pass per layer in
@@ -2492,8 +2518,6 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       cancelAdmission("Runtime disposed: pending admission cancelled.");
       return serialize(dispose);
     }, invalidate: queueCapture, ignoreMutation, draw,
-    /** Whether what the last native paint uploaded is still to be drawn, by the next frame's callback (`oweDraw`). */
-    owesDraw: () => !!owed,
     /**
      * Starts timing one frame callback of the runtime (its clock, a transition, a motion step). The returned function
      * ends it and records a `frameTickMs` sample: the time since, less the `frameWorkMs` of the frames drawn meanwhile.

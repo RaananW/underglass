@@ -51,14 +51,6 @@ function watch(page) {
   return messages;
 }
 const probe = page => page.evaluate(() => window.transitionProbe.state());
-/**
- * The state at rest: read five frames on, because a screenshot, a click or a focus change raises a native paint, whose
- * draw is the next frame callback's. A callback that asks for itself again would still be counted.
- */
-async function rested(page) {
-  await page.evaluate(async () => { for (let frame = 0; frame < 5; frame++) await new Promise(resolve => requestAnimationFrame(resolve)); });
-  return probe(page);
-}
 /** Opens the page (dev server with StrictMode when `strict`; `dom` skips the automatic enable) and waits for it to rest. */
 async function ready(page, { strict = false, dom = false, query = "" } = {}) {
   const flags = [strict ? "strict" : "", dom ? "dom" : "", query].filter(Boolean).join("&");
@@ -171,7 +163,7 @@ for (const effect of EFFECTS) test(`${effect}: identity at 0, the card alone cha
   expect(region(gone, KEEP)).toEqual(region(neutral, KEEP));
   expect(region(gone, STAGE)).toEqual(region(neutral, STAGE));
   // The layer that has gone is held: its chain stays, and no frame is asked for.
-  const holding = await rested(page);
+  const holding = await probe(page);
   expect(holding.mode).toBe("gpu");
   expect(holding.runtimeResources.transitionEffects).toBe(1);
   expect(holding.runtimeResources.controllerFrames).toBe(0);
@@ -180,7 +172,7 @@ for (const effect of EFFECTS) test(`${effect}: identity at 0, the card alone cha
   expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Finished", direction: "in" });
   const back = await pixels(page, `${effect}-back`);
   expect(changed(back.data, neutral.data)).toBe(0);
-  const end = await rested(page);
+  const end = await probe(page);
   expect(end.mode).toBe("gpu");
   expect(end.runtimeResources.transitionEffects).toBe(0);
   expect(end.runtimeResources.controllerFrames).toBe(0);
@@ -253,7 +245,7 @@ test("a replaced run of the same effect continues from its progress; another eff
   await page.evaluate(() => window.transitionProbe.replace());
   expect(await result(page, count)).toMatchObject({ status: "cancelled", reason: "Validated successor acquired ownership", effect: "exposure" });
   expect(changed((await pixels(page, "continue-end")).data, neutral.data)).toBe(0);
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.transitionEffects).toBe(0);
   expect(state.runtimeResources.controllerFrames).toBe(0);
@@ -277,7 +269,7 @@ test("refused calls throw and change nothing", async ({ page }) => {
   expect(refusals[0]).toMatch(/Unknown Surface/);
   expect(refusals[1]).toMatch(/defineTransitionEffect/);
   for (const refusal of refusals.slice(2)) expect(refusal).toMatch(/Error/);
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.transitionEffects).toBe(0);
   expect(state.runtimeResources.controllerFrames).toBe(0);
@@ -318,7 +310,7 @@ for (const strict of [false, true]) for (const mode of ["default", "sync"]) {
     await expect(page.locator("#stage-input")).toBeFocused();
     await page.keyboard.type("!");
     await expect(page.locator("#stage-input")).toHaveValue("stage!");
-    const state = await rested(page);
+    const state = await probe(page);
     expect(state.mode).toBe("gpu");
     expect(state.completions).toEqual([{ status: "completed", reason: "Finished" }, { status: "completed", reason: "Finished" }]);
     expect(state.runtimeResources.transitionEffects).toBe(0);
@@ -408,7 +400,7 @@ for (const order of ["removal-first", "cancel-first"]) test(`a layer that has go
   await page.locator("#card-button").click();
   await expect(page.locator("#card-clicks")).toHaveText("1");
   expect(blank(region(await pixels(page, `release-filled-${order}`), CARD))).toBe(false);
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode, state.reason).toBe("gpu");
   expect(state.runtimeResources.controllerFrames).toBe(0);
   expect(messages).toEqual([]);
@@ -451,7 +443,7 @@ test("reduced motion completes at once, draws nothing of the effect and keeps GP
   await page.waitForTimeout(200);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await result(page, count)).toMatchObject({ status: "completed", reason: "Reduced motion" });
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.controllerFrames).toBe(0);
 });
@@ -778,7 +770,7 @@ for (const strict of [false, true]) test(`a handover to a layer mounted in the s
   expect(changed((await pixels(page, `late-removed-${strict}`)).data, neutral.data)).toBe(0);
   await page.locator("#card-button").click();
   await expect(page.locator("#card-clicks")).toHaveText("1");
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.controllerFrames).toBe(0);
   expect(messages).toEqual([]);
@@ -805,7 +797,7 @@ test("refused handovers throw and change neither layer", async ({ page }) => {
   expect(refusals[2]).toMatch(/Unknown Surface/);
   expect(refusals[3]).toMatch(/defineTransitionEffect/);
   for (const refusal of refusals.slice(4)) expect(refusal).toMatch(/Error/);
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.transitionEffects).toBe(0);
   expect(state.runtimeResources.controllerFrames).toBe(0);
@@ -841,7 +833,7 @@ test("reduced motion completes a handover at once, draws nothing of the effects 
   expect(await inert(page)).toEqual([false, true]);
   await page.locator("#card-button").click();
   await expect(page.locator("#card-clicks")).toHaveText("1");
-  const state = await rested(page);
+  const state = await probe(page);
   expect(state.mode).toBe("gpu");
   expect(state.runtimeResources.transitionEffects).toBe(1);
   expect(state.runtimeResources.controllerFrames).toBe(0);
