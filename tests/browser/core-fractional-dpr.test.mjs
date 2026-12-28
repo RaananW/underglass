@@ -75,9 +75,10 @@ for (const { dpr, viewport } of cases) {
       const fresh = colour(PNG.sync.read(await page.screenshot()), swatch, dpr);
       expect(near(fresh, GREEN), `fresh green pixels after a style change (${fresh})`).toBe(true);
 
-      const target = page.evaluate(() => new Promise(resolve => document.addEventListener("click", event => resolve(event.target.id), { once: true })));
+      // Awaited on its own, so the listener is there before the click.
+      await page.evaluate(() => { window.clicked = new Promise(resolve => document.addEventListener("click", event => resolve(event.target.id), { once: true })); });
       await page.mouse.click(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
-      expect(await target, "native click lands on the swatch").toBe("swatch");
+      expect(await page.evaluate(() => window.clicked), "native click lands on the swatch").toBe("swatch");
 
       await call("settle");
       const before = await call("counts");
@@ -154,9 +155,10 @@ for (const { dpr, window, inset, next } of insets) {
 
       const swatch = await call("box", "swatch");
       expect(near(colour(PNG.sync.read(await page.screenshot()), swatch, dpr), RED), "swatch presented red").toBe(true);
-      const target = page.evaluate(() => new Promise(resolve => document.addEventListener("click", event => resolve(event.target.id), { once: true })));
+      // Awaited on its own, so the listener is there before the click.
+      await page.evaluate(() => { window.clicked = new Promise(resolve => document.addEventListener("click", event => resolve(event.target.id), { once: true })); });
       await page.mouse.click(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
-      expect(await target, "native click lands on the swatch").toBe("swatch");
+      expect(await page.evaluate(() => window.clicked), "native click lands on the swatch").toBe("swatch");
 
       // A new inset on the GPU: the bitmap follows the canvas's new device-pixel box, and GPU stays on with fresh pixels.
       await page.evaluate(next => { document.getElementById("inset").textContent = `#frame { inset: 0 ${next}px ${next}px 0 !important; } #status { display: none !important; }`; }, next);
