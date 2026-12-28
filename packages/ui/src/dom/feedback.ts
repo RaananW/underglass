@@ -114,11 +114,11 @@ function installFeedback(doc: Document, scope: StrataDelegateScope): void {
   const created = stateOf(doc);
   // The first gesture on a control with sound on creates the audio context (and every gesture resumes it), inside the
   // gesture, as browsers allow. A trusted gesture also marks the control as the visitor's own input, for haptics.
-  const gesture = (event: Event) => {
+  const gesture = (event: Event): Element | undefined => {
     // A press on a latching form's label (a Checkbox's row) is a press on its key.
     const target = event.target as Element | null;
     const control = target?.closest?.(withPads) ?? target?.closest?.("label")?.querySelector?.(":scope > .ug-latch");
-    if (!control || !event.isTrusted) return;
+    if (!control || !event.isTrusted) return undefined;
     const at = event.timeStamp || performance.now();
     created.gesture.set(control, at);
     // An arrow key on a radio selects its neighbour: the keys of a bank or a segmented control share the visitor's gesture.
@@ -126,14 +126,29 @@ function installFeedback(doc: Document, scope: StrataDelegateScope): void {
     if (radio?.name) for (const other of doc.querySelectorAll<HTMLInputElement>(".ug-latch > input[type=radio]")) if (other.name === radio.name && other.form === radio.form && other.parentElement) created.gesture.set(other.parentElement, at);
     // The same for a selector's radios: an arrow key moves the check, and the focus, to the next radio of the group.
     if (control.matches(".ug-rotary__radio")) { const name = (control as HTMLInputElement).name; if (name) for (const other of doc.querySelectorAll<HTMLInputElement>(".ug-rotary__radio")) if (other.name === name && other.form === (control as HTMLInputElement).form) created.gesture.set(other, at); }
-    if (!soundOn(created, control)) return;
+    if (!soundOn(created, control)) return control;
     try {
       const Context = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
       if (!created.context && Context) created.context = new Context();
       if (created.context?.state === "suspended") void created.context.resume().catch(() => undefined);
     } catch { /* no audio: feedback stays silent */ }
+    return control;
   };
-  scope.listen(doc, "pointerdown", gesture, { capture: true, passive: true });
+  // A gesture lasts as long as its pointer is held: a slow drag passes detents, and a long press lets go, well over a second after the press.
+  // So a move or the release of a pointer pressed on a control is the visitor's own input on it too; one held still renews nothing.
+  const held = new Map<number, Element>();
+  const holding = (event: PointerEvent) => {
+    const control = held.get(event.pointerId);
+    if (!control || !event.isTrusted) return;
+    // A move with no button down: the page never saw the release, so the gesture is over.
+    const over = event.type === "pointermove" && event.buttons === 0;
+    if (!over) created.gesture.set(control, event.timeStamp || performance.now());
+    if (over || event.type === "pointerup") held.delete(event.pointerId);
+  };
+  scope.listen(doc, "pointerdown", event => { const control = gesture(event); if (control) held.set(event.pointerId, control); else held.delete(event.pointerId); }, { capture: true, passive: true });
+  scope.listen(doc, "pointermove", holding, { capture: true, passive: true });
+  scope.listen(doc, "pointerup", holding, { capture: true, passive: true });
+  scope.listen(doc, "pointercancel", event => { held.delete(event.pointerId); }, { capture: true, passive: true });
   scope.listen(doc, "keydown", gesture, { capture: true, passive: true });
   // With no control left to hear, the audio context the gestures created is not kept running.
   scope.onRelease(() => { void created.context?.close().catch(() => undefined); created.context = undefined; created.buffers.clear(); });
@@ -162,7 +177,8 @@ export function listenForStrataFeedback(doc: Document = document): () => void { 
 
 /**
  * Plays `kind` for `element` and pulses, where each is on for it: sound only once a gesture has created the audio
- * context, a pulse only within a second of the visitor's own gesture on the control. Never throws.
+ * context, a pulse only within a second of the visitor's own gesture on the control (a press, a key, or a move or the release
+ * of the pointer held on it). Never throws.
  */
 export function strataFeedback(element: Element, kind: StrataSoundKind): void {
   try {

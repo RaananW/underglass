@@ -602,6 +602,17 @@ test("a rotary selector ticks once per change once feedback is on, and nothing p
   const dragged = await pulses();
   expect(dragged.length, "one tick per option passed").toBe(3);
   expect(dragged.every(pulse => pulse === 5)).toBe(true);
+  // A slow drag is one gesture however long it takes: an option passed more than a second after the press still ticks. A change by script while the
+  // pointer has been held still for longer than that does not.
+  await page.mouse.move(f.cx, f.cy);
+  await page.mouse.down();
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => { const select = document.getElementById("filter"); select.selectedIndex = 1; select.dispatchEvent(new Event("input", { bubbles: true })); select.selectedIndex = 0; select.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(await pulses(), "changes by script under a pointer held still").toEqual([]);
+  await page.mouse.move(f.cx, f.cy - 50, { steps: 10 });
+  expect(await value(page, "filter")).toBe("hp");
+  expect(await pulses(), "a detent passed late in a slow drag ticks").toEqual([5]);
+  await page.mouse.up();
   // A change by script, after the visitor's last gesture is over, is not the visitor's own: no pulse.
   await page.waitForTimeout(1100);
   await page.evaluate(() => { const select = document.getElementById("filter"); select.selectedIndex = 3; select.dispatchEvent(new Event("input", { bubbles: true })); select.dispatchEvent(new Event("change", { bubbles: true })); });
