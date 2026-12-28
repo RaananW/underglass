@@ -343,7 +343,8 @@ for (const dpr of [1, 2]) test(`instrument material: GPU-presented parts, contai
 
     // Lifecycle: scenes and retirements return to their counts after a rebuild, a cancel, disable and re-enable.
     const resources = async () => {
-      await page.waitForFunction(async () => ((await window.instrumentCore.ready).instrument()?.resources.retiring ?? 0) === 0, null, { timeout: 15000 });
+      // Not waitForFunction: it takes the promise of an async predicate for true and does not wait.
+      await expect.poll(async () => (await call("instrument"))?.resources.retiring ?? 0, { message: "every retired scene is released", timeout: 15000 }).toBe(0);
       return (await call("instrument"))?.resources ?? null;
     };
     report.lifecycle = { afterRebuild: await resources() };
@@ -437,7 +438,7 @@ test("instrument material: a build that hangs times out, its layer steps down, a
   const { context, page, call, errors, warnings } = await open(browser, 1, "?hang=1&race=1");
   try {
     const boot = await call("boot");
-    await page.waitForFunction(async () => (await window.instrumentCore.ready).instrument()?.layers.find(layer => layer.id === "lower")?.status === "failed", null, { timeout: 30000 });
+    await expect.poll(async () => (await call("instrument"))?.layers.find(layer => layer.id === "lower")?.status, { message: "the hung build times out", timeout: 30000 }).toBe("failed");
     await call("settle");
     const instrument = await call("instrument"), counts = await call("counts"), state = await call("state");
     const lower = instrument.layers.find(layer => layer.id === "lower");

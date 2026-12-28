@@ -308,7 +308,7 @@ for (const dpr of [1, 2]) test(`DPR ${dpr}: the prototype page switches premium 
   const tree = () => page.locator("#ip-instrument").ariaSnapshot();
   const choose = async character => {
     await page.selectOption("#t-character", character);
-    await page.waitForFunction(character => window.instrumentProto.ready.then(api => api.values().character === character), character);
+    await expect.poll(async () => (await call("values")).character, { message: "the page takes the chosen character", timeout: 30000 }).toBe(character);
     await call("set", {});
     await call("settle");
   };

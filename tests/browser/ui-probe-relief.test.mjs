@@ -169,7 +169,7 @@ for (const dpr of [1, 2]) test(`P0.2/P0.3/P0.5 relief material pass keeps pixels
     const beforeTyping = { pixels: await read(typingRegion), counts: await probe("counts") };
     await page.keyboard.press("End");
     await page.keyboard.type(" II");
-    await page.waitForFunction(async () => { const probe = await window.reliefProbe.ready; await probe.settle(); return true; });
+    await expect.poll(async () => (await probe("counts")).uploads, { message: "typing captures fresh pixels", timeout: 30000 }).toBeGreaterThan(beforeTyping.counts.uploads);
     await page.waitForTimeout(100);
     const afterTyping = { pixels: await read(typingRegion), counts: await probe("counts") };
     expect(await page.inputValue("#name")).toBe("Ada Lovelace II");
