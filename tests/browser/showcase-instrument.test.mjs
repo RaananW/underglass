@@ -423,6 +423,45 @@ test("the character, the theme and the pointer light keep GPU and the built laye
   await context.close();
 });
 
+test("a character or theme switched by keyboard reaches every panel within a few frames, and GPU stays on", async ({ browser }) => {
+  test.setTimeout(300000);
+  const { context, page, errors } = await open(browser, { dpr: 1 });
+  await select(page, "showpiece", "instrument");
+  // A key press marks only its own panel (the bar) as changed; the character is set on the document element, above the root.
+  for (const name of ["Studio", "Dark", "Hi-fi", "Playful", "Light", "Premium"]) {
+    await page.getByRole("button", { name, exact: true }).focus();
+    // Moving the focus makes the helper read every panel once: that read must be over, or it would serve the switch too.
+    await settle(page);
+    await page.evaluate(() => {
+      const panels = [...document.querySelectorAll(".ig-content")].filter(panel => panel.checkVisibility());
+      const materials = () => panels.map(panel => JSON.stringify(window.instrumentGallery.scene(panel).materials));
+      const styled = () => `${document.documentElement.getAttribute("data-strata-character")} ${window.showcase.controller.container.getAttribute("data-strata-theme")}`;
+      const before = materials(), from = styled(), result = window.switched = { panels: panels.length, modes: [] };
+      let frame = 0, set;
+      const watch = () => {
+        frame++;
+        result.modes.push(window.showcase.state().mode);
+        if (set === undefined && styled() !== from) set = frame;
+        if (set !== undefined && materials().every((value, index) => value !== before[index])) { result.frames = frame - set; return; }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.switched.frames !== undefined);
+    const switched = await page.evaluate(() => window.switched);
+    expect(switched.panels, "the synthesiser's panels").toBeGreaterThan(1);
+    expect(switched.frames, `${name}: frames until every other panel has its scene`).toBeLessThanOrEqual(3);
+    expect(new Set(switched.modes), `${name}: GPU in every frame`).toEqual(new Set(["gpu"]));
+    // Every panel's scene is the new one here, so once core has drawn it nothing pending means built.
+    await page.evaluate(() => window.showcase.controller.settle());
+    await settle(page);
+    for (const layer of (await stateOf(page)).instrument.layers) { expect(layer.status, `${name}: ${layer.id}`).toBe("ready"); expect(layer.steppedDown, `${name}: ${layer.id}`).toEqual([]); }
+  }
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test("axe on the stage in light and dark, at the CSS and Instrument levels", async ({ browser }) => {
   test.setTimeout(300000);
   for (const [theme, level] of [["light", "instrument"], ["dark", "instrument"], ["light", "css"]]) {
