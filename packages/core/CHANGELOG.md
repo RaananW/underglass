@@ -1,5 +1,22 @@
 # @underglass/core
 
+## 1.2.2
+
+### Patch Changes
+
+- 7e31858: A page element over the stage's top left corner, such as a fixed header's link, no longer turns tilted layers off. `enable()` now makes its hit-test checks where the stage is free. If no place is free for the tilt check, `metrics.admission.last.projective.result` is the new value `"covered"` instead of `"failed"`: tilt stays refused, and the next tilt checks again. A browser whose hits are wrong on the free stage still reads `"failed"`.
+  
+  Checked with Canary 162.0.8242.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
+- 688978b: A frame that changes the DOM and is drawn anyway (motion, a write, a playing effect) is drawn once instead of twice. The browser presents a WebGPU draw made in its native paint event only with the next frame, where core's next draw replaced it. The paint now uploads the new pixels and leaves their draw to the next frame, which makes it only when nothing else is drawn first. What is presented, and when, does not change, with two exceptions. If the GPU rejects such a draw, one blank frame is presented before the ordinary DOM returns, where the DOM came back without one before. And parts of an Instrument layer that finish loading or building between the paint and that draw are shown in it. `settle()` waits for that draw.
+  
+  Checked with Canary 162.0.8242.0 and 162.0.8243.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04). Of the Chromium hotlist only the first rows could be read.
+- d1e95f5: Resizing the frame no longer turns GPU off for good when a rotated layer crosses its edge. The presentation check made between the resize and the next layout pass compared the new frame with the output canvas's old size and refused the layer (`Viewport clipping requires positive axis-aligned layer transforms`). It now measures the canvas again before it refuses. A canvas that really does not end where the frame does is still refused.
+  
+  Checked with Canary 162.0.8242.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04). The Chromium hotlist showed only its first rows.
+- 7f9f91e: Starting GPU presentation no longer adds to a page's Cumulative Layout Shift. Chrome 158 to 160 recorded a layout shift for the root container when it moved into the output canvas, although nothing moved on screen: up to 0.12 on a page with a wide panel. The ordinary host is now hidden before the move instead of after it, so Chrome records nothing.
+  
+  Checked with Chrome 159.0.8154.113 and Canary 162.0.8242.0 (which no longer has the bug) on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04). The Chromium hotlist was not checked.
+
 ## 1.2.1
 
 ### Patch Changes

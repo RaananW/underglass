@@ -1,5 +1,15 @@
 # @underglass/vue
 
+## 1.2.2
+
+### Patch Changes
+
+- Updated dependencies [7e31858]
+- Updated dependencies [688978b]
+- Updated dependencies [d1e95f5]
+- Updated dependencies [7f9f91e]
+  - @underglass/core@1.2.2
+
 ## 1.2.1
 
 ### Patch Changes
