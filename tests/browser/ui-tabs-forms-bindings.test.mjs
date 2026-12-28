@@ -83,6 +83,9 @@ for (const binding of ["react", "vue"]) test(`the ${binding} flush Tabs are the 
   for (const mode of ["plain", "flush", "legacy"]) {
     await page.goto(`/ui-tabs-forms-${binding}.html?mode=${mode}`);
     await page.waitForFunction(() => document.querySelector("#probe .ug-tabs"));
+    // The panel behind the Tabs, the same in every mode, is painted flat: the browser dithers its gradient, and two screenshots of one
+    // unchanged page can differ by a level along a row of it.
+    await page.addStyleTag({ content: ".ug-panel { background-image: none !important; }" });
     await page.waitForTimeout(200);
     shots[mode] = PNG.sync.read(await page.locator("#probe").screenshot());
   }
