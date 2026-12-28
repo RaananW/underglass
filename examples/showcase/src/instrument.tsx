@@ -123,10 +123,13 @@ export function InstrumentGallery() {
     root?.setAttribute("data-strata-theme", theme);
   }, [root, level, theme]);
   // The character is the application's (the room is declared on the document element), and goes when the example does.
+  // The helper does not observe elements above its root: without `refresh` a switch by keyboard, which reads only the panel the key
+  // was pressed in, reached the other panels at its half-second poll.
   useEffect(() => {
     if (character !== "premium") document.documentElement.setAttribute("data-strata-character", character); else document.documentElement.removeAttribute("data-strata-character");
+    strata.current?.refresh();
     return () => document.documentElement.removeAttribute("data-strata-character");
-  }, [character]);
+  }, [character, strata]);
   // The stage's height is the panels' (the canvas, and so the content in it, cannot size itself from the content): measured as the panels
   // resize or change, written as a custom property on the stage.
   useEffect(() => {

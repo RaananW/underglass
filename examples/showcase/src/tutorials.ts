@@ -95,10 +95,12 @@ const strata = useStrataGpu(controller, {
   },
   instrument: {
     try: "Turn a knob, drag a fader or toggle a switch, then change the character. Compare the CSS and Instrument levels to see which parts of the lighting and movement come from the scene.",
-    how: "Strata's Instrument level draws meshes, lights and shadows for the controls while the original React controls still handle input. A character attribute changes the proportions, finishes and springs without changing the markup.",
+    how: "Strata's Instrument level draws meshes, lights and shadows for the controls while the original React controls still handle input. A character attribute changes the proportions, finishes and springs without changing the markup. The document element is above the panels' root, so refresh the GPU helper after the change.",
     code: `document.documentElement.setAttribute("data-strata-character", "studio");
+strata.current?.refresh(); // strata = useStrataGpu(controller)
 // Remove the scope when leaving the instrument.
-document.documentElement.removeAttribute("data-strata-character");`,
+document.documentElement.removeAttribute("data-strata-character");
+strata.current?.refresh();`,
     language: "ts",
     source: "instrument.tsx",
     guide: ["Strata design language", "strata/design-language"],
