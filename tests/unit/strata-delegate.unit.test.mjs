@@ -161,9 +161,11 @@ test("feedback: the handle's detach gives back its reference once, and the deleg
   const doc = fakeDocument();
   const handle = attachStrataFeedback({ sound: true }, doc);
   const release = listenForStrataFeedback(doc);
-  assert.equal(doc.liveCount(), 2, "pointerdown and keydown, once");
+  // A press or a key starts a gesture, and a held pointer's moves and release keep it: each listened for once, and never blocking.
+  const gestures = ["keydown", "pointercancel", "pointerdown", "pointermove", "pointerup"].map(type => `${type}:capture:passive`);
+  assert.deepEqual(doc.live().sort(), gestures, "the gesture listeners, once");
   handle.detach(); handle.detach();
-  assert.equal(doc.liveCount(), 2, "the delegate's reference holds them");
+  assert.deepEqual(doc.live().sort(), gestures, "the delegate's reference holds them");
   release();
   assert.equal(doc.liveCount(), 0);
 });

@@ -5,6 +5,7 @@
  * - sound on (`?sound`): nothing exists until a gesture; a scripted throw creates nothing; the first real gesture on a
  *   form creates and resumes the context and its throw plays the snap, and later throws reuse the one context;
  * - haptics on (`?haptics`): a real throw pulses 12 ms, a scripted one does not, and reduced motion stops pulses;
+ * - a press held for more than a second pulses as it lets go: a gesture lasts as long as its pointer is held;
  * - muted (`?sound&haptics&muted`): silent and still, with no context;
  * - per scope: the `feedback.sound` token on one form turns sound on for it alone;
  * - the native event path is unchanged: each throw still fires one `input` and one `change`.
@@ -90,6 +91,23 @@ test("with haptics on, a real throw pulses, a scripted one does not, and reduced
   expect((await log(page)).pulses).toEqual([12, 12]);
   expect(await page.locator("#wall-off").isChecked()).toBe(true);
   console.log("haptics on: 2 pulses of 12 ms for 2 real throws, none for 2 scripted ones, none under reduced motion");
+  await context.close();
+});
+
+test("with haptics on, a long press pulses as it lets go, and a script's throw after it does not", async ({ browser }) => {
+  const { context, page } = await open(browser, "&haptics");
+  const box = await page.locator("#slide-off").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1100);
+  await page.mouse.up();
+  expect(await page.locator("#slide-off").isChecked()).toBe(true);
+  expect((await log(page)).pulses, "thrown by the release, more than a second after the press").toEqual([12]);
+  // The gesture ends with the release: the pointer moving on, not pressed, does not renew it.
+  await page.waitForTimeout(1100);
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await page.locator("#slide-off").evaluate(input => input.click());
+  expect((await log(page)).pulses).toEqual([12]);
   await context.close();
 });
 
