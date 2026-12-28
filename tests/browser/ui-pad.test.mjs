@@ -413,7 +413,11 @@ const mode = page => page.evaluate(() => window.strataPadProbe.controller.state(
 async function healthy(page, label, level) {
   expect(await mode(page), `${label}: GPU stays on`).toBe("gpu");
   if (level !== "instrument") return;
-  // A rebuilt layer (a change of depth, a pad shown again) is pending until its parts are built.
+  // A rebuilt layer (a change of depth, a pad shown again) is pending until its parts are built, but only from the frame that draws
+  // its new scene: before it "nothing is pending" is still true of the old one. So wait first until the helper, by itself, has set the scene
+  // the panel's styles give now, and let core draw it.
+  await page.waitForFunction(() => JSON.stringify(window.strataPadProbe.scene()) === JSON.stringify(window.strataPadProbe.build()), null, { timeout: 30000 });
+  await page.evaluate(() => window.strataPadProbe.controller.settle());
   await page.waitForFunction(() => window.strataPadProbe.instrument().layers.every(layer => layer.status !== "pending"), null, { timeout: 30000 });
   const state = await page.evaluate(() => window.strataPadProbe.instrument().layers[0]);
   expect(state.status, `${label}: the layer is drawn as parts`).toBe("ready");
