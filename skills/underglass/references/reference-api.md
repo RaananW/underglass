@@ -361,7 +361,9 @@ effect, material and emitter update.
   the state the paint left. A write in a later callback of that frame is drawn by itself, as a second draw. The paint
   draws itself when it publishes a new composition, when the output was resized, during admission, and on the polyfill.
   `settle()` waits for the draw; `state().publication.pending` does not include it, and `state().resources.scheduledFrames`
-  counts its callback.
+  counts its callback. Two things differ from a draw made in the paint. If the GPU rejects that draw itself (the uploads are
+  checked in the paint), one blank frame is presented before the ordinary DOM returns, as with any draw made in a frame
+  callback. And parts of an Instrument layer that finish loading or building between the paint and that draw are shown in it.
 - **Between frames.** A write from a task that is not a frame callback (a timer, an
   event) is drawn when that task ends, unless the frame's draw is already waiting.
 - **Around an enrolment.** A new layer holds the last complete frame until it is captured.
@@ -697,7 +699,7 @@ event array; its histories and cumulative counters remain bounded.
 | `readbackCompareMs` | layer readback | A pixel readback plus its comparison | Reserved: the current renderer makes no content readbacks and emits none |
 | `frameWorkMs` | drawn GPU frame | The whole `draw`: the policy check, native geometry, lights, uniforms and the submission of every pass. A draw a paint left to the next frame has no policy check or geometry of its own | A draw that presents nothing (a failing policy check, an incomplete composition), and the frame callback's other work |
 | `frameTickMs` | runtime frame callback | The callback's own work: the shared clock advancing owned animations and playing effects, the running transitions sampling their timelines, an `animate()` or `advance()` step, with the policy checks they make | The `frameWorkMs` of any frame drawn inside it. Draws the runtime batches into a frame of its own are `frameWorkMs` only |
-| `frameIntervalsMs` | draw that passed its policy check, after the first | The time between two such draws, each timestamped just after its policy check | Work: it is cadence, not cost |
+| `frameIntervalsMs` | draw that passed its policy check, after the first, or that a paint left to the next frame | The time between two such draws, each timestamped just after its policy check, or as the left draw starts | Work: it is cadence, not cost |
 | `effectCompileMs` | effect compilation | From the start of compilation until the shaders are ready (`phase: "admission"`) | It is not kept in `timings` |
 | `instrumentGpuMs`, `emitterGpuMs` | layer and frame | The GPU time of one layer's instrument mesh pass and post chain, or of its emitter face pool pass, from Babylon Lite's per-task timings when the device has timestamp queries | CPU work; they are not kept in `timings` |
 

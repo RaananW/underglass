@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { createRoot, flushSync } from "./react-root";
-import { mountCanvasApp, Surface, type MotionHandle } from "@underglass/react";
+import { defineEffect, mountCanvasApp, Surface, type MotionHandle } from "@underglass/react";
 
 const params = new URLSearchParams(location.search);
 const owned = Number(params.get("owned") ?? 3);
@@ -43,6 +43,7 @@ const controller = mountCanvasApp({
   outputCanvas: document.querySelector<HTMLCanvasElement>("#output")!,
   ordinaryHost: document.getElementById("ordinary")!, createRoot, flushSync,
   budgets: { layers: 8, pixels: 2_000_000 },
+  onMeasure: sample => window.policySample?.(sample.kind),
   onStatus: message => { document.getElementById("status")!.textContent = message.startsWith("{") ? JSON.parse(message).mode : message; },
 }, <App />);
 const motions: MotionHandle[] = [];
@@ -57,10 +58,13 @@ for (let index = 0; index < owned; index++) {
 const admitted = await controller.enable();
 if (admitted.mode !== "gpu") throw new Error(`Admission failed: ${admitted.reason}`);
 await controller.settle();
-window.policyProbe = { controller, motions, state: () => controller.state(), settle: () => controller.settle(), dispose: () => controller.dispose(),
+window.policyProbe = { controller, motions, define: defineEffect, state: () => controller.state(), settle: () => controller.settle(), dispose: () => controller.dispose(),
   shift: (value: number) => flushSync(() => setShift(value)), extra: (value: boolean) => flushSync(() => setExtra(value)) };
-declare global { interface Window { policyProbe: {
-  controller: typeof controller; motions: MotionHandle[];
+declare global { interface Window {
+  /** Called with the kind of every timing sample core reports, in the task that reports it. */
+  policySample?: (kind: string) => void;
+  policyProbe: {
+  controller: typeof controller; motions: MotionHandle[]; define: typeof defineEffect;
   state(): ReturnType<typeof controller.state>; settle(): Promise<void>; dispose(): ReturnType<typeof controller.dispose>;
   /** Commits a React `x` shift (CSS px) of the four free layers in one synchronous commit. */
   shift(value: number): void;

@@ -32,7 +32,7 @@ import { configuredDevice, observeConfiguredDevice, waitForTeardown, type IdleOu
 import { drawRectangle, layerBlend, layerShader, layerUniforms, passShaders, writeProjectedBounds, type PassShaders } from "./composition.js";
 import { RELIEF_EMITTER_BASE, RELIEF_VEC4S, reliefUniforms, type ReliefScene } from "./relief.js";
 import { DEFAULT_FEATHER, EMITTER_BLOCK_VEC4S, EMITTERS_PER_LAYER, layerGuard, packEmitters, packPoolHeader, poolBlend, poolWGSL, POOL_HEADER_VEC4S, POOL_VEC4S, selectEmitters,
-  type Bounds, type Guard, type LayerEmitters, type SceneLight } from "./emitters.js";
+  type Bounds, type Guard, type LayerEmitters, type SceneEmitter, type SceneLight } from "./emitters.js";
 import { swapUnderCover, type SwapCover } from "./swap-cover.js";
 import { describeAdmissionError } from "./engine-failure.js";
 import { createAdmissionProbe, verifyFrameBounds, verifyProbeGeometry, verifyProbePixels, verifyProjectiveHits, type FrameBounds, type ProjectiveHits, admissionReasonCode, type AdmissionReasonCode } from "./admission.js";
@@ -387,6 +387,13 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (values.length === 256) values.shift();
     values.push(value);
   }
+  /**
+   * Hands a sample to the application, whose callback may change layers. An owed draw has its own values in place of the live
+   * ones and can be made in the middle of a reconcile (`present`), so its samples are handed over behind that.
+   */
+  function report(sample: RendererSample) {
+    if (owedSize) queueMicrotask(() => options.onMeasure?.(sample)); else options.onMeasure?.(sample);
+  }
   /** Updates a timing aggregate and its history, and forwards the sample to `onMeasure`. */
   function recordTiming(key: keyof typeof metrics.timings, value: number, layerId?: string, bytes?: number) {
     const aggregate = metrics.timings[key];
@@ -395,7 +402,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     aggregate.minMs = Math.min(aggregate.minMs ?? value, value);
     aggregate.maxMs = Math.max(aggregate.maxMs ?? value, value);
     sample(metrics[key], value);
-    options.onMeasure?.({ kind: key, at: performance.now(), durationMs: value,
+    report({ kind: key, at: performance.now(), durationMs: value,
       phase: mode === "admitting" ? "admission" : "content", layerId, bytes });
   }
   let mode: "dom" | "admitting" | "gpu" | "disposed" = "dom";
@@ -835,7 +842,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (state.gpu.samples.length === 256) state.gpu.samples.shift();
       state.gpu.samples.push(task.durationMs);
       state.gpu.total++;
-      options.onMeasure?.({ kind: "emitterGpuMs", at: performance.now(), durationMs: task.durationMs, phase: "content", layerId: layers[index]!.id });
+      report({ kind: "emitterGpuMs", at: performance.now(), durationMs: task.durationMs, phase: "content", layerId: layers[index]!.id });
     });
   }
   /** `state().emitters`: per lit layer what it draws, what the budget dropped, the guard, the pass and its GPU time. */
@@ -882,7 +889,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         engine: activeEngine, queue: queue as unknown as GPUQueue, device: () => configuredDevice(output),
         lost: activeObserver.lost, stage: frameSize,
         texture: id => layers.find(layer => layer.id === id)?.texture,
-        preparation: () => preparation, onMeasure: options.onMeasure, testHook: options.instrumentTestHook,
+        preparation: () => preparation, onMeasure: report, testHook: options.instrumentTestHook,
         keepTiming: () => lightTiming.enabled,
         requestDraw: scheduleInstrumentDraw,
       }),
@@ -1012,7 +1019,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // How many of them are drawn: one behind while the last one's draw is owed (`oweDraw`).
   let drawnPaints = 0;
   // Everything the draw of the last native paint reads, as that paint left it, and the frame callback that makes the draw.
-  let owed: { layers: Layer[]; size: ReturnType<SurfaceRendererOptions["size"]>; dx: number; tint: number } | undefined;
+  let owed: { layers: Layer[]; size: ReturnType<SurfaceRendererOptions["size"]>; dx: number; tint: number; generation: number;
+    lights: { scene: { emitters?: SceneEmitter[] }; emitters: SceneEmitter[] }[] } | undefined;
   let owedFrame = 0;
   // The frame size of the owed draw while it is being made; every other draw reads the live one (`frameSize`).
   let owedSize: ReturnType<SurfaceRendererOptions["size"]> | undefined;
@@ -1400,6 +1408,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (!engine || !registered || mode !== "gpu" && mode !== "admitting" || lostInfo || options.isPaused?.()) return;
     if (options.snapshot) options.snapshot(drawNow); else drawNow();
   }
+  /** Records the time since the last draw that went ahead. */
+  function cadence() {
+    const now = performance.now(), last = previousFrame;
+    previousFrame = now;
+    if (last !== undefined) recordTiming("frameIntervalsMs", now - last);
+  }
   /** `draw` once it has decided to run. */
   function drawNow() {
     if (!engine) return;
@@ -1410,9 +1424,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       return;
     }
     if (options.held?.()) return;
-    const now = performance.now();
-    if (previousFrame !== undefined) recordTiming("frameIntervalsMs", now - previousFrame);
-    previousFrame = now;
+    cadence();
     try {
       geometry();
       // Never present a partial composition; the last complete frame stays on screen until fresh pixels arrive.
@@ -1422,9 +1434,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   /**
    * The drawing half of `drawNow` and all of an owed draw: writes the uniforms of the presented layers and submits all passes.
-   * The first draw after a native paint shows what it uploaded, and is validated like the uploads.
+   * The first draw after a native paint shows what it uploaded, and is validated like the uploads. `drawn`: the generation it shows.
    */
-  function submit(started: number) {
+  function submit(started: number, drawn = publicationGeneration) {
     if (!engine) return;
     const device = drawnPaints < completedPaints ? configuredDevice(output) : undefined;
     forgetOwed();
@@ -1441,7 +1453,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       packLights();
       writeUniforms(dx, tint);
       renderFrame(engine, 16.67);
-      submittedGeneration = publicationGeneration;
+      submittedGeneration = drawn;
       instrumentSlot.current?.afterFrame();
       lightsAfterFrame();
     } catch (error) { failedDraw(error); throw error; }
@@ -1476,7 +1488,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     forgetOwed();
     completedPaints++;
     const size = { ...options.size() };
-    owed = { size, dx, tint, layers: layers.map((layer): Layer => {
+    owed = { size, dx, tint, generation: publicationGeneration, lights: [], layers: layers.map((layer): Layer => {
       const matrix = layer.matrix(), clip = layer.clip?.(dx === 0 ? matrix : new DOMMatrix().translate(dx, 0).multiply(matrix));
       const opacity = layer.opacity(), enabled = layer.effectsEnabled?.() ?? true, ripple = layer.ripple?.(), material = layer.material?.(), motion = layer.compiledMotion?.();
       // An effect handle writes its descriptors in place.
@@ -1487,6 +1499,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         effectsEnabled: () => enabled, material: () => material, compiledMotion: () => motion, transform: () => transform };
       return { ...layer, ...kept };
     }) };
+    // `setEmitters` writes a scene's list in place. The scene itself is not copied: its identity keys what is packed and built from it.
+    for (const layer of owed.layers) {
+      const material = layer.material?.();
+      if (isSceneMaterial(material) && material.kind !== "stage" && material.scene.emitters) owed.lights.push({ scene: material.scene, emitters: material.scene.emitters });
+    }
     resources.scheduledFrames++;
     owedFrame = requestAnimationFrame(() => {
       owedFrame = 0; resources.scheduledFrames--;
@@ -1497,9 +1514,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function drawOwed() {
     const from = owed;
     if (!from || mode !== "gpu" || !registered || lostInfo) return;
-    const live = layers, shift = dx, shade = tint;
+    const live = layers, shift = dx, shade = tint, lights = from.lights.map(light => light.scene.emitters);
     layers = from.layers; owedSize = from.size; dx = from.dx; tint = from.tint;
-    try { submit(performance.now()); } finally { layers = live; owedSize = undefined; dx = shift; tint = shade; }
+    for (const light of from.lights) light.scene.emitters = light.emitters;
+    try { cadence(); submit(performance.now(), from.generation); }
+    finally {
+      layers = live; owedSize = undefined; dx = shift; tint = shade;
+      from.lights.forEach((light, index) => { light.scene.emitters = lights[index]; });
+    }
   }
   /** The owed draw is made, replaced or no longer wanted. */
   function forgetOwed() {
