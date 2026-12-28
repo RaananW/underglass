@@ -14,7 +14,7 @@
 import "@underglass/ui/css";
 import { compileStyle, mountApplicationModule, type CanvasController } from "@underglass/core";
 import { attachStrata, attachStrataFeedback, type StrataFeedbackOptions } from "@underglass/ui/dom";
-import { attachStrataGpu, type StrataGpu } from "@underglass/ui/gpu";
+import { attachStrataGpu, strataScene, type StrataGpu } from "@underglass/ui/gpu";
 
 const params = new URLSearchParams(location.search);
 const host = (id: string) => document.getElementById(id)!;
@@ -115,6 +115,8 @@ const feedback = attachStrataFeedback({ sound: params.has("sound") ? true : unde
 
 window.strataPadProbe = {
   controller, panel: () => panel, scene: () => strata?.scene(panel), refresh: () => strata?.refresh(),
+  // The scene the panel's markup and styles give now, built apart from the helper: what `scene()` is once the helper has noticed every change.
+  build: () => strataScene(panel, { level: "instrument", stage: controller?.container.parentElement ?? undefined }),
   events: () => [...events], clearEvents: () => { events.length = 0; },
   feedback: (options: StrataFeedbackOptions) => { feedback.update(options); },
   instrument: () => (controller?.state() as unknown as { instrument: unknown } | undefined)?.instrument,
@@ -124,7 +126,7 @@ window.strataPadProbe = {
 };
 declare global {
   interface Window { strataPadProbe: {
-    controller: CanvasController | undefined; panel(): HTMLElement; scene(): ReturnType<StrataGpu["scene"]>; refresh(): void;
+    controller: CanvasController | undefined; panel(): HTMLElement; scene(): ReturnType<StrataGpu["scene"]>; build(): ReturnType<typeof strataScene>; refresh(): void;
     events(): { id: string; type: string; detail?: unknown }[]; clearEvents(): void;
     instrument(): unknown; state(): ReturnType<CanvasController["state"]> | undefined; feedback(options: StrataFeedbackOptions): void; counts(): { mode: string; captures: number; uploads: number; geometryUpdates: number } | undefined;
   } }
