@@ -59,10 +59,21 @@ async function open(browser, { dpr = 1, width = 1280, height = 900, gpu = true, 
   return { context, page, errors };
 }
 const gallery = (page, call, ...args) => page.evaluate(([call, args]) => window.instrumentGallery[call](...args), [call, args]);
-/** Waits until every Instrument layer is built (or the level has none) and the compositor is idle. */
-// On the GPU at the Instrument level the scene must exist first: it is reported a little after the level changes, and
-// GPU mode starting by itself (rather than from a press) can leave the test there before it is.
+/**
+ * Waits until every Instrument layer is built from what the page asks for now (or the level has none) and the compositor is idle.
+ * On the GPU at the Instrument level the scene must exist first: it is reported a little after the level changes, and
+ * GPU mode starting by itself (rather than from a press) can leave the test there before it is.
+ */
 async function settle(page) {
+  // "Nothing is pending" is also true in the frame between a switch and the rebuild it causes, so first every panel's scene
+  // must have the materials its styles give now: a scene set before the switch still has the old character's or theme's.
+  await page.waitForFunction(() => { const gallery = window.instrumentGallery, controller = window.showcase.controller;
+    if (controller.state().mode !== "gpu" || gallery?.level !== "instrument") return true;
+    return [...controller.container.querySelectorAll(":scope > .ug-panel")].filter(panel => panel.checkVisibility()).every(panel => {
+      const scene = gallery.scene(panel);
+      return scene && JSON.stringify(scene.materials) === JSON.stringify(gallery.build(panel).materials); }); }, null, { timeout: 60000 });
+  // The scene is set; core reports its layer as pending from the frame that draws it.
+  await page.evaluate(() => window.showcase.controller.settle());
   await page.waitForFunction(() => { const state = window.showcase.state(), i = state.instrument;
     if (!i) return !(state.mode === "gpu" && window.instrumentGallery?.level === "instrument");
     return !i.compile.building && i.layers.every(layer => layer.status !== "pending"); }, null, { timeout: 60000 });
