@@ -178,9 +178,6 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   it writes an attribute before each look, and both of its answers must change. What is left: a stage that is covered
   at every place (up to 12 by 12) is still refused at `enable()`, and a free gap between those places is not found.
   The home page still moves its header out of the way while the check runs; doing without that was not tried.
-- **One browser test fails now and then on `main`.** `ui-structural-forms.test.mjs` ("two Dialogs, a plate and a
-  flush one", DPR 2) failed 1 of 24 runs on `main`'s core and 1 of 48 after the change to when writes are drawn, each
-  time with one to five pixels outside the plate's box at its top or left edge. Not investigated.
 - **Not tried on a real phone since:** the tilt on the home page's deck, the Instrument gallery's one-panel pages,
   and whether the gallery is fast enough there.
 
