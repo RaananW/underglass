@@ -279,23 +279,49 @@ test("refused calls throw and change nothing", async ({ page }) => {
   await expect(page.locator("#card-clicks")).toHaveText("1");
 });
 
+/** Holds the page's clock, which a transition reads every frame, until `release`: a run then moves only as `exitTo` moves the clock. */
+const hold = page => page.evaluate(() => {
+  const real = performance.now.bind(performance), own = { at: real(), lost: 0 };
+  performance.now = () => own.at ?? real() - own.lost;
+  window.heldClock = { advance: ms => { own.at += ms; }, release: () => { own.lost = real() - own.at; own.at = undefined; } };
+});
+/** Where the stage's exit is: the effect's progress, whether the children are mounted and how many runs have ended. */
+const exit = page => page.evaluate(() => {
+  const state = window.transitionProbe.state();
+  return { progress: state.decorativeEffects.find(entry => entry.id === "stage")?.effects[0].parameters.amount, mounted: !!document.querySelector("#stage-card"), ended: state.completions.length };
+});
+/** Moves the held clock on, a little each frame, until the stage's exit has reached `progress`. */
+const exitTo = (page, progress) => page.waitForFunction(progress => {
+  if (window.transitionProbe.state().decorativeEffects.find(entry => entry.id === "stage")?.effects[0].parameters.amount >= progress) return true;
+  window.heldClock.advance(10);
+  return false;
+}, progress);
+
 // `Presence` with an effect as its exit and enter: the children stay mounted, inert, through the exit, the layer shows
 // nothing between the end of the exit and the commit that removes them, and the hold ends with that commit. The enter
-// brings new children in, interactive at its end.
+// brings new children in, interactive at its end. The exit is looked at by its progress, with the clock held, so a slow
+// screenshot is still one of the middle of it; the burn has eaten the whole stage from a progress of about 0.9. Every frame of a
+// moving exit is recorded below ("no frame shows a Presence's children again").
 for (const strict of [false, true]) for (const mode of ["default", "sync"]) {
   test(`Presence exits and enters through an effect mode=${mode} strict=${strict}`, async ({ page }) => {
     const messages = watch(page);
     await ready(page, { strict });
     const neutral = await pixels(page, `presence-neutral-${mode}-${strict}`);
+    await hold(page);
     await page.evaluate(mode => window.transitionProbe.showStage(false, mode), mode);
-    await page.waitForTimeout(500);
-    const exiting = await pixels(page, `presence-exiting-${mode}-${strict}`);
-    expect(changed(region(exiting, STAGE), region(neutral, STAGE))).toBeGreaterThan(500);
-    expect(blank(region(exiting, STAGE))).toBe(false);
-    expect(region(exiting, CARD)).toEqual(region(neutral, CARD));
-    await expect(page.locator("#stage-card")).toHaveCount(1);
+    for (const progress of [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75]) {
+      await exitTo(page, progress);
+      const before = await exit(page), exiting = await pixels(page, `presence-exiting-${mode}-${strict}`);
+      expect(await exit(page), "the exit stands still for its screenshot").toEqual(before);
+      expect(before, `the children stay mounted at ${progress}`).toMatchObject({ mounted: true, ended: 0 });
+      expect(blank(region(exiting, STAGE)), `the stage is blank at ${progress} of its exit`).toBe(false);
+      expect(changed(region(exiting, STAGE), region(neutral, STAGE)), `the effect shows at ${progress}`).toBeGreaterThan(500);
+      expect(changed(region(exiting, CARD), region(neutral, CARD)), `the card beside it is untouched at ${progress}`).toBe(0);
+    }
     await press(page, "#stage-input");
     expect(await page.evaluate(() => document.activeElement?.id ?? "")).not.toBe("stage-input");
+    expect(await exit(page), "the press came during the exit").toMatchObject({ mounted: true, ended: 0 });
+    await page.evaluate(() => window.heldClock.release());
     await page.waitForFunction(() => window.transitionProbe.state().completions.length === 1);
     await expect(page.locator("#stage-card")).toHaveCount(0);
     expect(blank(region(await pixels(page, `presence-gone-${mode}-${strict}`), STAGE))).toBe(true);
