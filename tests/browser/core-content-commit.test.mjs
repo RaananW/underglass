@@ -63,6 +63,8 @@ for (const dpr of [1, 2]) {
       // its own, which are not the commit's.
       const row = { dpr, characters: text.length, commits: 0, paints: 0, captures: 0, draws: 0, geometryUpdates: 0, perCharacter: [], changedPixels: changes };
       for (const character of text) {
+        // The screenshot raises a paint of its own, whose draw is the next frame callback's: let it pass before counting.
+        await page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve)); });
         const before = await read();
         await page.keyboard.type(character);
         await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => requestAnimationFrame(resolve)); });
