@@ -176,6 +176,13 @@ for (const dpr of [1, 2]) test(`P0.2/P0.3/P0.5 relief material pass keeps pixels
     expect(afterTyping.counts.uploads, "typing captures fresh pixels").toBeGreaterThan(beforeTyping.counts.uploads);
     expect(afterTyping.pixels.some((pixel, index) => pixel.slice(0, 3).some((channel, c) => Math.abs(channel - beforeTyping.pixels[index][c]) > 40)), "typed text drawn").toBe(true);
     await page.keyboard.press("Tab");
+    // Moving focus repaints the panel. That paint is captured before the measurement starts: the page's own paint listener
+    // was added first, so it has run when this one does.
+    await page.evaluate(() => new Promise(resolve => {
+      const stage = document.getElementById("stage");
+      stage.addEventListener("paint", () => resolve(), { once: true });
+      stage.requestPaint();
+    }));
 
     // P0.3: animated relief with extra primitives, 300 frames each, no capture.
     report.cost = [];
