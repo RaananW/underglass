@@ -355,6 +355,12 @@ effect, material and emitter update.
 Changes the browser makes (a resize, a scroll, a new device pixel ratio) are drawn in
 the call that learns of them, so they are in the frame that shows the change.
 
+A layer that grows needs a new capture, which is presented two frames later or more. Until then the layer is drawn at its new
+place from its last capture (and with the material scene of that capture), so the part it gained is empty, and takes no native hits before it is
+drawn. The other layers move on meanwhile. The browser cannot clip the hits of a rotated or tilted layer exactly
+([WICG html-in-canvas#186](https://github.com/WICG/html-in-canvas/issues/186)): until its capture is drawn, a layer that is not
+turned by a multiple of 90 degrees also takes hits in some of the part it gained, and a tilted one in all of it.
+
 ### Transient structure
 
 A layer whose element has left the document (`Detached enrolled layer`) or has no area

@@ -210,6 +210,10 @@ export class CanvasRuntime {
   private readonly mutation: MutationObserver;
   /** Watches the frame, every layer and the ancestors that can change layer geometry. */
   private readonly resize: ResizeObserver;
+  /** Reports what `resize`, which observes content boxes, does not: a layer that only its padding or border resized. */
+  private readonly borders: ResizeObserver;
+  /** A write resized a layer (`reconcile`), and the browser has not reported a resize since: one of the observers draws it. */
+  private resizeWritten = false;
   /** `prefers-reduced-motion` query; keeps GPU but stops controller motion (see the `change` listener). */
   private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
   /** `forced-colors` query; a change recaptures every layer because painted content changes. */
@@ -346,7 +350,7 @@ export class CanvasRuntime {
   /** Environment inputs mirrored from listeners; reported as `state().environment`. */
   private readonly environment = { visible: !document.hidden, reducedMotion: this.reduced.matches, forcedColors: this.forced.matches };
   /** Ledger of runtime-owned observers, listeners, frames and owners; reported as `state().runtimeResources`. */
-  private readonly resources = { mutationObservers: 1, resizeObservers: 1, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, stageWaits: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0 };
+  private readonly resources = { mutationObservers: 1, resizeObservers: 2, environmentListeners: 0, controllerFrames: 0, visibilityWaiters: 0, stageWaits: 0, enrolledLayers: 0, animationOwners: 0, decorativeEffects: 0, transitionEffects: 0, materials: 0, nativeMotions: 0, declarativeMotions: 0 };
 
   /**
    * Validates options, creates the renderer (which validates the hosts and calls `options.mount`
@@ -382,6 +386,13 @@ export class CanvasRuntime {
       if (this.core.phase() !== "gpu" && this.core.phase() !== "admitting"
         && [...this.registry.values()].some(layer => layer.origin && layer.origin !== "top-left"
           || !layer.preserveStyles && contentTransformBox(getComputedStyle(layer.element)))) this.presentation("dom");
+      this.reconcile();
+      this.checkPolicy();
+    }));
+    // Created behind `resize`, so it is called after it: whatever that one has reconciled is left alone.
+    this.borders = new ResizeObserver(() => this.inRendering(() => {
+      if (this.stopped || this.core?.phase() !== "gpu" || !this.resizeWritten && this.sizeSignature() === this.admittedSize) return;
+      this.invalidatePolicy();
       this.reconcile();
       this.checkPolicy();
     }));
@@ -447,6 +458,7 @@ export class CanvasRuntime {
     } catch (error) {
       this.mutation.disconnect();
       this.resize.disconnect();
+      this.borders.disconnect();
       this.resources.mutationObservers = this.resources.resizeObservers = 0;
       throw error;
     }
@@ -455,7 +467,7 @@ export class CanvasRuntime {
     this.resize.observe(options.ordinaryHost.parentElement!);
     // A browser without the device-pixel box (Safari) keeps the bitmap rounded from the frame size.
     try { this.resize.observe(options.outputCanvas, { box: "device-pixel-content-box" }); } catch { /* see `size()` */ }
-    for (const layer of this.registry.values()) this.resize.observe(layer.element);
+    for (const layer of this.registry.values()) { this.resize.observe(layer.element); this.borders.observe(layer.element, { box: "border-box" }); }
     // Hiding pauses scheduling and motion without revoking GPU; showing resumes it and refreshes captures.
     this.listen(document, "visibilitychange", () => {
       this.environment.visible = !document.hidden;
@@ -1275,6 +1287,7 @@ export class CanvasRuntime {
     this.resources.enrolledLayers++;
     this.revision++;
     this.resize.observe(definition.element);
+    this.borders.observe(definition.element, { box: "border-box" });
     this.presentation(this.core?.phase() === "gpu" || this.core?.phase() === "admitting" ? "gpu" : "dom");
     this.reconcileMembership();
     let active = true;
@@ -1294,6 +1307,7 @@ export class CanvasRuntime {
         this.resources.animationOwners--;
       }
       this.resize.unobserve(definition.element);
+      this.borders.unobserve(definition.element);
       this.registry.delete(definition.id);
       this.frozenPivots.delete(definition.id);
       this.invalidatePolicy();
@@ -1518,6 +1532,7 @@ export class CanvasRuntime {
       if (this.core.phase() === "admitting") { this.core.reconcileGeometry(); return; }
       if (this.membershipCommitPending) { this.core.reconcileGeometry(); return; }
       const signature = this.sizeSignature();
+      if (!written) this.resizeWritten = false;
       if (signature === this.admittedSize) {
         // A write that moved no geometry asks for no draw (#334): a content-only commit's pixels are drawn by the paint that
         // uploads them, and a writer of anything else a draw shows (an effect, a material, an opacity) asks for its own draw.
@@ -1525,7 +1540,8 @@ export class CanvasRuntime {
         return;
       }
       this.admittedSize = signature;
-      this.core.reconcile();
+      this.resizeWritten = written;
+      this.core.reconcile(written);
     }
     catch (error) { console.error("Underglass reconciliation failed", error); this.recover(`Native/GPU reconciliation failed: ${String(error)}`); }
     // A reconcile can move and resize what the draw that ran it measured.
@@ -2765,6 +2781,7 @@ export class CanvasRuntime {
     this.stopped = true;
     this.mutation.disconnect();
     this.resize.disconnect();
+    this.borders.disconnect();
     this.viewportAncestors.clear();
     this.externalAncestors.clear();
     this.viewportGeometry = new WeakMap();
