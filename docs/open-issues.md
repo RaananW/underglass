@@ -112,10 +112,11 @@ different from currently failing supported code.
   Canary, idle machine) the first layer is back after 45 to 70 ms and the last after 224 to 278 ms (14 to 17 frames, 12 switches); knobs, faders and toggles
   are missing or flat meanwhile. GPU stays on and no stale part is drawn. It is the trade-off recorded for a changed light or environment
   ([S1](archive/instrument-phase2.md)); updating materials in place, or building the new scenes before the old ones go, would remove it.
-- **Open: a character set above the root by keyboard reaches the other panels late (2026-12-28).** The showcase sets `data-strata-character` on the document
-  element, which `attachStrataGpu` does not observe. A press of the pointer reads every panel anyway; a key press reads only its own panel, so the others keep
-  the old character until the 500 ms poll (73 to 525 ms over 20 switches with Enter; a pointer takes 1 to 3 frames).
-  An application can call `refresh()` after such a change.
+- **Open: a character or theme set above the root reaches the panels at the poll unless the application calls `refresh()` (2026-12-28).** `attachStrataGpu`
+  does not observe elements above its root. A press of the pointer reads every panel anyway; a key press reads only its own panel, so without `refresh()` the
+  others follow at the 500 ms poll (73 to 525 ms over 20 switches with Enter; a pointer takes 1 to 3 frames). The showcase did this for a character switched by
+  keyboard and now calls `refresh()` after the change (`showcase-instrument.test.mjs`); the playground page `ui-gpu` still sets the theme on the document
+  element without it. Whether the helper should observe these attributes above its root by itself is undecided.
 
 ## Phone and frame-cost findings (2026-11-18)
 
