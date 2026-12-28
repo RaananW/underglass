@@ -430,6 +430,13 @@ export class CanvasRuntime {
           this.reconcile();
           return true;
         },
+        // The frame callback is asked for anew, behind the callbacks the page and the clock asked for in this frame, so one
+        // draw shows what they write in the next frame together with what this paint uploaded.
+        leaveDraw: () => {
+          this.dropLeadFrame();
+          this.requestDraw(true);
+          return !!this.drawFrame;
+        },
         // Called by the renderer when it moves the root: to the output canvas at admission ("gpu") and back
         // on recovery, disable or disposal ("dom"). DOM recovery also hands owned animations back.
         presentation: mode => {
@@ -1442,6 +1449,8 @@ export class CanvasRuntime {
    * behind the callback every writer of this frame has asked for, whether a writer asks before it writes or after.
    * From the next frame on, the writers of a frame (several loops, transitions, a component helper) run first and
    * the one shared callback draws them together, once.
+   *
+   * It also makes the draw a native paint owes: what the paint of the frame before uploaded (`leaveDraw`).
    */
   private requestDraw(lead = false) {
     if (!lead) this.drawWanted = true;
@@ -1462,7 +1471,7 @@ export class CanvasRuntime {
     this.drawFrame = requestAnimationFrame(() => this.inRendering(() => {
       this.drawFrame = 0;
       this.resources.controllerFrames--;
-      if (this.drawWanted) this.drawWritten();
+      if (this.drawWanted || this.core?.owesDraw()) this.drawWritten();
     }));
   }
   /**
@@ -1470,14 +1479,19 @@ export class CanvasRuntime {
    * so a lead frame that is already pending is asked for anew, behind the frame that task asked for.
    */
   private drawWritten(behind = false) {
+    const written = this.drawWanted;
     this.drawWanted = false;
     try { this.core?.draw(); } catch (error) { this.recover(`Geometry/draw failure: ${String(error)}`); return; }
-    if (behind && this.drawFrame) {
-      cancelAnimationFrame(this.drawFrame);
-      this.drawFrame = 0;
-      this.resources.controllerFrames--;
-    }
-    this.requestDraw(true);
+    if (behind) this.dropLeadFrame();
+    // A draw made only for a paint leads no writer: the next paint asks for its own callback.
+    if (written || behind) this.requestDraw(true);
+  }
+  /** Cancels the pending draw callback, if there is one. */
+  private dropLeadFrame() {
+    if (!this.drawFrame) return;
+    cancelAnimationFrame(this.drawFrame);
+    this.drawFrame = 0;
+    this.resources.controllerFrames--;
   }
   /**
    * Coalesces reconciliation requests from one React commit (host, every Surface

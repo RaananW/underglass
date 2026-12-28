@@ -334,6 +334,13 @@ effect, material and emitter update.
   callback then moves behind that writer's. So a frame loop is drawn in the frame it
   wrote in, whichever way it asks for its frames, and several loops in one frame (yours,
   a transition, a component library's) share one draw from their second frame on.
+- **New DOM content, one frame later.** A layer's new pixels are uploaded in the browser's `paint` event, after the frame
+  callbacks. A WebGPU draw made in that event is presented with the next frame (Chrome Canary 158.0.8114.0 and
+  162.0.8242.0), so the paint uploads and leaves its draw to the next frame's callback, which shows the new pixels
+  together with what that frame writes: one draw, presented when the paint's own would have been. If that callback
+  must not draw (a new composition is being prepared), it draws what the paint left. The paint draws itself when it
+  publishes a new composition, when the output was resized, during admission, and on the polyfill.
+  `settle()` waits for that draw.
 - **Between frames.** A write from a task that is not a frame callback (a timer, an
   event) is drawn when that task ends, unless the frame's draw is already waiting.
 - **Around an enrolment.** A new layer holds the last complete frame until it is captured.
@@ -402,6 +409,9 @@ keyframe edit, a stylesheet edit), so the check runs in every frame rather than 
   cancels the others with `DOM recovery`.
 - **Every other draw**, and every check made for a mutation, a resize, a React commit, a native paint or admission,
   runs a full pass: a verdict is never kept across a callback or a task.
+- **A native paint** runs its pass before it uploads. Its draw is the next frame callback's
+  ([above](#when-writes-are-drawn)) and runs that callback's pass, so what is written between the two is checked
+  before it is drawn.
 - **A frame that decides a held layer** ([transient structure](#transient-structure)) runs one more pass, in the
   frame callback asked for when the layer was held, and the draw that follows runs its own.
 

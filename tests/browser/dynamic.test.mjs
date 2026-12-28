@@ -202,6 +202,8 @@ for (const dpr of [1, 2]) {
         window.integrationProbe.render();
       });
       await page.waitForFunction(() => window.integrationProbe.state().resources.paintWaits === 1);
+      // The last paint before the hold is drawn by the next frame's callback: let it pass before counting draws.
+      await page.evaluate(async () => { for (let frame = 0; frame < 3; frame++) await new Promise(resolve => requestAnimationFrame(resolve)); });
       const before = await state(page);
       const barrier = await page.evaluate(() => {
         window.integrationProbe.layout({ left: 50, width: 310 }); window.integrationProbe.extra(1);

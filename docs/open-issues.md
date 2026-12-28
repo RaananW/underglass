@@ -128,15 +128,27 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   structural half: on the Instrument gallery with a knob turning, every write drops the cached structural checks, and
   the first `getAnimations()` of the next pass makes the browser compute the pending style. That is about 1.9 ms of
   the policy's 2.6 ms a draw on a desktop window, and about 8 ms of 9 ms on an emulated phone with the CPU slowed four
-  times. With the style already computed, `getAnimations()` itself takes 0.02 to 0.2 ms. The browser would compute
-  some of that style later in the frame anyway; how much a pass adds is not measured. The layout reads are small: 30
+  times. With the style already computed, `getAnimations()` itself takes 0.02 to 0.2 ms. The browser needs that style and
+  layout in the frame anyway: a trace shows one layout a frame, the forced one, and none after it. Without the check
+  and the reconcile of the mutation observer (an experiment) the page spent a median 4 to 6% less, with as many style
+  recalculations. The layout reads are small: 30
   a frame on a page of seven layers, 0.4 µs each on the desktop and 2.5 µs on the slowed CPU, 1% of the frame or less.
   Also left: a source check still reads every keyframe (`getKeyframes()` and its signature, about two thirds of a
   check), because nothing signals a keyframe edit. Closure: keep the structural checks across a write that cannot
-  change their answer, or make them once per frame, and measure the same pages.
+  change their answer, if that saving is ever worth the risk of missing a violation.
+- **A frame that wrote the DOM was drawn twice: resolved.** Core's frame callback drew it, and the native paint drew the new
+  captures again, although the browser presents a draw made in the paint event only with the next frame, where the next
+  callback's draw replaced it. The paint now leaves that draw to the callback ([api](api.md#when-writes-are-drawn)).
+  On the Instrument gallery with a knob turning: one draw a frame instead of two and three policy passes instead of four, with the
+  same uploads and layouts. The main thread spent a median 12 to 14% less a frame on a desktop window, and 10 to 15% less on an
+  emulated phone (24 to 48 interleaved blocks a row, Canary 162.0.8242.0).
+- **A resized layer that turns or scales about its centre is hit at its new place one frame before it is drawn there.** Found
+  on 2026-12-27 (Canary 162.0.8242.0): when a stylesheet widens such a layer behind core's frame callback, the resize
+  observer applies the native geometry of the new size in that frame, while the frame shows the draw made before it.
+  Closure: draw the presented textures with the new geometry in the call that learns of the resize.
 - **The clock for playing effects draws apart from the shared draw.** Since writes are drawn once per frame
   ([api](api.md#when-writes-are-drawn)), a page that plays an owned animation or an effect and also writes in that
-  frame is still drawn twice in it, as before that change.
+  frame is still drawn twice in it, as before that change. A page that writes only the DOM meanwhile is drawn once.
 - **The output canvas is drawn whole, whatever part of it is in the window.** A stage taller than the window (the
   gallery's on a phone, three windows tall) costs its whole height in every frame. Drawing only the part in view
   would have to keep the part that scrolls into view fresh, which a scroll the compositor does on its own makes hard.
