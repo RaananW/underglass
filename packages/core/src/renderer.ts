@@ -711,7 +711,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     lightFrame.clear();
     const frame = frameSize();
     for (const layer of layers) {
-      const material = layer.material?.();
+      const material = drawnMaterial(layer);
       if (!material || !isSceneMaterial(material) || material.scene.format !== "strata-scene") continue;
       const scene = material.scene as (ReliefScene | InstrumentScene) & SceneLight;
       if (scene.emitters === undefined && scene.protected === undefined) continue;
@@ -902,7 +902,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     );
     if (!controller) return;
     controller.frame(layers.map((layer): InstrumentLayerInput => {
-      const material = layer.material?.();
+      const material = drawnMaterial(layer);
       const matrix = shift === 0 ? layer.matrix() : new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
       return { id: layer.id, scene: material?.kind === "instrument" ? material.scene : undefined, matrix,
         clip: layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.extent.width, height: layer.extent.height },
@@ -934,11 +934,14 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function writeUniforms(shift: number, shade: number) {
     const size = frameSize();
-    layers.forEach((layer, index) => {
+    layers.forEach((live, index) => {
+      // Everything about a cropped layer is read from one material, the one it is drawn with.
+      const held = cropped.has(live.element) ? drawnMaterial(live) : undefined, layer = held ? { ...live, material: () => held } : live;
       const pass = passes[index]!;
       const block = layerUniforms(layer, size.dpr, size, shift, shade, pass.custom, !!options.compiled, pass.uniforms);
       if (pass.custom?.relief) {
-        const material = layer.material?.();
+        const material = drawnMaterial(layer);
+        if (material && !cropped.has(layer.element)) wholeMaterials.set(layer.element, material);
         // An instrument layer's face is its relief primitives plus the objects drawn at the Relief level this frame.
         const scene = material?.kind === "instrument"
           ? instrumentFaceScene(material.scene, instrumentSlot.current?.stepped(layer.id) ?? material.scene.objects.map((_, object) => object))
@@ -1037,6 +1040,17 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // Last native geometry applied per element, so `geometry` only re-applies it when something changed.
   const nativeMatrices = new WeakMap<Element, DOMMatrix>();
   const nativeClips = new WeakMap<Element, string>();
+  // The extent each layer was last drawn with (CSS px). A layer that grew is on screen at its old extent until its new
+  // capture is presented, and native hits reach no further than what is on screen (`showExtents`, `geometry`).
+  const shownExtents = new WeakMap<Element, { width: number; height: number }>();
+  // Set while a native paint publishes: the browser presents its draw with the next frame, whose callback then moves the hits.
+  let painting = false, placing = 0;
+  // Whether a draw has trimmed the presented layers (`trimToCaptures`) since the last one that covered them whole.
+  let trimmed = false;
+  // The layers whose box is larger than their last capture, as of the last trim, and the material each scene layer was last
+  // drawn whole with (`drawnMaterial`).
+  const cropped = new Set<Element>();
+  const wholeMaterials = new WeakMap<Element, MaterialDescriptor>();
   // What each layer's applied geometry was computed from when it was last read back (see `geometry`), and the native paints
   // so far: whatever could make the browser drop or change a geometry (a move in the DOM, a resize, a restyle) also paints.
   const nativeInputs = new WeakMap<Element, readonly unknown[]>();
@@ -1122,6 +1136,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     attributedRequest = unattributedRequest = false;
     resources.paintWaits = 0;
     if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
+    if (placing) { cancelAnimationFrame(placing); placing = 0; resources.scheduledFrames--; }
     if (motionFrame) {
       cancelAnimationFrame(motionFrame.id);
       motionFrame.reject(new Error("GPU-only motion interrupted by topology change or device loss"));
@@ -1187,8 +1202,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * (removed by the page) is not cleared: the browser refuses it, and it holds no hit region there.
    */
   function clearGeometry(removeProbe = true) {
+    trimmed = false;
+    cropped.clear();
     // A repeated DOM transition with nothing applied keeps the last cleared record.
     if (nativeOrder.length) clearedGeometry = nativeOrder.map(layer => {
+      shownExtents.delete(layer.element);
       if (inHost(layer.element)) nativeHost().clearElementGeometry(layer.element);
       return { id: layer.element.id, identity: inHost(layer.element) && layer.element.hasAttribute("drawable")
         ? nativeHost().getElementTransform(layer.element).isIdentity : null };
@@ -1355,6 +1373,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       nativeMatrices.delete(layer.element);
       nativeClips.delete(layer.element);
       nativeInputs.delete(layer.element);
+      shownExtents.delete(layer.element);
       clearedGeometry.push({ id: layer.element.id, identity: inHost(layer.element) && layer.element.hasAttribute("drawable")
         ? nativeHost().getElementTransform(layer.element).isIdentity : null });
       applied = true;
@@ -1362,11 +1381,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     const revision = options.geometryRevision?.(), frame = options.size();
     const origin = options.nativeOrigin?.() ?? { x: 0, y: 0 };
     for (const layer of ordered) {
-      if (!layer.element.isConnected || !layer.element.hasAttribute("drawable") || layer.element.closest("canvas") !== host) {
+      if (!presentable(layer.element)) {
         throw new Error(`Required current original drawable/owner unavailable: ${layer.id}`);
       }
       const transform = layer.transform?.();
-      const inputs = revision === undefined || !transform ? undefined : [transform, revision, nativePaints, layer.element.offsetWidth, layer.element.offsetHeight,
+      const shown = shownExtents.get(layer.element);
+      const inputs = revision === undefined || !transform ? undefined : [transform, revision, nativePaints, layer.element.offsetWidth, layer.element.offsetHeight, shown,
         frame.width, frame.height, frame.dpr, origin.x, origin.y, dx];
       const last = nativeInputs.get(layer.element);
       if (!orderChanged && inputs && last && inputs.every((value, index) => value === last[index])) continue;
@@ -1379,7 +1399,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       validateGeometry(nativeMatrix);
       const previous = nativeMatrices.get(layer.element);
       // Default clip is the element's whole border box in layer-local CSS pixels.
-      const clip = layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.element.offsetWidth, height: layer.element.offsetHeight };
+      let clip = layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.element.offsetWidth, height: layer.element.offsetHeight };
+      // Not for a tilted layer, whose clip has no exact hits. A rotated clip is hit by its bounding box, which holds all that is drawn
+      // and less of what is not than no clip would (crbug.com/573454036, WICG html-in-canvas#186).
+      if (shown && matrix.is2D && (clip.x + clip.width > shown.width || clip.y + clip.height > shown.height)) {
+        clip = { x: clip.x, y: clip.y, width: Math.max(0, Math.min(clip.width, shown.width - clip.x)), height: Math.max(0, Math.min(clip.height, shown.height - clip.y)) };
+      }
       const clipKey = JSON.stringify(clip);
       // Compare matrix components exactly; any change in order, clip or matrix re-applies the geometry.
       // All 16 coefficients: a tilt or perspective change can keep a..f.
@@ -1398,11 +1423,84 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     nativeOrder = [...ordered];
     return applied;
   }
+  /** Whether an element can hold native geometry: a drawable in the capture host. */
+  function presentable(element: HTMLElement) {
+    return element.isConnected && element.hasAttribute("drawable") && element.closest("canvas") === host;
+  }
+  /** The layers drawn at another size than their hits reach. One drawn for the first time has no hits to move: its size is taken over. */
+  function resizedLayers() {
+    return layers.filter(layer => {
+      const shown = shownExtents.get(layer.element);
+      if (!shown) shownExtents.set(layer.element, layer.extent);
+      return shown && (shown.width !== layer.extent.width || shown.height !== layer.extent.height);
+    });
+  }
+  /** Takes over the extents the layers are drawn with now; returns whether one changed. */
+  function showExtents() {
+    const resized = resizedLayers();
+    for (const layer of resized) shownExtents.set(layer.element, layer.extent);
+    return resized.length > 0;
+  }
   /**
-   * Draws one frame if GPU is presented: re-applies geometry, skips (and requests a paint) while the composition
-   * is incomplete, writes uniforms and submits all passes. Does nothing while hidden or after device loss. A
-   * failing `policy` triggers recovery, and a `held` state draws nothing; a draw error triggers recovery and is rethrown. A drawn frame's
-   * `frameWorkMs` runs from before the policy check to the end.
+   * `geometry` after `showExtents` changed one. The browser keeps its answer for a point it was just asked about until the DOM
+   * changes, whatever `updateElementGeometry` says (Canary 162.0.8244.0, see `verifyProjectiveHits`): under a pointer at rest a part
+   * that has just been drawn would stay out of reach. An attribute that nothing styles or observes is such a change.
+   */
+  function placeExtents() {
+    if (!geometry()) return;
+    output.setAttribute("data-underglass-hits", "");
+    output.removeAttribute("data-underglass-hits");
+  }
+  /**
+   * The material a layer is drawn with. A scene built for a layer's new box would put its parts where the last capture does not
+   * have them, and outside the box that capture covers: until the new capture is there, the layer keeps the scene of the last one.
+   */
+  function drawnMaterial(layer: Layer) {
+    const material = layer.material?.();
+    if (!cropped.has(layer.element) || !material || !isSceneMaterial(material)) return material;
+    const whole = wholeMaterials.get(layer.element);
+    return whole && whole.kind === material.kind && isSceneMaterial(whole)
+      && (whole.scene.extent.width !== material.scene.extent.width || whole.scene.extent.height !== material.scene.extent.height) ? whole : material;
+  }
+  /** Trims each presented layer to what its last capture holds of its present box, for a draw made before the new captures. */
+  function trimToCaptures() {
+    cropped.clear();
+    for (const layer of layers) {
+      const boxWidth = layer.element.offsetWidth, boxHeight = layer.element.offsetHeight;
+      const width = Math.min(layer.contentExtent.width, boxWidth), height = Math.min(layer.contentExtent.height, boxHeight);
+      if (width < boxWidth || height < boxHeight) cropped.add(layer.element);
+      if (layer.extent.width !== width || layer.extent.height !== height) layer.extent = { width, height };
+    }
+  }
+  /** Moves the hits to the extents a native paint has drawn, in the callback of the frame that presents that draw. */
+  function placeNextFrame() {
+    if (placing || !resizedLayers().length) return;
+    resources.scheduledFrames++;
+    placing = requestAnimationFrame(placeDrawn);
+  }
+  /** `placeNextFrame`'s callback. While a layer is out of the document the runtime decides what is presented, and its next draw places the hits. */
+  function placeDrawn() {
+    placing = 0; resources.scheduledFrames--;
+    if (mode !== "gpu" && mode !== "admitting" || lostInfo || !layers.every(layer => presentable(layer.element)) || !showExtents()) return;
+    try { placeExtents(); } catch (error) { void recover(`Native geometry failure: ${String(error)}`).catch(reportFailure); }
+  }
+  /**
+   * Whether the presented composition can still be drawn although it does not cover the current layout: the same layers with
+   * the same passes on the same output, of which some were only resized. Each is drawn from its last capture, no larger than that
+   * capture (`trimToCaptures`), and everything else moves on, while the new captures are prepared.
+   */
+  function outgrown() {
+    if (mode !== "gpu" || !active || membershipPending || layers.length !== current.length) return false;
+    const size = options.size();
+    return output.width === size.bitmapWidth && output.height === size.bitmapHeight && active.size.dpr === size.dpr
+      && layers.every((layer, index) => layer.id === current[index]!.id && layer.element === current[index]!.element
+        && layer.coverage.slot === logicalSlots.get(layer.id) && layer.coverage.capturedSlot === layer.coverage.slot && customOf(layer) === admittedCustom[index]);
+  }
+  /**
+   * Draws one frame if GPU is presented: re-applies geometry, writes uniforms and submits all passes. While the composition
+   * is incomplete it requests a paint, and draws only where layers merely outgrew their captures (`outgrown`). Does nothing while
+   * hidden or after device loss. A failing `policy` triggers recovery, and a `held` state draws nothing; a draw error triggers recovery
+   * and is rethrown. A drawn frame's `frameWorkMs` runs from before the policy check to the end.
    */
   function draw() {
     if (!engine || !registered || mode !== "gpu" && mode !== "admitting" || lostInfo || options.isPaused?.()) return;
@@ -1425,12 +1523,18 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     }
     if (options.held?.()) return;
     cadence();
+    let drawn = publicationGeneration;
     try {
-      geometry();
+      const whole = !membershipPending && !pending && complete(), draws = whole || outgrown();
+      // A size that was changed back before the browser reported it is whole again, with the extents of the draw between.
+      if (draws && (trimmed || !whole)) { trimToCaptures(); trimmed = !whole; }
+      if (draws && !painting && showExtents()) placeExtents(); else geometry();
       // Never present a partial composition; the last complete frame stays on screen until fresh pixels arrive.
-      if (membershipPending || pending || !complete()) { metrics.incompleteFramesSkipped++; requestPaint(); return; }
+      if (!whole) requestPaint();
+      if (!draws) { metrics.incompleteFramesSkipped++; return; }
+      drawn = whole ? publicationGeneration : submittedGeneration;
     } catch (error) { failedDraw(error); throw error; }
-    submit(started);
+    submit(started, drawn);
   }
   /**
    * The drawing half of `drawNow` and all of an owed draw: writes the uniforms of the presented layers and submits all passes.
@@ -1575,7 +1679,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   async function settle() {
     const deadline = performance.now() + SETTLE_TIMEOUT_MS;
     const paints = completedPaints;
-    while (scheduled || work || preparation || pending || mode === "gpu" && instrumentSlot.loading || paintRequested && completedPaints === paints || drawnPaints < Math.min(completedPaints, paints + 1)) {
+    while (scheduled || placing || work || preparation || pending || mode === "gpu" && instrumentSlot.loading || paintRequested && completedPaints === paints || drawnPaints < Math.min(completedPaints, paints + 1)) {
       if (performance.now() > deadline) throw new Error(`Native refresh did not settle within ${SETTLE_TIMEOUT_MS} ms`);
       if (work) await work;
       else if (preparation) await preparation;
@@ -1656,8 +1760,10 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * With `prepare` (first admission, before the root moves into the canvas, so the ordinary DOM is still presented) it only
    * builds the successor: no native geometry is applied (the layers are not canvas children yet), nothing is drawn and no
    * paint is requested. The first paint after the swap uploads and presents it (`publishPaint`).
+   *
+   * `written`: the application's own write, whose resize the browser still reports in this frame, where it is drawn.
    */
-  function reconcile(prepare = false) {
+  function reconcile(prepare = false, written = false) {
     if (!engine || mode !== "gpu" && mode !== "admitting" && !prepare || lostInfo) return;
     membershipPending = false;
     current = options.layers();
@@ -1827,6 +1933,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     })
       .finally(() => { preparationSettled = true; endPreparationDeadline?.(); if (preparation === prepared) preparation = undefined; });
     preparation = prepared;
+    // The geometry above has the new size in it: the presented layers are drawn with it in the same frame.
+    if (!prepare && !written && outgrown()) draw();
   }
   /**
    * Runs synchronously inside the native `paint` event: uploads the elements' fresh pixels with
@@ -1907,9 +2015,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       dirty.clear();
       options.captured?.();
       const frames = metrics.gpuFrames;
-      if (native && !resized && previous === successor && mode === "gpu" && complete() && !membershipPending) { if (!options.held?.()) oweDraw(); }
+      if (native && !resized && !trimmed && previous === successor && mode === "gpu" && complete() && !membershipPending) { if (!options.held?.()) oweDraw(); }
       else {
-        draw();
+        // A polyfill's paint comes from a task, whose draw is presented with the hits it sets.
+        painting = native;
+        try { draw(); } finally { painting = false; }
+        if (native) placeNextFrame();
         if (metrics.gpuFrames > frames) drawnPaints = ++completedPaints;
       }
       if (resized) requestPaint();
@@ -2554,7 +2665,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
      * whether any geometry was applied or cleared, so a commit that moved nothing asks for no draw (#334).
      */
     place: () => engine && registered && mode === "gpu" && !lostInfo && !options.isPaused?.() ? geometry() : false,
-    reconcile: () => reconcile(),
+    reconcile: (written = false) => reconcile(false, written),
     // The layer set or layout moved: refresh native geometry now and skip drawing until `reconcile` runs.
     reconcileGeometry: () => {
       // Only a real membership change (a layer joined, left, was replaced or moved in order) needs the full
@@ -2585,6 +2696,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       // Paints skipped while hidden are not replayed; refresh every layer on resume.
       for (const layer of current) dirty.add(layer.id);
       if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
+      if (placing) { cancelAnimationFrame(placing); placeDrawn(); }
       captureAbort?.abort(new DOMException("Native paint paused while hidden", "AbortError"));
       clearTimeout(paintTimer); paintRequested = false; attributedRequest = unattributedRequest = false; resources.paintWaits = 0;
     },

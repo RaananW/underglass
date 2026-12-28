@@ -154,10 +154,12 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   On the Instrument gallery with a knob turning: one draw a frame instead of two and three policy passes instead of four, with the
   same uploads and layouts. The main thread spent a median 12 to 14% less a frame on a desktop window, and about 8% less on an
   emulated phone (24 to 48 interleaved blocks a row, Canary 162.0.8242.0).
-- **A resized layer that turns or scales about its centre is hit at its new place one frame before it is drawn there.** Found
-  on 2026-12-27 (Canary 162.0.8242.0): when a stylesheet widens such a layer behind core's frame callback, the resize
-  observer applies the native geometry of the new size in that frame, while the frame shows the draw made before it.
-  Closure: draw the presented textures with the new geometry in the call that learns of the resize.
+- **A growing layer's new part is empty until its capture is presented.** Found on 2026-12-28 (Canary 162.0.8244.0): pixels and
+  native hits agree in every frame, but the capture of the new size is presented two frames after the resize, and during a CSS transition that
+  grows a layer in every frame only after it ends, because each step starts a new successor. Until then a rotated layer also takes hits in
+  some of the part it gained, because Chromium clips hits by the clip's bounding box (crbug.com/573454036), and a tilted layer in all of it
+  ([WICG html-in-canvas#186](https://github.com/WICG/html-in-canvas/issues/186)). Closure: a successor that is captured while the
+  layer goes on growing, and an exact browser clip under a rotation or a tilt.
 - **The clock for playing effects draws apart from the shared draw.** Since writes are drawn once per frame
   ([api](api.md#when-writes-are-drawn)), a page that plays an owned animation or an effect and also writes in that
   frame is still drawn twice in it, as before that change. A page that writes only the DOM meanwhile is drawn once.
