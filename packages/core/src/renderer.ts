@@ -1911,8 +1911,9 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       admittedCustom = custom;
       // A write is drawn with the resize it makes, which the browser still reports in this frame.
       if (!written || !resized) draw();
-      // The same layers, of which some shrank: only those are captured again. The browser's paint names what else changed.
-      if (!same) queueCapture();
+      // The same layers, of which some shrank: only those are captured again, and the browser's paint names what else changed.
+      // Any other reconcile (membership, order, or a cause that is not a size, such as forced colors) captures every layer.
+      if (!resized) queueCapture();
       else {
         for (const layer of next) if (layer.contentExtent.width !== layer.extent.width || layer.contentExtent.height !== layer.extent.height) dirty.add(layer.id);
         scheduleCapture(true);
