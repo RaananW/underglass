@@ -330,21 +330,28 @@ const SLOW_ENGINE_MS = 5000;
 // The renderer's other bounded waits. Each error message names its own constant, so the text stays what it was.
 /** A requested owning native paint must arrive within this time, or the renderer recovers to DOM. */
 const PAINT_TIMEOUT_MS = 1500;
-/** A successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM (during admission: `startupDeadline`). */
+/** During the first swap a successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM. Before it and once GPU presents, a slow one is waited for (`stepDeadline`). */
 const PREPARATION_TIMEOUT_MS = 1500;
 /**
  * The wait for GPU idle before retired resources are destroyed: after it the teardown returns and keeps waiting for
  * safe completion in the background (pending cleanup); a timeout is not treated as device loss.
  */
 const TEARDOWN_FENCE_MS = 1500;
-/** A step of admission still running after this time is diagnosed as slow, and looked at again each time it passes (`startupDeadline`). */
+/** A step of admission, or a successor's preparation, still running after this time is diagnosed as slow, and looked at again each time it passes (`stepDeadline`). */
 const SLOW_STEP_MS = 1500;
-/** How many times `SLOW_STEP_MS` may pass before a step of admission that is neither done nor cancelled counts as stuck (15 s). */
+/**
+ * What a task writes together with a new layer or a new pass appears together with it, as long as the successor is prepared within
+ * this time. After it the presented composition moves on without the successor (`exposed`).
+ */
+const TOGETHER_MS = 100;
+/** How many times `SLOW_STEP_MS` may pass before a step that is neither done nor cancelled counts as stuck (15 s). */
 const MAX_STEP_CHECKS = 10;
 /** `settle()` gives scheduled frames, lifecycle work, preparation and the requested paint this long to finish. */
 const SETTLE_TIMEOUT_MS = 3000;
 /** Custom or precompiled application shaders must compile within this time at admission. */
 const EFFECT_COMPILE_TIMEOUT_MS = 5000;
+/** `reason` while GPU presents and nothing is slow. */
+const PRESENTED_REASON = "Current content=drawable owning WebGPU canvas; synchronous native-paint direct public textures; complete same-root GPU successors.";
 /** Admission waits this long for a pressed pointer to be released before it goes on (a release outside the window never arrives). */
 const POINTER_RELEASE_WAIT_MS = 1000;
 /** After the first GPU draw, admission waits this long for the GPU to finish it and for one more frame. */
@@ -377,7 +384,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // Metrics are cumulative counters and aggregates plus bounded 256-entry sample histories (see `sample`).
   const timing = () => ({ count: 0, totalMs: 0, minMs: null as number | null, maxMs: null as number | null });
   const layerMetrics: Record<string, { captures: number; pixelCopies: number; pixelReadbacks: number; uploads: number; inputCapturesSkipped: number; mutationsIgnored: number }> = Object.create(null);
-  const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
+  const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, slowSuccessors: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
     admission: { engineMs: null as number | null, slowInits: 0, slowSteps: 0, admittingMs: null as number | null, swapMs: null as number | null, cover: null as "view-transition" | "none" | null, attempts: 0, passes: 0, captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, gpuFrames: 0, gpuReadbacks: 0, geometryChecks: 0,
       last: undefined as { nativePixels: number[][]; gpuPixels: number[][]; geometry: ReturnType<typeof verifyProbeGeometry>; frameBounds: ReturnType<typeof verifyFrameBounds>; projective?: ProjectiveHits } | undefined },
     timings: { captureMs: timing(), uploadMs: timing(), frameWorkMs: timing(), frameTickMs: timing(), frameIntervalsMs: timing() },
@@ -409,6 +416,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let reason = "Ordinary DOM startup; admission pending.";
   // The code of the last refused admission (`admission.ts`), cleared by any later presentation change.
   let reasonCode: AdmissionReasonCode | undefined;
+  // The transient `reason` of a successor whose preparation is slow, until one is prepared (`successorSlow`, `successorPrepared`).
+  let slowReason: string | undefined;
   // The HTML-in-Canvas implementation the latest admission tested (`state().htmlInCanvas`); null before the first one.
   let htmlInCanvas: HtmlInCanvasImplementation | null = null;
   let engine: EngineContext | undefined;
@@ -430,6 +439,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     undefined,
     () => instrumentControllerFactory,
   );
+  // What the controller was given for each layer in the last frame; a frozen layer (`frozen`) is given the same again.
+  let instrumentInputs: InstrumentLayerInput[] = [];
   // Set if the lazy instrument chunk finishes loading while admission is still in `mode === "admitting"`.
   let instrumentNeedsDraw = false;
   // Emitters (`emitters.ts`, `docs/archive/instrument-phase2.md` item 2): what each lit layer draws this frame, the
@@ -708,9 +719,15 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * own: the clipped box grown by the scene's outset), the emitters the budget keeps, its matrix and opacity.
    */
   function measureLights(shift: number) {
+    const last = frozen.size ? new Map(lightFrame) : undefined;
     lightFrame.clear();
     const frame = frameSize();
     for (const layer of layers) {
+      if (frozen.has(layer)) {
+        const kept = last?.get(layer.id);
+        if (kept) lightFrame.set(layer.id, kept);
+        continue;
+      }
       const material = drawnMaterial(layer);
       if (!material || !isSceneMaterial(material) || material.scene.format !== "strata-scene") continue;
       const scene = material.scene as (ReliefScene | InstrumentScene) & SceneLight;
@@ -901,14 +918,18 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       },
     );
     if (!controller) return;
-    controller.frame(layers.map((layer): InstrumentLayerInput => {
+    instrumentInputs = layers.map((layer): InstrumentLayerInput => {
+      if (frozen.has(layer)) return { ...(instrumentInputs.find(input => input.id === layer.id)
+        ?? { id: layer.id, scene: undefined, matrix: new DOMMatrix(), clip: { x: 0, y: 0, width: 0, height: 0 }, extent: layer.extent, opacity: 1, texture: layer.texture, content: layer.contentExtent }),
+        revision: metrics.perLayer[layer.id]?.uploads ?? 0 };
       const material = drawnMaterial(layer);
       const matrix = shift === 0 ? layer.matrix() : new DOMMatrix().translate(shift, 0).multiply(layer.matrix());
       return { id: layer.id, scene: material?.kind === "instrument" ? material.scene : undefined, matrix,
         clip: layer.clip?.(matrix) ?? { x: 0, y: 0, width: layer.extent.width, height: layer.extent.height },
         extent: layer.extent, opacity: layer.opacity(), texture: layer.texture, revision: metrics.perLayer[layer.id]?.uploads ?? 0, content: layer.contentExtent,
         ...(lightFrame.has(layer.id) ? { lights: lightFrame.get(layer.id)!.selection } : {}) };
-    }));
+    });
+    controller.frame(instrumentInputs);
   }
   /** Phase I0 prototype path: lets the probe release its scenes before the engine goes. */
   function detachInstrument() {
@@ -935,6 +956,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function writeUniforms(shift: number, shade: number) {
     const size = frameSize();
     layers.forEach((live, index) => {
+      // Its pass keeps the uniforms of the last frame.
+      if (frozen.has(live)) return;
       // Everything about a cropped layer is read from one material, the one it is drawn with.
       const held = cropped.has(live.element) ? drawnMaterial(live) : undefined, layer = held ? { ...live, material: () => held } : live;
       const pass = passes[index]!;
@@ -1005,6 +1028,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let current: EnrolledLayer[] = [];
   let pending: Composition | undefined;
   let active: Composition | undefined;
+  // Whether a successor was still being prepared `TOGETHER_MS` after the wait for it, or for those it replaced, began, and the timer that finds that out (`expose`).
+  let exposed = false, exposure: ReturnType<typeof setTimeout> | undefined;
+  // During a draw made while a successor is pending: the presented layers that are drawn exactly as in the last frame (`frozenLayers`).
+  const NONE_FROZEN: ReadonlySet<Layer> = new Set();
+  let frozen = NONE_FROZEN;
   let preparation: Promise<void> | undefined;
   let slotSerial = 0;
   // `publicationGeneration` counts reconciles; `submittedGeneration` is the one last drawn, so lag is observable.
@@ -1164,6 +1192,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     layers = [];
     current = [];
     pending = active = undefined;
+    endWait();
     passes = [];
     logicalSlots.clear();
     admittedCustom = [];
@@ -1185,6 +1214,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     // Instrument scenes go before the engine; the caller has fenced the GPU or the device is lost.
     instrumentNeedsDraw = false;
     instrumentSlot.reset();
+    instrumentInputs = [];
     releaseComposition();
     lightFrame.clear();
     lightStates.clear();
@@ -1430,6 +1460,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   /** The layers drawn at another size than their hits reach. One drawn for the first time has no hits to move: its size is taken over. */
   function resizedLayers() {
     return layers.filter(layer => {
+      if (pending && !enrolled(layer)) return false;
       const shown = shownExtents.get(layer.element);
       if (!shown) shownExtents.set(layer.element, layer.extent);
       return shown && (shown.width !== layer.extent.width || shown.height !== layer.extent.height);
@@ -1466,6 +1497,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   function trimToCaptures() {
     cropped.clear();
     for (const layer of layers) {
+      if (frozen.has(layer)) continue;
       const boxWidth = layer.element.offsetWidth, boxHeight = layer.element.offsetHeight;
       const width = Math.min(layer.contentExtent.width, boxWidth), height = Math.min(layer.contentExtent.height, boxHeight);
       if (width < boxWidth || height < boxHeight) cropped.add(layer.element);
@@ -1481,24 +1513,42 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   /** `placeNextFrame`'s callback. While a layer is out of the document the runtime decides what is presented, and its next draw places the hits. */
   function placeDrawn() {
     placing = 0; resources.scheduledFrames--;
-    if (mode !== "gpu" && mode !== "admitting" || lostInfo || !layers.every(layer => presentable(layer.element)) || !showExtents()) return;
+    if (mode !== "gpu" && mode !== "admitting" || lostInfo || !layers.every(layer => pending && !enrolled(layer) || presentable(layer.element)) || !showExtents()) return;
     try { placeExtents(); } catch (error) { void recover(`Native geometry failure: ${String(error)}`).catch(reportFailure); }
   }
+  /** Whether a presented layer is still enrolled: the same element under the same identity. */
+  function enrolled(layer: Layer) {
+    return layer.coverage.slot === logicalSlots.get(layer.id) && current.some(next => next.id === layer.id && next.element === layer.element);
+  }
+  /** Whether a layer has been given an effect or material its presented pass was not built with. One it only lost is simply not drawn. */
+  function needsPass(layer: Layer, pass: Pass) {
+    const next = customOf(layer), built = pass.custom;
+    return !!next && next !== built && (!!next.effect && next.effect !== built?.effect || !!next.displacement && next.displacement !== built?.displacement
+      || !!next.material && next.material !== built?.material || next.relief && !built?.relief);
+  }
   /**
-   * Whether the presented composition can still be drawn although it does not cover the current layout: the same layers with
-   * the same passes on the same output, of which some were only resized. Each is drawn from its last capture, no larger than that
-   * capture (`trimToCaptures`), and everything else moves on, while the new captures are prepared.
+   * The presented layers that cannot be drawn from the present state while a successor is pending: one that left has no geometry any
+   * more, and one with another effect or material needs its new pass. Both stay as the last frame showed them.
+   */
+  function frozenLayers(): ReadonlySet<Layer> {
+    return new Set(layers.filter((layer, index) => !enrolled(layer) || needsPass(layer, passes[index]!)));
+  }
+  /**
+   * Whether the presented composition can still be drawn on its output although it does not cover the current layout: with the same layers
+   * and passes, of which some were only resized, and with any others while a successor takes long to prepare (`exposed`). A resized layer
+   * is drawn from its last capture, no larger than that capture (`trimToCaptures`), one that left or changed its pass as it was
+   * (`frozenLayers`), and everything else moves on, while the new captures are prepared.
    */
   function outgrown() {
-    if (mode !== "gpu" || !active || membershipPending || layers.length !== current.length) return false;
+    if (mode !== "gpu" || !active || membershipPending) return false;
     const size = options.size();
     return output.width === size.bitmapWidth && output.height === size.bitmapHeight && active.size.dpr === size.dpr
-      && layers.every((layer, index) => layer.id === current[index]!.id && layer.element === current[index]!.element
-        && layer.coverage.slot === logicalSlots.get(layer.id) && layer.coverage.capturedSlot === layer.coverage.slot && customOf(layer) === admittedCustom[index]);
+      && (exposed || layers.length === current.length && layers.every((layer, index) => layer.id === current[index]!.id && layer.element === current[index]!.element
+        && layer.coverage.slot === logicalSlots.get(layer.id) && layer.coverage.capturedSlot === layer.coverage.slot && customOf(layer) === admittedCustom[index]));
   }
   /**
    * Draws one frame if GPU is presented: re-applies geometry, writes uniforms and submits all passes. While the composition
-   * is incomplete it requests a paint, and draws only where layers merely outgrew their captures (`outgrown`). Does nothing while
+   * is incomplete it draws only what `outgrown` allows, and requests a paint unless a preparation is awaited, which requests its own. Does nothing while
    * hidden or after device loss. A failing `policy` triggers recovery, and a `held` state draws nothing; a draw error triggers recovery
    * and is rethrown. A drawn frame's `frameWorkMs` runs from before the policy check to the end.
    */
@@ -1526,15 +1576,20 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     let drawn = publicationGeneration;
     try {
       const whole = !membershipPending && !pending && complete(), draws = whole || outgrown();
+      if (draws && pending) {
+        const held = frozenLayers();
+        // The last frame of a frozen layer is the one its last capture is drawn in.
+        if (held.size) { drawOwed(); frozen = held; }
+      }
       // A size that was changed back before the browser reported it is whole again, with the extents of the draw between.
       if (draws && (trimmed || !whole)) { trimToCaptures(); trimmed = !whole; }
       if (draws && !painting && showExtents()) placeExtents(); else geometry();
       // Never present a partial composition; the last complete frame stays on screen until fresh pixels arrive.
-      if (!whole) requestPaint();
+      if (!whole && (!pending || pending.ready)) requestPaint();
       if (!draws) { metrics.incompleteFramesSkipped++; return; }
       drawn = whole ? publicationGeneration : submittedGeneration;
-    } catch (error) { failedDraw(error); throw error; }
-    submit(started, drawn);
+    } catch (error) { frozen = NONE_FROZEN; failedDraw(error); throw error; }
+    try { submit(started, drawn); } finally { frozen = NONE_FROZEN; }
   }
   /**
    * The drawing half of `drawNow` and all of an owed draw: writes the uniforms of the presented layers and submits all passes.
@@ -1675,15 +1730,19 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * (`SETTLE_TIMEOUT_MS` cap). Once a paint has completed during the wait, a still-requested paint is newer work from content
    * that keeps changing (a requestAnimationFrame loop, a video): it does not hold settling, or a page that never
    * stops updating could never admit. A paint is complete once it is drawn, also where its draw is made in the next frame.
+   * What a slow preparation takes beyond `SLOW_STEP_MS` is not counted: it has its own limit.
    */
   async function settle() {
-    const deadline = performance.now() + SETTLE_TIMEOUT_MS;
+    let deadline = performance.now() + SETTLE_TIMEOUT_MS;
     const paints = completedPaints;
     while (scheduled || placing || work || preparation || pending || mode === "gpu" && instrumentSlot.loading || paintRequested && completedPaints === paints || drawnPaints < Math.min(completedPaints, paints + 1)) {
       if (performance.now() > deadline) throw new Error(`Native refresh did not settle within ${SETTLE_TIMEOUT_MS} ms`);
       if (work) await work;
-      else if (preparation) await preparation;
-      else if (mode === "gpu" && instrumentSlot.pending) await instrumentSlot.pending;
+      else if (preparation) {
+        const waiting = performance.now();
+        await preparation;
+        deadline += Math.max(0, performance.now() - waiting - SLOW_STEP_MS);
+      } else if (mode === "gpu" && instrumentSlot.pending) await instrumentSlot.pending;
       else await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     }
   }
@@ -1839,6 +1898,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       draw(); queueCapture(); return;
     }
     const previous = pending;
+    // While the successor is prepared, the presented layers that stay are drawn from their latest enrollment.
+    if (!prepare) for (const layer of layers) if (enrolled(layer)) Object.assign(layer, current.find(spec => spec.id === layer.id));
     const device = configuredDevice(output);
     const compileStarted = performance.now();
     let compilation: Promise<void> = Promise.resolve();
@@ -1879,26 +1940,30 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const previousActive = active;
       present(successor.passes);
       layers = next;
-      successor.ready = true; active = successor; pending = undefined;
+      successor.ready = true; active = successor; pending = undefined; endWait();
       admittedCustom = custom;
       draw();
       if (previousActive) retire(previousActive);
       queueCapture();
       return true;
     };
-    // Preparation (error scope and shader compilation) is limited to `PREPARATION_TIMEOUT_MS`; a timeout recovers to DOM. During
-    // admission the ordinary DOM is still presented, so a slow compilation is waited for (`startupDeadline`). While an
-    // instrument scene builds (registration to its first frame on the GPU), the GPU process is compiling its pipelines
-    // one at a time, so the deadline starts when that build is done and counts core's own work (the compile policy,
-    // `docs/archive/instrument-phase2.md`).
+    // A slow preparation (error scope and shader compilation) is diagnosed and waited for (`stepDeadline`): during admission the
+    // ordinary DOM is still presented, and once GPU presents, the presented composition moves on (`refreshPresented`). Only during
+    // the first swap, under the held DOM frame, is it limited to `PREPARATION_TIMEOUT_MS`. While an instrument scene builds (registration
+    // to its first frame on the GPU), the GPU process is compiling its pipelines one at a time, so the deadline starts when that build
+    // is done and counts core's own work (the compile policy, `docs/archive/instrument-phase2.md`).
     let endPreparationDeadline: (() => void) | undefined;
-    let preparationSettled = false;
+    let preparationSettled = false, unwanted = false;
     const preparationTimeout = new Promise<never>((_, reject) => {
       const start = () => {
         if (preparationSettled) return;
         const what = "Successor composition preparation";
         if (prepare && initializing) {
-          endPreparationDeadline = startupDeadline(what, () => pending !== successor || !!admissionCancellation || !!lostInfo, reject);
+          endPreparationDeadline = stepDeadline(what, () => pending !== successor || !!admissionCancellation || !!lostInfo, reject);
+          return;
+        }
+        if (mode === "gpu") {
+          endPreparationDeadline = stepDeadline(what, () => unwanted = pending !== successor || mode !== "gpu" || !!lostInfo, reject, successorSlow);
           return;
         }
         const timer = setTimeout(() => reject(new Error(`${what} timed out after ${PREPARATION_TIMEOUT_MS} ms`)), PREPARATION_TIMEOUT_MS);
@@ -1915,7 +1980,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         begun = true;
         clearTimeout(ceiling);
         controller.deferred(performance.now() - waiting);
-        if (byCeiling) console.warn(`Underglass successor composition stopped waiting for an instrument scene build after ${INSTRUMENT_SUCCESSOR_DEFERRAL_MS} ms; its ${PREPARATION_TIMEOUT_MS} ms deadline runs from now`);
+        if (byCeiling) console.warn(`Underglass successor composition stopped waiting for an instrument scene build after ${INSTRUMENT_SUCCESSOR_DEFERRAL_MS} ms; the time of its own preparation counts from now`);
         start();
       };
       ceiling = setTimeout(() => begin(true), INSTRUMENT_SUCCESSOR_DEFERRAL_MS);
@@ -1925,16 +1990,123 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (error) throw new Error(`Successor composition preparation failed: ${error.message}`);
       if (pending === successor && (mode === "gpu" || mode === "admitting" || prepare && initializing)) {
         successor.ready = true;
+        successorPrepared();
         if (!prepare && !publishCached()) requestPaint();
       }
     }).catch(error => {
+      if (unwanted) return;
       console.error(error);
       if (pending === successor || active === successor) void recover(`GPU successor failure: ${String(error)}`).catch(reportFailure);
     })
       .finally(() => { preparationSettled = true; endPreparationDeadline?.(); if (preparation === prepared) preparation = undefined; });
     preparation = prepared;
-    // The geometry above has the new size in it: the presented layers are drawn with it in the same frame.
-    if (!prepare && !written && outgrown()) draw();
+    if (prepare) return;
+    if (mode === "gpu" && !exposed) exposure ??= setTimeout(expose, TOGETHER_MS);
+    // The geometry above has the new size in it: the presented layers are drawn with it in the same frame. A write is drawn with the
+    // resize it makes; one that replaces a pending successor may have resized nothing.
+    if ((!written || previous) && outgrown()) draw();
+    // The next paint gives the presented composition the new output size.
+    else if (exposed && !outgrown()) requestPaint(true);
+  }
+  /** The successor takes longer than a task's writes may wait for it: the presented composition shows them now, and is refreshed from now on. */
+  function expose() {
+    exposure = undefined;
+    // A prepared one is published by the paint it has asked for.
+    if (!pending || pending.ready || mode !== "gpu" || lostInfo) return;
+    exposed = true;
+    if (dirty.size || !outgrown()) requestPaint(true);
+    try { draw(); } catch (error) { console.error("Underglass draw while a successor is prepared failed", error); }
+  }
+  /** No successor is pending any more. */
+  function endWait() {
+    clearTimeout(exposure);
+    exposure = undefined;
+    exposed = false;
+  }
+  /** Diagnoses a successor that is slow to prepare while GPU presents. */
+  function successorSlow(what: string) {
+    metrics.slowSuccessors++;
+    reason = slowReason = `GPU update slow (${what} over ${SLOW_STEP_MS} ms); the presented layers stay on the GPU and the update continues.`;
+    console.warn(reason);
+    status();
+  }
+  /** A successor is prepared: a slow diagnosis is over. */
+  function successorPrepared() {
+    if (slowReason && reason === slowReason) { reason = PRESENTED_REASON; status(); }
+    slowReason = undefined;
+  }
+  /** Whether a layer's texture no longer holds its current native pixels, or holds them at another size. */
+  function stale(layer: Layer, native: { width: number; height: number }) {
+    return dirty.has(layer.id) || layer.coverage.capturedSlot !== layer.coverage.slot || recaptureResizes(layer, native);
+  }
+  /** Whether a capture made now has another layout size or grid than the last one. */
+  function recaptureResizes(layer: Layer, native: { width: number; height: number }) {
+    return layer.contentExtent.pixelWidth !== native.width || layer.contentExtent.pixelHeight !== native.height
+      || layer.contentExtent.width !== layer.element.offsetWidth || layer.contentExtent.height !== layer.element.offsetHeight;
+  }
+  /** The browser's default capture size of a layer (device pixels), recorded for `required`. */
+  function nativeGrid(layer: Layer) {
+    const native = nativeHost().getElementImageDefaultSize(layer.element);
+    nativeGrids.set(layer.element, { width: layer.element.offsetWidth, height: layer.element.offsetHeight,
+      dpr: options.size().dpr, pixelWidth: native.width, pixelHeight: native.height });
+    return native;
+  }
+  /** Uploads a layer's native pixels straight into its texture, synchronously during the paint event. */
+  function upload(layer: Layer, native: { width: number; height: number }) {
+    const started = performance.now();
+    queue!.drawElementImageToTexture({ source: layer.element }, { texture: layer.texture.texture });
+    const contentExtent = { width: layer.element.offsetWidth, height: layer.element.offsetHeight,
+      pixelWidth: native.width, pixelHeight: native.height };
+    layer.contentExtent = contentExtent;
+    layer.coverage = { ...contentExtent, slot: layer.coverage.slot, capturedSlot: layer.coverage.slot };
+    metrics.captures++; metrics.uploads++;
+    metrics.perLayer[layer.id]!.captures++; metrics.perLayer[layer.id]!.uploads++;
+    metrics.uploadBytes += native.width * native.height * 4;
+    recordTiming("captureMs", performance.now() - started, layer.id, native.width * native.height * 4);
+    recordTiming("uploadMs", performance.now() - started, layer.id, native.width * native.height * 4);
+  }
+  /**
+   * A native paint while a successor is prepared: uploads what changed into the presented composition and draws it. A layer that left,
+   * one whose new capture its texture cannot hold, and one that was resized and waits for a new pass keep their last capture. The
+   * successor holds its own copy of what a texture contains, so a texture both use is recorded in both, and a layer
+   * whose successor texture is another one is captured into that when it is published. An output that was resized takes its new
+   * size here, in the task that draws it.
+   */
+  function refreshPresented(native: boolean) {
+    // For now, what changed appears together with the successor.
+    if (!exposed && !outgrown()) return;
+    const next = pending!, size = options.size(), { bitmapWidth: width, bitmapHeight: height } = next.size;
+    // Another resize since: its own reconcile follows.
+    if (size.bitmapWidth !== width || size.bitmapHeight !== height || size.dpr !== next.size.dpr) return;
+    const device = configuredDevice(output);
+    device.pushErrorScope("validation");
+    try {
+      const resized = output.width !== width || output.height !== height;
+      let changed = resized || active!.size.dpr !== size.dpr;
+      for (const [index, layer] of layers.entries()) {
+        if (!enrolled(layer)) continue;
+        const grid = nativeGrid(layer);
+        if (Math.ceil(grid.width) > layer.texture.texture.width || Math.ceil(grid.height) > layer.texture.texture.height) continue;
+        if (!stale(layer, grid)) { metrics.reusedUploads++; continue; }
+        if (recaptureResizes(layer, grid) && needsPass(layer, passes[index]!)) continue;
+        upload(layer, grid);
+        const twin = next.layers.find(other => other.id === layer.id);
+        if (twin?.texture === layer.texture) { twin.contentExtent = layer.contentExtent; twin.coverage = layer.coverage; }
+        else if (twin) twin.coverage = { ...twin.coverage, capturedSlot: -1 };
+        dirty.delete(layer.id);
+        changed = true;
+      }
+      if (!layers.some(layer => dirty.has(layer.id))) options.captured?.();
+      if (!changed) return;
+      if (resized) setEngineSize(engine!, width, height);
+      active!.size = next.size;
+      const frames = metrics.gpuFrames;
+      painting = native;
+      try { draw(); } finally { painting = false; }
+      if (native) placeNextFrame();
+      if (metrics.gpuFrames > frames) drawnPaints = ++completedPaints;
+      if (resized) requestPaint();
+    } finally { recoverInvalid(device); }
   }
   /**
    * Runs synchronously inside the native `paint` event: uploads the elements' fresh pixels with
@@ -1945,20 +2117,20 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * A paint that uploaded into the presented composition leaves its draw to the next frame (`oweDraw`). It draws itself where it
    * publishes a new composition, where the output was resized, during admission, and where the event is not the browser's own
    * (`native`): a polyfill's paint comes from any task, and its draw is presented with that task's frame.
+   *
+   * While a successor is prepared, the paint refreshes the presented composition instead (`refreshPresented`).
    */
   function publishPaint(native: boolean) {
     clearTimeout(paintTimer); paintRequested = false; resources.paintWaits = 0;
     if (!engine || !queue || lostInfo || options.isPaused?.() || mode !== "gpu" && mode !== "admitting") return;
-    if (pending && !pending.ready) { requestPaint(); return; }
+    if (pending && !pending.ready) {
+      if (mode === "gpu" && active) refreshPresented(native); else requestPaint();
+      return;
+    }
     const successor = pending ?? active;
     if (!successor) return;
     // The browser's default capture size per element (device pixels) decides whether the texture is big enough.
-    const grids = successor.layers.map(layer => {
-      const native = nativeHost().getElementImageDefaultSize(layer.element);
-      nativeGrids.set(layer.element, { width: layer.element.offsetWidth, height: layer.element.offsetHeight,
-        dpr: options.size().dpr, pixelWidth: native.width, pixelHeight: native.height });
-      return native;
-    });
+    const grids = successor.layers.map(nativeGrid);
     if (successor.layers.some((layer, index) => Math.ceil(grids[index]!.width) > layer.texture.texture.width
       || Math.ceil(grids[index]!.height) > layer.texture.texture.height)) {
       queueMicrotask(() => {
@@ -1976,22 +2148,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         const native = grids[index]!;
         // Only layers whose native paint changed (or whose texture slot/extent is
         // stale) are re-uploaded; unchanged textures already hold current pixels.
-        const stale = dirty.has(layer.id) || layer.coverage.capturedSlot !== layer.coverage.slot
-          || layer.contentExtent.pixelWidth !== native.width || layer.contentExtent.pixelHeight !== native.height
-          || layer.contentExtent.width !== layer.element.offsetWidth || layer.contentExtent.height !== layer.element.offsetHeight;
-        if (!stale) { metrics.reusedUploads++; continue; }
-        const started = performance.now();
-        // Native upload straight into the layer's texture, done synchronously during the paint event.
-        queue.drawElementImageToTexture({ source: layer.element }, { texture: layer.texture.texture });
-        const contentExtent = { width: layer.element.offsetWidth, height: layer.element.offsetHeight,
-          pixelWidth: native.width, pixelHeight: native.height };
-        layer.contentExtent = contentExtent;
-        layer.coverage = { ...contentExtent, slot: layer.coverage.slot, capturedSlot: layer.coverage.slot };
-        metrics.captures++; metrics.uploads++;
-        metrics.perLayer[layer.id]!.captures++; metrics.perLayer[layer.id]!.uploads++;
-        metrics.uploadBytes += native.width * native.height * 4;
-        recordTiming("captureMs", performance.now() - started, layer.id, native.width * native.height * 4);
-        recordTiming("uploadMs", performance.now() - started, layer.id, native.width * native.height * 4);
+        if (stale(layer, native)) upload(layer, native); else metrics.reusedUploads++;
       }
       if (!complete(successor.layers)) {
         // Layout/DPR can advance between preparation and the next paint. Keep
@@ -2009,7 +2166,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (pending) {
         present(successor.passes);
         layers = successor.layers;
-        active = successor; pending = undefined;
+        active = successor; pending = undefined; endWait();
         admittedCustom = layers.map(customOf);
       }
       dirty.clear();
@@ -2074,32 +2231,35 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       });
     }
     /**
-     * The deadline of one step of admission, while the ordinary DOM is presented. A busy machine or a cold GPU process is slow,
-     * which is neither a GPU error nor missing support: after `SLOW_STEP_MS` the step is only diagnosed, and admission goes on.
+     * The deadline of one step of admission, while the ordinary DOM is presented, or of a successor's preparation while GPU presents.
+     * A busy machine or a cold GPU process is slow, which is neither a GPU error nor missing support: after `SLOW_STEP_MS` the step is
+     * only diagnosed (`slow`), and goes on.
      * `giveUp` is called when `cancelled` says the step is no longer wanted (looked at every `SLOW_STEP_MS`, so a cancelled
      * admission first lets healthy GPU work finish) or after `MAX_STEP_CHECKS` looks. Looks are counted, not time, so a page that
      * was frozen or suspended has not used up its wait. Returns the function that ends the deadline.
      */
-    function startupDeadline(what: string, cancelled: () => boolean, giveUp: (error: Error) => void) {
+    function stepDeadline(what: string, cancelled: () => boolean, giveUp: (error: Error) => void, slow = admissionSlow) {
       let checks = 0;
       const check = () => {
         if (cancelled()) { giveUp(new Error(`${what} cancelled`)); return; }
         if (++checks >= MAX_STEP_CHECKS) { giveUp(new Error(`${what} timed out after ${MAX_STEP_CHECKS * SLOW_STEP_MS} ms`)); return; }
-        if (checks === 1) {
-          metrics.admission.slowSteps++;
-          reason = `GPU admission slow (${what} over ${SLOW_STEP_MS} ms); ordinary DOM stays presented and admission continues.`;
-          console.warn(reason);
-          status();
-        }
+        if (checks === 1) slow(what);
         timer = setTimeout(check, SLOW_STEP_MS);
       };
       let timer = setTimeout(check, SLOW_STEP_MS);
       return () => clearTimeout(timer);
     }
+    /** Diagnoses a slow step of admission. */
+    function admissionSlow(what: string) {
+      metrics.admission.slowSteps++;
+      reason = `GPU admission slow (${what} over ${SLOW_STEP_MS} ms); ordinary DOM stays presented and admission continues.`;
+      console.warn(reason);
+      status();
+    }
     /**
      * Proves the GPU path end to end on a probe element before any real layer is shown: native upload, GPU
      * readback pixels, hit geometry, frame bounds and viewport clip. Releases the probe and its GPU resources
-     * after a confirmed fence. Throws on any mismatch, and when it is stuck (`startupDeadline`).
+     * after a confirmed fence. Throws on any mismatch, and when it is stuck (`stepDeadline`).
      */
     async function functionalAdmission() {
       if (!engine) throw new Error("Functional admission requires an engine");
@@ -2125,7 +2285,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       const abandon = new AbortController();
       const abandoned = new Promise<never>((_, reject) => { abandon.signal.addEventListener("abort", () => reject(abandon.signal.reason), { once: true }); });
       abandoned.catch(() => undefined);
-      const endDeadline = startupDeadline("Functional admission", () => abort.signal.aborted, error => {
+      const endDeadline = stepDeadline("Functional admission", () => abort.signal.aborted, error => {
         abort.abort(error);
         abandon.abort(abort.signal.reason);
       });
@@ -2484,7 +2644,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       metrics.admission.swapMs = performance.now() - swapStarted;
       metrics.admission.admittingMs = performance.now() - admittingStarted;
       output.hidden = false;
-      reason = "Current content=drawable owning WebGPU canvas; synchronous native-paint direct public textures; complete same-root GPU successors.";
+      reason = PRESENTED_REASON;
       reasonCode = undefined;
       if (instrumentNeedsDraw) {
         instrumentNeedsDraw = false;

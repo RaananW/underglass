@@ -1,6 +1,6 @@
 /**
  * Browser suite for a slow GPU during admission on `surface.html` (`window.surfaceProbe`). A busy machine or a cold GPU process is slow,
- * which is neither a GPU error nor missing support, so core diagnoses it and goes on (`startupDeadline` in `renderer.ts`). The delivery of
+ * which is neither a GPU error nor missing support, so core diagnoses it and goes on (`stepDeadline` in `renderer.ts`). The delivery of
  * a real GPU result is held back here by a gate (`window.__openGate()`), past the 1.5 s diagnosis:
  * - the functional probe's readback (`GPUBuffer.mapAsync`) and the first composition's preparation (`GPUDevice.popErrorScope`): the ordinary
  *   DOM stays presented and interactive, and the surface ends on GPU with fresh pixels and native hits;

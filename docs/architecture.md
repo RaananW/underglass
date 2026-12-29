@@ -86,8 +86,16 @@ up, after a hidden period. Reduced motion pauses it and leaves GPU on.
 
 The enrolled root moves once, under the owning output canvas, and React descendants are never relocated or cloned.
 Layout, DPR and structure changes reconcile on the same engine. A successor composition is prepared first, and the
-last complete output stays on screen until the successor is complete. Output size is the canvas's
+presented one stays on screen until the successor is complete. Output size is the canvas's
 `devicePixelContentBoxSize` where reported; otherwise the CSS size times DPR, rounded.
+
+What a task writes together with a new layer or effect appears together with it, normally a frame or two later. A successor that is
+not prepared after 100 ms no longer holds the rest back: the presented layers go on being captured and drawn at their
+current place, with their native hits. A layer that needs a larger texture is drawn from its last capture, one that
+left or waits for a new effect or material as the last frame showed it, and a new layer is not drawn yet. A busy machine can
+be slow to prepare a successor, which is neither a GPU error nor missing support: after 1.5 s it is only diagnosed
+(`GPU update slow`, `metrics.slowSuccessors`). One still unfinished after ten such periods counts as a stuck GPU and ends
+in the diagnosed DOM. A validation error, a failed shader compilation or a lost device does so at once.
 
 Editing, scrolling and clipping follow the same rule: a caret scroll, an IME composition or a scroll of an enrolled
 viewport invalidates the capture and refreshes pixels and hits without revoking GPU. Supported scroll and clip

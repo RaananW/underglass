@@ -1095,7 +1095,7 @@ export function createInstrumentController(options: InstrumentControllerOptions)
     state.building = { structure, token };
     const run = chain.then(async () => {
       if (disposed || state.building?.token !== token) return;
-      // The compile policy: wait for core's successor preparation, so its 1.5 s deadline is not spent on our pipelines.
+      // The compile policy: wait for core's successor preparation, so its time limit is not spent on our pipelines.
       // The wait is bounded, so successors arriving one after another cannot starve the build.
       const waited = performance.now();
       for (let preparation = options.preparation(); preparation && performance.now() - waited < INSTRUMENT_BUILD_DEADLINE_MS; preparation = options.preparation()) {
