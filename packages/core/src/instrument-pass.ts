@@ -52,7 +52,7 @@ import {
 import { createCaptureProbe, type CaptureProbe } from "./capture-probe.js";
 import { CAPTURE_WGSL, GLASS_VEC4S, glassConstants, glassFragment, glassInstance, glassVertex, INSTRUMENT_PROBES_PER_STAGE, layerLight, pageSettings, probeKey, probeQuantum, probeThrottle } from "./instrument-glass.js";
 import {
-  compositeRect, settledAll, INSTRUMENT_CONTRAST, INSTRUMENT_EXPOSURE, liteMapBias, mapSettings, mapWindow, partGlow, postFlags, postStructure, POST_SETTINGS,
+  compositeRect, settledAll, INSTRUMENT_CONTRAST, INSTRUMENT_EXPOSURE, liteMapBias, mapSettings, mapWindow, partGlow, postFlags, postStructure, shadowMapTexture, POST_SETTINGS,
   POST_STAGE_BUDGET_MS, POST_STAGES, type PostStage,
 } from "./instrument-post.js";
 
@@ -385,13 +385,14 @@ export function createInstrumentController(options: InstrumentControllerOptions)
           orthoMinZ: distance - window, orthoMaxZ: distance + window });
         key.shadowGenerator = generator;
         mapState = { ...map, biasPx: map.bias, bias: liteMapBias(map.bias, window), window, casters: 0, renders: 0, timedRenders: 0, generator };
-        // Lite (1.33 to 1.43) has no public disposal for a generator's map: its depth texture (64 MB at 4,096²) is released with the
-        // scene through the internal field. If a Lite version renames it, that is counted and reported once, not leaked silently.
+        // Lite (checked in 1.48.0) has no public disposal for a generator's map and leaves it alive when the scene goes, so its depth
+        // texture (64 MB at 4,096²) is released here through an internal field (`shadowMapTexture`). `npm run test:unit` fails when a
+        // Lite version renames that field; a map that is not found is counted and reported once, not leaked silently.
         onSceneDispose(sceneContext, () => {
-          const texture = (generator as { _depthTexture?: GPUTexture })._depthTexture;
-          if (texture && typeof texture.destroy === "function") { texture.destroy(); mapTextures.destroyed++; return; }
+          const texture = shadowMapTexture(generator, map.size);
+          if (texture) { texture.destroy(); mapTextures.destroyed++; return; }
           mapTextures.missing++;
-          if (mapTextures.missing === 1) console.warn("Underglass instrument: a shadow map's texture could not be released (Babylon Lite's generator has no _depthTexture); it is left to garbage collection");
+          if (mapTextures.missing === 1) console.warn("Underglass instrument: a shadow map's texture could not be released (not found on Babylon Lite's generator); it is left to garbage collection");
         });
       }
       addToScene(sceneContext, key);
