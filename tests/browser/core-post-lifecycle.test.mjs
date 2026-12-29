@@ -73,8 +73,10 @@ test("post chain: the last layer leaving while a build is held leaves no target 
   const runs = [];
   /** The state once every instrument material is gone and the builds have ended: targets, layers, builds and errors. */
   const result = async (call, page, label, errors, warnings) => {
-    for (let tries = 0; tries < 50 && Object.keys((await call("post"))?.targets ?? {}).length; tries++) await page.waitForTimeout(100);
+    // `settle` waits for the builds to end. Core releases the targets after the retired scene's queue fence, which can
+    // come later than the frames `settle` waits for, so they are waited for after it (10 s at most; a leak still fails).
     await call("settle");
+    for (let tries = 0; tries < 100 && Object.keys((await call("post"))?.targets ?? {}).length; tries++) await page.waitForTimeout(100);
     const post = await call("post"), instrument = await call("instrument"), state = await counts(call);
     const run = { label, boot: await call("boot"), targets: Object.keys(post?.targets ?? {}), layers: instrument?.layers.length ?? 0, compile: instrument?.compile ?? null,
       mode: state.mode, warnings: warnings.filter(warning => gpuWarning.test(warning)), errors: [...errors] };
