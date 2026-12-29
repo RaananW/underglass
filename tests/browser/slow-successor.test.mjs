@@ -215,6 +215,34 @@ test("a resized output takes its new size during the wait", async ({ page }) => 
   expect(logs.errors).toEqual([]);
 });
 
+// A size transition replaces the successor in every frame, without a slow GPU: the gate stays open.
+for (const [name, from, to] of [["grows", 110, 150], ["shrinks", 150, 110]]) test(`a layer that ${name} in every frame does not capture the unchanged ones again`, async ({ page }) => {
+  const logs = await open(page);
+  const report = await page.evaluate(async ({ from, to }) => {
+    const layer = document.getElementById("free-2"), other = document.getElementById("free-1");
+    const size = value => { layer.style.width = layer.style.height = `${value}px`; };
+    size(from); await window.policyProbe.settle(); await new Promise(resolve => setTimeout(resolve, 200)); await window.policyProbe.settle();
+    const counts = () => { const { perLayer, gpuFrames } = window.policyProbe.state().metrics; return { gpuFrames, ...Object.fromEntries(Object.entries(perLayer).map(([id, { uploads }]) => [id, uploads])) }; };
+    layer.style.transition = "width 600ms linear, height 600ms linear"; layer.getBoundingClientRect();
+    const ended = new Promise(resolve => layer.addEventListener("transitionend", resolve, { once: true })), before = counts();
+    let frames = 0, run = true;
+    const loop = () => { if (!run) return; other.style.backgroundColor = `rgb(200,${++frames % 200},0)`; requestAnimationFrame(loop); };
+    size(to); loop();
+    await ended; run = false;
+    const after = counts();
+    return { frames, ...Object.fromEntries(Object.keys(after).map(key => [key, after[key] - before[key]])) };
+  }, { from, to });
+  expect(report.frames).toBeGreaterThan(15);
+  // A dropped frame lets a successor be published on the way, whose paint may capture every layer once.
+  for (const id of ["free-0", "free-3"]) expect(report[id], JSON.stringify(report)).toBeLessThanOrEqual(3);
+  expect(report["free-1"], "the changing layer stays fresh").toBeGreaterThan(3);
+  if (to > from) expect(report.gpuFrames, `one draw a frame: ${JSON.stringify(report)}`).toBeLessThanOrEqual(report.frames + 5);
+  await page.evaluate(() => window.policyProbe.settle());
+  expect(at(await shot(page), 420 + to - 5, 220 + to - 5)).toEqual(BLUE);
+  expect((await state(page)).mode).toBe("gpu");
+  expect(logs.errors).toEqual([]);
+});
+
 test("disable() ends the wait", async ({ page }) => {
   await open(page);
   await change(page, `window.policyProbe.extra(true)`);

@@ -367,8 +367,8 @@ turned by a multiple of 90 degrees also takes hits in some of the part it gained
 
 A new or removed layer, a layer that outgrows its texture, a new custom effect or material and a resized output need a new
 composition, which the GPU prepares before it is shown, usually within a frame or two. What a task writes together with such a change
-appears together with it. If the new composition is not ready after 100 ms, or the change only enlarged layers, the layers on screen
-go on without it until it is: a content change of a layer is captured and drawn, and a moved layer is drawn, and takes native hits, at its new place.
+appears together with it. Where the change only resized layers, moves are drawn meanwhile. If the new composition is not ready after 100 ms, or
+is replaced for that long (a size transition), the layers on screen go on without it until it is: a content change of a layer is captured and drawn, and a moved layer is drawn, and takes native hits, at its new place.
 Some layers wait for the new composition:
 
 - a layer that needs a larger texture is drawn from its last capture, as above;

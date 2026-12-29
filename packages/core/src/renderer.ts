@@ -1669,6 +1669,18 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       try { drawOwed(); } catch (error) { console.error("Underglass draw after a native paint failed", error); }
     });
   }
+  /**
+   * Draws in a callback of the next frame, unless something else draws before it, while a successor is prepared. Unlike `oweDraw`'s, the
+   * draw reads the live state: what is written during a long wait does not wait for the successor either.
+   */
+  function drawNextFrame() {
+    if (owedFrame) { cancelAnimationFrame(owedFrame); resources.scheduledFrames--; }
+    resources.scheduledFrames++;
+    owedFrame = requestAnimationFrame(() => {
+      owedFrame = 0; resources.scheduledFrames--;
+      try { draw(); } catch (error) { console.error("Underglass draw after a native paint failed", error); }
+    });
+  }
   /** Makes the draw owed for the last native paint now, if no other draw has taken its place. */
   function drawOwed() {
     const from = owed;
@@ -1892,10 +1904,20 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (active && retained.every(Boolean) && !pending && output.width === outputWidth && output.height === outputHeight && complete(next)) {
       // Membership/order change only: present the existing passes in the new order.
       // Passes of removed layers stay owned by the active composition until it is fenced.
+      const same = next.length === layers.length && next.every((layer, index) => layer.element === layers[index]!.element);
+      const resized = same && next.some((layer, index) => layer.extent.width !== layers[index]!.extent.width || layer.extent.height !== layers[index]!.extent.height);
       present(retained as Pass[]);
       layers = next; active.layers = next; active.passes = retained as Pass[];
       admittedCustom = custom;
-      draw(); queueCapture(); return;
+      // A write is drawn with the resize it makes, which the browser still reports in this frame.
+      if (!written || !resized) draw();
+      // The same layers, of which some shrank: only those are captured again. The browser's paint names what else changed.
+      if (!same) queueCapture();
+      else {
+        for (const layer of next) if (layer.contentExtent.width !== layer.extent.width || layer.contentExtent.height !== layer.extent.height) dirty.add(layer.id);
+        scheduleCapture(true);
+      }
+      return;
     }
     const previous = pending;
     // While the successor is prepared, the presented layers that stay are drawn from their latest enrollment.
@@ -1937,14 +1959,15 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     // Presents the pending successor immediately if every texture already holds complete pixels at the right size.
     const publishCached = () => {
       if (!complete(next) || output.width !== outputWidth || output.height !== outputHeight) return false;
-      const previousActive = active;
+      const previousActive = active, refreshed = exposed;
       present(successor.passes);
       layers = next;
       successor.ready = true; active = successor; pending = undefined; endWait();
       admittedCustom = custom;
       draw();
       if (previousActive) retire(previousActive);
-      queueCapture();
+      // The paints of a long wait have captured what changed (`refreshPresented`), and what they could not is still marked.
+      if (refreshed) scheduleCapture(true); else queueCapture();
       return true;
     };
     // A slow preparation (error scope and shader compilation) is diagnosed and waited for (`stepDeadline`): during admission the
@@ -2002,11 +2025,17 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     preparation = prepared;
     if (prepare) return;
     if (mode === "gpu" && !exposed) exposure ??= setTimeout(expose, TOGETHER_MS);
-    // The geometry above has the new size in it: the presented layers are drawn with it in the same frame. A write is drawn with the
-    // resize it makes; one that replaces a pending successor may have resized nothing.
-    if ((!written || previous) && outgrown()) draw();
+    if (outgrown()) {
+      // The geometry above has the new size in it: the presented layers are drawn with it in the same frame. A write is drawn with the
+      // resize it makes, which the browser still reports in this frame. One that replaces a pending successor may have resized nothing.
+      if (!written) draw();
+      else if (previous && !owed) {
+        const resized = next.some((layer, index) => layer.extent.width !== previous.layers[index]?.extent.width || layer.extent.height !== previous.layers[index]?.extent.height);
+        if (resized || !owedFrame) drawNextFrame();
+      }
+    }
     // The next paint gives the presented composition the new output size.
-    else if (exposed && !outgrown()) requestPaint(true);
+    else if (exposed) requestPaint(true);
   }
   /** The successor takes longer than a task's writes may wait for it: the presented composition shows them now, and is refreshed from now on. */
   function expose() {
@@ -2066,7 +2095,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     recordTiming("uploadMs", performance.now() - started, layer.id, native.width * native.height * 4);
   }
   /**
-   * A native paint while a successor is prepared: uploads what changed into the presented composition and draws it. A layer that left,
+   * A native paint while a successor is prepared: uploads what changed into the presented composition, for a draw in the next frame. A layer that left,
    * one whose new capture its texture cannot hold, and one that was resized and waits for a new pass keep their last capture. The
    * successor holds its own copy of what a texture contains, so a texture both use is recorded in both, and a layer
    * whose successor texture is another one is captured into that when it is published. An output that was resized takes its new
@@ -2074,7 +2103,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    */
   function refreshPresented(native: boolean) {
     // For now, what changed appears together with the successor.
-    if (!exposed && !outgrown()) return;
+    if (!exposed) return;
     const next = pending!, size = options.size(), { bitmapWidth: width, bitmapHeight: height } = next.size;
     // Another resize since: its own reconcile follows.
     if (size.bitmapWidth !== width || size.bitmapHeight !== height || size.dpr !== next.size.dpr) return;
@@ -2100,6 +2129,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (!changed) return;
       if (resized) setEngineSize(engine!, width, height);
       active!.size = next.size;
+      if (native && !resized) {
+        forgetOwed();
+        completedPaints++;
+        drawNextFrame();
+        return;
+      }
       const frames = metrics.gpuFrames;
       painting = native;
       try { draw(); } finally { painting = false; }
