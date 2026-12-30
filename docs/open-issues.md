@@ -160,6 +160,11 @@ CPU figures with the CPU slowed four times). None is closed in `packages/` yet; 
   some of the part it gained, because Chromium clips hits by the clip's bounding box (crbug.com/573454036), and a tilted layer in all of it
   ([WICG html-in-canvas#186](https://github.com/WICG/html-in-canvas/issues/186)). Closure: a successor that is captured while the
   layer goes on growing, and an exact browser clip under a rotation or a tilt.
+- **While an update is slow to prepare, a new layer takes native hits before it is drawn.** Found on 2026-12-29 (Canary
+  162.0.8246.0): a preparation that takes over 1.5 s keeps GPU, and the layers on screen stay live meanwhile
+  ([api](api.md#while-an-update-is-prepared)), but the new layer's native geometry is applied when it joins, so until the update is ready
+  (15 s at most) it covers the hits of what is still drawn under it. A layer that waits for a new effect or material and moves is hit at its
+  new place, but drawn at its old one. Closure: native geometry that follows the presented composition for these layers too.
 - **The clock for playing effects draws apart from the shared draw.** Since writes are drawn once per frame
   ([api](api.md#when-writes-are-drawn)), a page that plays an owned animation or an effect and also writes in that
   frame is still drawn twice in it, as before that change. A page that writes only the DOM meanwhile is drawn once.

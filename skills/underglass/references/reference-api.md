@@ -271,8 +271,8 @@ await controller.disable(); // Cancels desired GPU intent, including queued work
 
 Membership resources are prepared without submitting a frame. Publication
 requires every current visible slot to have valid capture coverage for its CSS
-extent and native pixel grid. Pending membership also blocks motion/cached
-submissions that would be incomplete. Additions first publish in the synchronous
+extent and native pixel grid. Until then the presented composition is still
+refreshed and drawn ([while an update is prepared](#while-an-update-is-prepared)). Additions first publish in the synchronous
 owning native `paint` callback after all current originals are uploaded. Retired
 original nodes are not kept or cloned. Coverage provenance is separate from
 current composition geometry. Native capture uses the actual default grid,
@@ -280,6 +280,7 @@ not CSS-sized downsampling; allocation growth prepares a successor.
 
 `state().publication` exposes generation, pending state and capture coverage;
 `metrics.incompleteFramesSkipped` counts withheld incomplete compositions.
+`metrics.slowSuccessors` counts the updates whose preparation took over 1.5 s ([below](#while-an-update-is-prepared)).
 `metrics.mutationsIgnored` counts ignored same-value mutation records ([below](#same-value-mutations-are-ignored)).
 `metrics.policyPasses` and `metrics.ownershipChecks` count the presentation policy's passes and the owned-animation
 source checks ([below](#policy-checks-per-frame)); `metrics.deferredStructure` and `metrics.heldDraws` count the
@@ -367,7 +368,8 @@ effect, material and emitter update.
 - **Between frames.** A write from a task that is not a frame callback (a timer, an
   event) is drawn when that task ends, unless the frame's draw is already waiting.
 - **Around an enrolment.** A new layer holds the last complete frame until it is captured.
-  What the same task wrote, before or after enrolling it, appears with the new layer.
+  What the same task wrote, before or after enrolling it, appears with the new layer, unless that takes over
+  250 ms ([while an update is prepared](#while-an-update-is-prepared)).
 - **Across tasks.** Work split over tasks (an `await` between two writes) can be
   presented between them.
 
@@ -379,6 +381,22 @@ place from its last capture (and with the material scene of that capture), so th
 drawn. The other layers move on meanwhile. The browser cannot clip the hits of a rotated or tilted layer exactly
 ([WICG html-in-canvas#186](https://github.com/WICG/html-in-canvas/issues/186)): until its capture is drawn, a layer that is not
 turned by a multiple of 90 degrees also takes hits in some of the part it gained, and a tilted one in all of it.
+
+### While an update is prepared
+
+A new or removed layer, a layer that outgrows its texture, a new custom effect or material and a resized output need a new
+composition, which the GPU prepares before it is shown, usually within a frame or two. What a task writes together with such a change
+appears together with it. Where the change only resized layers, moves are drawn meanwhile. If the new composition is not ready after 250 ms, or
+is replaced for that long (a size transition), the layers on screen go on without it until it is: a content change of a layer is captured and drawn, and a moved layer is drawn, and takes native hits, at its new place.
+Some layers wait for the new composition:
+
+- a layer that needs a larger texture is drawn from its last capture, as above;
+- a layer that was removed, or that waits for a new effect or material, stays as the last frame showed it;
+- a new layer is not drawn yet, although it already takes native hits.
+
+A busy machine can take long to prepare it. That does not end GPU: after 1.5 s `state().reason` reports `GPU update slow` (with a
+console warning and `metrics.slowSuccessors`) until the update is ready. An update that is still not ready after 15 s counts as a
+stuck GPU, and falls back to the ordinary DOM with a diagnosis, as a GPU error does at once.
 
 ### Transient structure
 
@@ -682,7 +700,7 @@ Presence animates the enrolled boundary, so place only the intended subtree
 inside it and do not run a second transition owner on that same boundary.
 
 Content mutation and native editing dirty capture. Supported capture bounds,
-membership, layout and DPR updates retain GPU with complete prepared successors;
+membership, layout and DPR updates retain GPU with complete prepared successors, however slowly they are prepared (up to 15 s);
 internal editor scrolling refreshes native contents without explicit readmission.
 Unsupported authored clipping and unreconciled enrolled/ancestor viewport
 scrolling remain disclosed framework gaps, not missing-browser-feature claims.
@@ -898,8 +916,8 @@ The scene is a version 4 `strata-scene` with `kind: "instrument"`:
   report its last size). `state().instrument.resources.mapTextures` counts shadow map textures released with their scenes
   (`destroyed`) and any that could not be (`missing`, warned once). A stage that fails to build is
   left out and reported; a failed registration is rebuilt once without the optional stages. `post` means exactly: the chain's target, mask or composite could not be built, or the minimal chain (the chain without its optional stages: the rebuild after a failed registration, or the first build when no optional stage is on) failed to register. Any other build error (a mesh, a shader material, the studio) stays `compile`. Either way the reason names the cause (the original error's message). The layer is then drawn at Relief. `state().materials` lists `{ kind: "instrument", objects, parts, interior, degraded }`.
-- **Compile sequencing.** A successor composition that starts while a mesh build compiles starts its 1.5 s deadline when
-  the build is done or after 3 s, whichever comes first; a build that takes over 10 s steps its layer down.
+- **Compile sequencing.** A successor composition that starts while a mesh build compiles starts to count its time (slow after
+  1.5 s, stuck after 15 s) when the build is done or after 3 s, whichever comes first; a build that takes over 10 s steps its layer down.
 - **Never DOM for an instrument reason.** Containment, budgets, build failures and slow builds (10 s) step objects
   down to Relief with GPU on. A GPU error (validation scope, device loss) still recovers to ordinary DOM.
 - **Limits:** a layer whose matrix is not a similarity (shear, non-uniform scale, a tilt) draws its objects at Relief;
@@ -1063,8 +1081,8 @@ clipping/scrolling/top-layer descendants, custom stacking and out-of-frame
 transforms use refusal or diagnosed DOM recovery. Supported dynamic membership,
 size and DPR updates reconcile current original geometry and prepared complete
 successors in the same renderer/root without healthy DOM recovery or explicit
-reentry. Missing/new/grown capture coverage retains the last complete GPU output
-until fresh owning native paint can publish the complete successor. This bounded
+reentry. Missing/new/grown capture coverage keeps the presented GPU composition, whose
+other layers stay fresh, until fresh owning native paint can publish the complete successor. This bounded
 behavior is not physical seamless-presentation or universal layout qualification.
 The bounded adapter-root/enrolled viewport route subtracts actual ancestor scroll
 offsets and intersects axis-aligned ancestor client boxes. The same transform-local
