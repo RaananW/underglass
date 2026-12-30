@@ -40,8 +40,9 @@ the showcase's **Status** line. Then call `enable()` again once the cause is gon
 | `WebGPU initialization slow` | The GPU process took over 5 s to hand out an adapter or device (for example right after a large teardown). Not an error: the page stays ordinary DOM and GPU starts when the engine arrives | Nothing; `disable()` cancels the wait |
 | `GPU admission slow` | The GPU took over 1.5 s for a step of starting up (a busy machine, a cold GPU process, a slow device). Not an error: the page stays ordinary DOM and GPU starts when the step is done | Nothing; `disable()` cancels the wait |
 | `GPU update slow` | The GPU took over 1.5 s to prepare an update (a new layer, a larger one, a new effect). Not an error: the layers on screen stay live on the GPU and the update shows when it is ready | Nothing |
+| `GPU paint slow` | The browser rendered no frame for over 1.5 s (a busy machine, a stalled GPU process), so it has not painted the canvas. Not an error: the screen keeps the last frame, and the next one shows the change | Nothing |
 | `GPU admission failed: … timed out` | The GPU gave no answer for 15 s while starting up | `enable()` again |
-| `native paint timed out` | The browser stopped painting the canvas (for example a long hidden period or a stuck tab) | `enable()` again |
+| `native paint timed out` | The browser went on rendering frames but did not paint the canvas: 1.5 s and then 30 frames without a paint. A time without any frame does not cause this | `enable()` again |
 
 ## Things that look wrong but are not errors
 

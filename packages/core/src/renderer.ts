@@ -328,8 +328,14 @@ export interface RendererSample {
 /** After this many milliseconds a pending engine request is diagnosed as slow (a transient `reason`); it is never abandoned for being slow. */
 const SLOW_ENGINE_MS = 5000;
 // The renderer's other bounded waits. Each error message names its own constant, so the text stays what it was.
-/** A requested owning native paint must arrive within this time, or the renderer recovers to DOM. */
+/** A requested owning native paint that has not arrived after this time is diagnosed as slow, and from then on rendered frames are counted (`paintSlow`). */
 const PAINT_TIMEOUT_MS = 1500;
+/**
+ * How many rendered frames a slow paint may miss before the renderer recovers to DOM. The browser fires a requested paint in its next
+ * rendering update, after that update's frame callbacks, so a single frame without it is already wrong; 30 (0.5 s at 60 Hz) leave room
+ * for a browser that delivers it some frames late. Frames are counted, not time: a browser that renders none owes no paint.
+ */
+const SLOW_PAINT_FRAMES = 30;
 /** During the first swap a successor composition's preparation (error scope and shader compilation) must finish within this time, or it recovers to DOM. Before it and once GPU presents, a slow one is waited for (`stepDeadline`). */
 const PREPARATION_TIMEOUT_MS = 1500;
 /**
@@ -352,6 +358,11 @@ const PUBLISH_GRACE_MS = 50;
 const MAX_STEP_CHECKS = 10;
 /** `settle()` gives scheduled frames, lifecycle work, preparation and the requested paint this long to finish. */
 const SETTLE_TIMEOUT_MS = 3000;
+/**
+ * The most that one frame counts towards `SETTLE_TIMEOUT_MS`, so that a browser which renders no frame for a while has not used it up. At
+ * least 60 frames pass before `settle()` gives up, so at every frame rate a paint it waits for has first ended GPU by itself (`SLOW_PAINT_FRAMES`).
+ */
+const SETTLE_FRAME_MS = 50;
 /** Custom or precompiled application shaders must compile within this time at admission. */
 const EFFECT_COMPILE_TIMEOUT_MS = 5000;
 /** `reason` while GPU presents and nothing is slow. */
@@ -388,7 +399,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // Metrics are cumulative counters and aggregates plus bounded 256-entry sample histories (see `sample`).
   const timing = () => ({ count: 0, totalMs: 0, minMs: null as number | null, maxMs: null as number | null });
   const layerMetrics: Record<string, { captures: number; pixelCopies: number; pixelReadbacks: number; uploads: number; inputCapturesSkipped: number; mutationsIgnored: number }> = Object.create(null);
-  const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, slowSuccessors: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
+  const metrics = { captures: 0, inputCapturesSkipped: 0, mutationsIgnored: 0, pixelCopies: 0, pixelReadbacks: 0, reusedUploads: 0, uploads: 0, paintNotifications: 0, deviceLossCount: 0, fenceCount: 0, effectShaderCompilations: 0, incompleteFramesSkipped: 0, slowSuccessors: 0, slowPaints: 0, shaderSourceGenerations: 0, precompiledShaderSelections: 0,
     admission: { engineMs: null as number | null, slowInits: 0, slowSteps: 0, admittingMs: null as number | null, swapMs: null as number | null, cover: null as "view-transition" | "none" | null, attempts: 0, passes: 0, captures: 0, pixelCopies: 0, pixelReadbacks: 0, uploads: 0, gpuFrames: 0, gpuReadbacks: 0, geometryChecks: 0,
       last: undefined as { nativePixels: number[][]; gpuPixels: number[][]; geometry: ReturnType<typeof verifyProbeGeometry>; frameBounds: ReturnType<typeof verifyFrameBounds>; projective?: ProjectiveHits } | undefined },
     timings: { captureMs: timing(), uploadMs: timing(), frameWorkMs: timing(), frameTickMs: timing(), frameIntervalsMs: timing() },
@@ -422,6 +433,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   let reasonCode: AdmissionReasonCode | undefined;
   // The transient `reason` of a successor whose preparation is slow, until one is prepared (`successorSlow`, `successorPrepared`).
   let slowReason: string | undefined;
+  // The same for a native paint that is slow to arrive, and the `reason` it replaced (`paintSlow`, `endPaintWait`).
+  let slowPaintReason: string | undefined, reasonBeforePaint = "";
   // The HTML-in-Canvas implementation the latest admission tested (`state().htmlInCanvas`); null before the first one.
   let htmlInCanvas: HtmlInCanvasImplementation | null = null;
   let engine: EngineContext | undefined;
@@ -1042,7 +1055,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // `publicationGeneration` counts reconciles; `submittedGeneration` is the one last drawn, so lag is observable.
   let publicationGeneration = 0;
   let submittedGeneration = -1;
-  // A native paint has been requested and not yet delivered; guarded by the `PAINT_TIMEOUT_MS` watchdog in `requestPaint`.
+  // A native paint has been requested and not yet delivered; watched by the `PAINT_TIMEOUT_MS` timer in `requestPaint`.
   let paintRequested = false;
   // What core asked the next paint for (#349): `attributedRequest` when it asked for layers it marked dirty itself
   // (`queueCapture` with an element, event or layer id), `unattributedRequest` when it asked for any other reason. A
@@ -1063,6 +1076,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   // Layer membership or order changed and `reconcile` has not run yet; drawing is skipped until it does.
   let membershipPending = false;
   let paintTimer: ReturnType<typeof setTimeout> | undefined;
+  // The frame callback that counts rendered frames while a paint is slow (`paintSlow`).
+  let paintFrame = 0;
   let queue: DrawableQueue | undefined;
   const compositions = new Set<Composition>();
   const retiring = new Set<Composition>();
@@ -1163,10 +1178,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     forgetOwed();
     options.onInterrupt?.();
     captureAbort?.abort(new DOMException("Native paint cancelled by lifecycle transition", "AbortError"));
-    clearTimeout(paintTimer);
-    paintRequested = false;
+    endPaintWait();
     attributedRequest = unattributedRequest = false;
-    resources.paintWaits = 0;
     if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
     if (placing) { cancelAnimationFrame(placing); placing = 0; resources.scheduledFrames--; }
     if (motionFrame) {
@@ -1746,7 +1759,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * (`SETTLE_TIMEOUT_MS` cap). Once a paint has completed during the wait, a still-requested paint is newer work from content
    * that keeps changing (a requestAnimationFrame loop, a video): it does not hold settling, or a page that never
    * stops updating could never admit. A paint is complete once it is drawn, also where its draw is made in the next frame.
-   * What a slow preparation takes beyond `SLOW_STEP_MS` is not counted: it has its own limit.
+   * What a slow preparation takes beyond `SLOW_STEP_MS` is not counted: it has its own limit. Nor is what a frame takes beyond
+   * `SETTLE_FRAME_MS`: after a time without frames, the first one is the one that brings the paint.
    */
   async function settle() {
     let deadline = performance.now() + SETTLE_TIMEOUT_MS;
@@ -1759,7 +1773,11 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
         await preparation;
         deadline += Math.max(0, performance.now() - waiting - SLOW_STEP_MS);
       } else if (mode === "gpu" && instrumentSlot.pending) await instrumentSlot.pending;
-      else await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      else {
+        const waiting = performance.now();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        deadline += Math.max(0, performance.now() - waiting - SETTLE_FRAME_MS);
+      }
     }
   }
   /**
@@ -1781,7 +1799,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       layer.id === current[index]!.id && completeCoverage(layer.coverage, required(current[index]!)));
   }
   /**
-   * Asks the browser for a native paint; if none arrives within `PAINT_TIMEOUT_MS` the renderer falls back to DOM. `attributed`:
+   * Asks the browser for a native paint; one that has not arrived after `PAINT_TIMEOUT_MS` is slow (`paintSlow`). `attributed`:
    * core asks only for the layers it already marked dirty. Requests coalesce into one paint, and that paint counts as
    * attributed only when every request since the last paint was.
    */
@@ -1792,11 +1810,42 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     if (paintRequested) return;
     paintRequested = true;
     resources.paintWaits = 1;
-    paintTimer = setTimeout(() => {
-      paintRequested = false; resources.paintWaits = 0;
-      void recover(`Required owning native paint timed out after ${PAINT_TIMEOUT_MS} ms`).catch(reportFailure);
-    }, PAINT_TIMEOUT_MS);
+    paintTimer = setTimeout(paintSlow, PAINT_TIMEOUT_MS);
     nativeHost().requestPaint();
+  }
+  /**
+   * Diagnoses a native paint that is slow to arrive, and goes on waiting. A browser that renders no frame (a busy machine, a stalled GPU
+   * process) fires no paint either, which is neither a GPU error nor missing support, so only rendered frames count from here: one
+   * that renders `SLOW_PAINT_FRAMES` without the paint does not paint the canvas, and the renderer recovers to DOM.
+   */
+  function paintSlow() {
+    metrics.slowPaints++;
+    reasonBeforePaint = reason;
+    reason = slowPaintReason = `GPU paint slow (no native paint for ${PAINT_TIMEOUT_MS} ms); the last frame stays presented and the paint is awaited.`;
+    console.warn(reason);
+    let frames = 0;
+    const count = () => {
+      paintFrame = 0; resources.scheduledFrames--;
+      // The paint of a frame follows its callbacks: in this callback the frames before it are known to have had none.
+      if (frames++ < SLOW_PAINT_FRAMES) { next(); return; }
+      void recover(`Required owning native paint timed out: none in ${SLOW_PAINT_FRAMES} rendered frames after ${PAINT_TIMEOUT_MS} ms`).catch(reportFailure);
+    };
+    const next = () => { resources.scheduledFrames++; paintFrame = requestAnimationFrame(count); };
+    next();
+    status();
+    // `onStatus` is the application's and may have ended the wait.
+    if (paintFrame) nativeHost().requestPaint();
+  }
+  /** The requested paint has arrived or is no longer wanted. Returns whether that ended a slow diagnosis, for the caller to publish. */
+  function endPaintWait() {
+    clearTimeout(paintTimer);
+    paintRequested = false; resources.paintWaits = 0;
+    if (paintFrame) { cancelAnimationFrame(paintFrame); paintFrame = 0; resources.scheduledFrames--; }
+    const shown = !!slowPaintReason && reason === slowPaintReason;
+    // A successor can have become slow, or be prepared, in the meantime.
+    if (shown) reason = mode === "gpu" ? slowReason ?? PRESENTED_REASON : reasonBeforePaint;
+    slowPaintReason = undefined;
+    return shown;
   }
   /**
    * Queues a superseded composition for disposal after `onSubmittedWorkDone` (or device loss). Passes and
@@ -2068,7 +2117,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
   }
   /** A successor is prepared: a slow diagnosis is over. */
   function successorPrepared() {
-    if (slowReason && reason === slowReason) { reason = PRESENTED_REASON; status(); }
+    if (slowReason && reason === slowReason) { reason = slowPaintReason ?? PRESENTED_REASON; status(); }
     slowReason = undefined;
   }
   /** Whether a layer's texture no longer holds its current native pixels, or holds them at another size. */
@@ -2163,7 +2212,7 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
    * While a successor is prepared, the paint refreshes the presented composition instead (`refreshPresented`).
    */
   function publishPaint(native: boolean) {
-    clearTimeout(paintTimer); paintRequested = false; resources.paintWaits = 0;
+    if (endPaintWait()) status();
     if (!engine || !queue || lostInfo || options.isPaused?.() || mode !== "gpu" && mode !== "admitting") return;
     if (pending && !pending.ready) {
       if (mode === "gpu" && active) refreshPresented(native); else requestPaint();
@@ -2900,7 +2949,8 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
       if (scheduled) { cancelAnimationFrame(scheduled); scheduled = 0; resources.scheduledFrames--; }
       if (placing) { cancelAnimationFrame(placing); placeDrawn(); }
       captureAbort?.abort(new DOMException("Native paint paused while hidden", "AbortError"));
-      clearTimeout(paintTimer); paintRequested = false; attributedRequest = unattributedRequest = false; resources.paintWaits = 0;
+      attributedRequest = unattributedRequest = false;
+      if (endPaintWait()) status();
     },
     recover,
   };
