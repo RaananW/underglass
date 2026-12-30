@@ -350,7 +350,7 @@ effect, material and emitter update.
   event) is drawn when that task ends, unless the frame's draw is already waiting.
 - **Around an enrolment.** A new layer holds the last complete frame until it is captured.
   What the same task wrote, before or after enrolling it, appears with the new layer, unless that takes over
-  100 ms ([while an update is prepared](#while-an-update-is-prepared)).
+  250 ms ([while an update is prepared](#while-an-update-is-prepared)).
 - **Across tasks.** Work split over tasks (an `await` between two writes) can be
   presented between them.
 
@@ -367,7 +367,7 @@ turned by a multiple of 90 degrees also takes hits in some of the part it gained
 
 A new or removed layer, a layer that outgrows its texture, a new custom effect or material and a resized output need a new
 composition, which the GPU prepares before it is shown, usually within a frame or two. What a task writes together with such a change
-appears together with it. Where the change only resized layers, moves are drawn meanwhile. If the new composition is not ready after 100 ms, or
+appears together with it. Where the change only resized layers, moves are drawn meanwhile. If the new composition is not ready after 250 ms, or
 is replaced for that long (a size transition), the layers on screen go on without it until it is: a content change of a layer is captured and drawn, and a moved layer is drawn, and takes native hits, at its new place.
 Some layers wait for the new composition:
 

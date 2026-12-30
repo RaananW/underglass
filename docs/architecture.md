@@ -90,7 +90,7 @@ presented one stays on screen until the successor is complete. Output size is th
 `devicePixelContentBoxSize` where reported; otherwise the CSS size times DPR, rounded.
 
 What a task writes together with a new layer or effect appears together with it, normally a frame or two later. A successor that is
-not prepared after 100 ms no longer holds the rest back: the presented layers go on being captured and drawn at their
+not prepared after 250 ms no longer holds the rest back: the presented layers go on being captured and drawn at their
 current place, with their native hits. A layer that needs a larger texture is drawn from its last capture, one that
 left or waits for a new effect or material as the last frame showed it, and a new layer is not drawn yet. A busy machine can
 be slow to prepare a successor, which is neither a GPU error nor missing support: after 1.5 s it is only diagnosed

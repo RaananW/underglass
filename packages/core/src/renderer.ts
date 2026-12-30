@@ -341,9 +341,13 @@ const TEARDOWN_FENCE_MS = 1500;
 const SLOW_STEP_MS = 1500;
 /**
  * What a task writes together with a new layer or a new pass appears together with it, as long as the successor is prepared within
- * this time. After it the presented composition moves on without the successor (`exposed`).
+ * this time. After it the presented composition moves on without the successor (`exposed`). Measured on Canary 162.0.8246.0: a new
+ * layer is prepared in 1 to 14 ms and a newly compiled custom effect in 60 to 140 ms (206 ms at most), also with the page's CPU
+ * throttled four times, so every such update stays together.
  */
-const TOGETHER_MS = 100;
+const TOGETHER_MS = 250;
+/** How long a prepared successor is given for the paint that publishes it, before the presented composition moves on (`expose`): three frames at 60 Hz. */
+const PUBLISH_GRACE_MS = 50;
 /** How many times `SLOW_STEP_MS` may pass before a step that is neither done nor cancelled counts as stuck (15 s). */
 const MAX_STEP_CHECKS = 10;
 /** `settle()` gives scheduled frames, lifecycle work, preparation and the requested paint this long to finish. */
@@ -2039,10 +2043,12 @@ export function createSurfaceRenderer(options: SurfaceRendererOptions) {
     else if (exposed) requestPaint(true);
   }
   /** The successor takes longer than a task's writes may wait for it: the presented composition shows them now, and is refreshed from now on. */
-  function expose() {
+  function expose(second = false) {
     exposure = undefined;
-    // A prepared one is published by the paint it has asked for.
-    if (!pending || pending.ready || mode !== "gpu" || lostInfo) return;
+    if (!pending || mode !== "gpu" || lostInfo) return;
+    // A prepared one is published by the paint it has asked for, in the next frame, unless another replaces it first, as every frame of
+    // a size transition does. A publication ends the wait and this timer with it (`endWait`), so a second look that still runs tells.
+    if (pending.ready && !second) { exposure = setTimeout(() => expose(true), PUBLISH_GRACE_MS); return; }
     exposed = true;
     if (dirty.size || !outgrown()) requestPaint(true);
     try { draw(); } catch (error) { console.error("Underglass draw while a successor is prepared failed", error); }
