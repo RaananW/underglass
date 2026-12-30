@@ -240,8 +240,9 @@ for (const [name, from, to] of [["grows", 110, 180], ["shrinks", 180, 110]]) tes
   for (const id of ["free-0", "free-3"]) expect(report[id], JSON.stringify(report)).toBeLessThanOrEqual(Math.max(3, Math.floor(report.frames / 5)));
   // Captured by the presented composition once it goes on, or by each successor published before that (one in 250 ms at least).
   expect(report["free-1"], `the changing layer stays fresh: ${JSON.stringify(report)}`).toBeGreaterThan(3);
-  // Two draws at most in a frame: the one owed for the last paint and the one of the resize. Measured: 1.4 a frame here, and 1.5 a frame
-  // before this change where a layer shrank (the only case in which the other layers were captured during a size transition).
+  // Two draws at most in a frame: the one owed for the last paint and the one of the resize. Measured: 1.3 a frame where the layer
+  // grows and 1.2 where it shrinks, and up to 1.5 before this change where it shrank (the only case in which the other layers were
+  // captured during a size transition).
   expect(report.gpuFrames, `draws: ${JSON.stringify(report)}`).toBeLessThanOrEqual(Math.ceil(report.frames * 1.7));
   await page.evaluate(() => window.policyProbe.settle());
   expect(at(await shot(page), 420 + to - 5, 220 + to - 5)).toEqual(BLUE);
