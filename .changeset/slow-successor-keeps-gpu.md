@@ -6,4 +6,4 @@ A busy machine no longer ends GPU when a page adds a layer, enlarges one or chan
 
 When an update is not ready after 250 ms, the layers already on screen go on without it: their content changes, their moves and a resized output are drawn, and their native hits stay where their pixels are. Before, the screen kept its last frame until the update was ready. While a layer shrinks, only the layers that changed are captured, no longer all of them.
 
-Checked with Canary 162.0.8246.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
+Checked with Canary 162.0.8246.0 and 162.0.8247.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
