@@ -1,5 +1,9 @@
 # @underglass/ui
 
+## 1.2.3
+
+No changes in this release.
+
 ## 1.2.2
 
 ### Patch Changes

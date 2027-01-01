@@ -1,5 +1,14 @@
 # @underglass/react
 
+## 1.2.3
+
+### Patch Changes
+
+- Updated dependencies [a897c15]
+- Updated dependencies [05cb891]
+- Updated dependencies [4e416d5]
+  - @underglass/core@1.2.3
+
 ## 1.2.2
 
 ### Patch Changes
