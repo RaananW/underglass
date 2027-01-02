@@ -6,4 +6,4 @@ A browser that renders no frame for a while no longer ends GPU. Core gave the br
 
 `settle()`, and starting GPU, no longer fail with "Native refresh did not settle" because the browser rendered no frame for 3 s.
 
-Checked with Canary 162.0.8247.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
+Checked with Canary 162.0.8252.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
