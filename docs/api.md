@@ -262,6 +262,7 @@ not CSS-sized downsampling; allocation growth prepares a successor.
 `state().publication` exposes generation, pending state and capture coverage;
 `metrics.incompleteFramesSkipped` counts withheld incomplete compositions.
 `metrics.slowSuccessors` counts the updates whose preparation took over 1.5 s ([below](#while-an-update-is-prepared)).
+`metrics.slowPaints` counts the native paints that took over 1.5 s to arrive ([below](#while-a-paint-is-awaited)).
 `metrics.mutationsIgnored` counts ignored same-value mutation records ([below](#same-value-mutations-are-ignored)).
 `metrics.policyPasses` and `metrics.ownershipChecks` count the presentation policy's passes and the owned-animation
 source checks ([below](#policy-checks-per-frame)); `metrics.deferredStructure` and `metrics.heldDraws` count the
@@ -378,6 +379,18 @@ Some layers wait for the new composition:
 A busy machine can take long to prepare it. That does not end GPU: after 1.5 s `state().reason` reports `GPU update slow` (with a
 console warning and `metrics.slowSuccessors`) until the update is ready. An update that is still not ready after 15 s counts as a
 stuck GPU, and falls back to the ordinary DOM with a diagnosis, as a GPU error does at once.
+
+### While a paint is awaited
+
+Fresh pixels of a layer come with the canvas's native `paint` event, which the browser fires in its next rendering update. A
+browser that renders no frame for a while (a busy machine, a stalled GPU process) fires none either. That does not end GPU: after 1.5 s
+`state().reason` reports `GPU paint slow` (with a console warning and `metrics.slowPaints`) until the paint arrives, and the next frame
+shows what changed. From then on core counts rendered frames, not time: if the browser renders 30 of them without painting the canvas, the
+surface falls back to the ordinary DOM with `native paint timed out` as its reason, and `enable()` tries again. `settle()` counts at
+most 50 ms of each frame towards its limit of 3 s, so it also outlasts a time without frames.
+
+During the wait the screen keeps the last frame the browser rendered, as every page does in a browser that renders none. A layer that is
+moved in that time takes native hits at its new place at once, and shows there with the next frame.
 
 ### Transient structure
 

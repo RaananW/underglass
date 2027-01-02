@@ -97,6 +97,9 @@ be slow to prepare a successor, which is neither a GPU error nor missing support
 (`GPU update slow`, `metrics.slowSuccessors`). One still unfinished after ten such periods counts as a stuck GPU and ends
 in the diagnosed DOM. A validation error, a failed shader compilation or a lost device does so at once.
 
+A requested native paint that has not arrived after 1.5 s is only diagnosed too (`GPU paint slow`, `metrics.slowPaints`), because a
+browser that renders no frame owes none. Only one that renders 30 more frames without painting the canvas ends in the diagnosed DOM.
+
 Editing, scrolling and clipping follow the same rule: a caret scroll, an IME composition or a scroll of an enrolled
 viewport invalidates the capture and refreshes pixels and hits without revoking GPU. Supported scroll and clip
 shapes, and the shapes that remain outside the framework, are listed in [open issues](open-issues.md).
