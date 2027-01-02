@@ -1,5 +1,19 @@
 # @underglass/core
 
+## 1.2.3
+
+### Patch Changes
+
+- a897c15: A layer that is resized keeps its native hits where its pixels are, in every frame, also when only its padding or border resized it. A layer that grew stayed on screen at its old size and place until its new capture was drawn (two frames, or all of a CSS transition), while its hits already had the new ones, and the draws of all layers waited for it. It is now drawn at its new place from its last capture at once, the part it gained takes hits when it is drawn, and the other layers move on meanwhile. Until then a rotated or tilted layer still takes hits in some or all of the part it gained: the browser cannot clip those exactly (WICG html-in-canvas#186).
+  
+  Checked with Canary 162.0.8244.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04). The Chromium hotlist page loaded without readable rows.
+- 05cb891: An Instrument layer's shadow map (64 MB at the default size) is still released with its scene if a Babylon Lite update renames the internal field that holds it.
+- 4e416d5: A busy machine no longer ends GPU when a page adds a layer, enlarges one or changes a custom effect. The GPU had 1.5 s to prepare such an update, and a slower one fell back to the ordinary DOM until the next `enable()`. Now `state().reason` reports `GPU update slow` after 1.5 s (with a console warning, counted in `metrics.slowSuccessors`) and the update goes on; only one that is still not ready after 15 s falls back. GPU errors still fall back at once.
+  
+  When an update is not ready after 250 ms, the layers already on screen go on without it: their content changes, their moves and a resized output are drawn, and their native hits stay where their pixels are. Before, the screen kept its last frame until the update was ready. While a layer shrinks, only the layers that changed are captured, no longer all of them.
+  
+  Checked with Canary 162.0.8246.0 and 162.0.8247.0 on Windows 11; WICG HTML-in-Canvas proposal `dc97a598` (2026-12-04).
+
 ## 1.2.2
 
 ### Patch Changes
